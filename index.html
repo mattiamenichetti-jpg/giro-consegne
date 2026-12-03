@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Giro Consegne</title>
+<!-- OCR: Tesseract.js (gratuito, via CDN). Serve internet per OCR, mappe, indirizzi e Google Fogli. -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<style>
+:root{--ink:#0a0a0a;--hv:#ffd400;--rd:#c50000;--gn:#0b7a35;--am:#a35200}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:600 17px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:#efefec;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+header{background:var(--hv);padding:calc(8px + env(safe-area-inset-top)) 12px 0;position:sticky;top:0;z-index:5;border-bottom:4px solid var(--ink)}
+.top{display:flex;align-items:center;gap:8px}
+h1{margin:0;font-size:22px;font-weight:900;letter-spacing:-.5px;flex:1;min-width:0}
+#sy{font-size:13px;font-weight:800;padding:5px 8px;border:2px solid var(--ink);border-radius:20px;background:#fff;white-space:nowrap}
+#sy.ko{background:var(--rd);color:#fff;border-color:var(--rd)}#sy.wt{background:#fff0d6;color:var(--am);border-color:var(--am)}#sy.ok{background:var(--gn);color:#fff;border-color:var(--gn)}
+.who{font-size:14px;padding:4px 0 6px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-bottom:8px}
+.tabs button{min-height:44px;font-size:16px}
+.tabs button.on{background:var(--ink);color:var(--hv)}
+main{padding:16px 12px 0;max-width:640px;margin:auto}
+#vD{max-width:900px;margin:auto;padding:16px 12px 0}
+section{background:#fff;border:3px solid var(--ink);border-radius:10px;padding:12px;margin-bottom:14px}
+h2{font-size:18px;margin:0 0 8px;font-weight:900}
+h3{font-size:16px;margin:14px 0 6px;font-weight:900}
+label{display:block;font-size:14px;margin:8px 0 3px}
+input,textarea,select{width:100%;font:inherit;font-weight:600;padding:12px;border:3px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink)}
+textarea{min-height:110px}
+#pt{min-height:200px}
+.row{display:flex;gap:8px;align-items:flex-end}.row>*{flex:1}.row>.sm{flex:0 0 auto}
+button,.b{font:inherit;font-weight:800;min-height:54px;padding:10px 14px;border:3px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center;cursor:pointer}
+button:active,.b:active{transform:translateY(2px)}
+.hv{background:var(--hv)}.dk{background:var(--ink);color:var(--hv)}.gn{background:var(--gn);color:#fff;border-color:var(--gn)}.rd{background:var(--rd);color:#fff;border-color:var(--rd)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;gap:10px;align-items:center;margin-top:10px}.chk input{width:28px;height:28px;flex:0 0 auto}
+.sum{font-size:19px}.sum b{font-weight:900}
+.note{font-size:14px;font-weight:600;padding:8px 10px;border-radius:6px;margin-top:8px;background:#eee}
+.note.rd{background:#fde0e0;color:var(--rd);border:2px solid var(--rd)}.note.am{background:#fff0d6;color:var(--am);border:2px solid var(--am)}
+.col{background:#fff8c2;border:2px solid var(--ink);border-radius:6px;padding:8px 10px;margin-top:8px;font-size:15px}
+.col b{display:block;font-size:13px;margin-bottom:3px}.col div+div{margin-top:5px;padding-top:5px;border-top:1px dashed #999}.col small{color:#555;font-weight:600}
+article{background:#fff;border:3px solid var(--ink);border-left-width:12px;border-radius:10px;padding:12px;margin-bottom:12px}
+article.late{border-left-color:var(--rd)}article.warn{border-left-color:#f08a00}article.ok{border-left-color:var(--gn)}
+.r1{display:flex;align-items:center;gap:10px}
+.n{background:var(--ink);color:var(--hv);font-weight:900;min-width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:20px}
+.eta{font-size:30px;font-weight:900;letter-spacing:-1px}.fx{margin-left:auto;font-size:15px;text-align:right}
+.nm{font-size:20px;font-weight:900;margin-top:8px}.ad{font-size:18px}.mt{font-size:14px;color:#444}
+.bt{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.bt .w{grid-column:span 4}.bt .h{grid-column:span 2}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:20;display:flex;align-items:flex-end;justify-content:center}.ov[hidden]{display:none}
+.sh{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border:4px solid var(--ink);border-radius:14px 14px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--hv);border-top:4px solid var(--ink);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center}.bar[hidden]{display:none}.bar button{flex:1;max-width:300px}
+#bz{position:fixed;top:0;left:0;right:0;z-index:30;background:var(--ink);color:var(--hv);padding:calc(12px + env(safe-area-inset-top)) 14px 12px;font-weight:800;text-align:center}#bz[hidden]{display:none}
+#ts{position:fixed;left:12px;right:12px;bottom:calc(110px + env(safe-area-inset-bottom));z-index:40;background:var(--ink);color:#fff;padding:12px 14px;border-radius:8px;font-weight:700;display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chips button{min-height:44px;font-size:15px;padding:6px 10px}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.kpi div{border:3px solid var(--ink);border-radius:8px;padding:8px 10px;background:#fff}.kpi b{display:block;font-size:26px;font-weight:900;letter-spacing:-1px}.kpi span{font-size:13px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:7px 8px;border-bottom:2px solid #ddd;white-space:nowrap}th{border-bottom:3px solid var(--ink);font-size:14px}
+td.r,th.r{text-align:right}.bar2{display:inline-block;height:10px;background:var(--ink);border-radius:2px;vertical-align:middle}
+.red{color:var(--rd)}
+:focus-visible{outline:4px solid #0057ff;outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="bz" hidden></div>
+<header>
+  <div class="top"><h1>Giro Consegne</h1><span id="sy">…</span><button class="sm" data-a="cfg" aria-label="Impostazioni" style="min-height:44px">Impostazioni</button></div>
+  <div class="who" id="who"></div>
+  <div class="tabs"><button data-a="tabG" id="tG" class="on">Il mio giro</button><button data-a="tabD" id="tD">Gestionale</button></div>
+</header>
+
+<main id="vG">
+<section>
+  <h2>Partenza e ritorno</h2>
+  <label for="stTxt">Partenza (modificabile)</label>
+  <div class="row"><input id="stTxt" placeholder="Via, numero, città"><button class="sm dk" data-a="gps" aria-label="Aggiorna posizione GPS">GPS</button></div>
+  <label class="chk"><input type="checkbox" id="rtSame" checked> Ritorno uguale alla partenza</label>
+  <div id="rtWrap" hidden><label for="rtTxt">Ritorno</label><input id="rtTxt" placeholder="Indirizzo di ritorno"></div>
+  <label for="t0">Orario di partenza</label>
+  <div class="row"><input id="t0" type="time"><button class="sm" data-a="now">Adesso</button></div>
+</section>
+
+<section>
+  <h2>Aggiungi consegne</h2>
+  <div class="grid">
+    <button class="hv" data-a="cam">Scatta foto</button>
+    <button class="hv" data-a="gal">Da galleria</button>
+    <button data-a="paste">Incolla testo</button>
+    <button data-a="new">Nuova a mano</button>
+  </div>
+  <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
+  <input type="file" id="fGal" accept="image/*" multiple hidden>
+</section>
+
+<section id="sum"></section>
+<div id="list"></div>
+<div id="done"></div>
+<div class="grid"><button class="dk" data-a="close">Chiudi giro e resoconto</button><button class="rd" data-a="clear">Svuota giro</button></div>
+</main>
+
+<div id="vD" hidden></div>
+
+<div class="bar" id="bar">
+  <button class="dk" data-a="opt">Ottimizza giro</button>
+  <button data-a="recalc">Ricalcola da qui</button>
+</div>
+<div class="ov" id="ov" hidden><div class="sh" id="sh"></div></div>
+<div id="ts" role="status"></div>
+
+<script>
+/* ===== Utilità ===== */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LS=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
+const SV=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Memoria del browser piena: i dati potrebbero non essere salvati')}};
+const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const tm=h=>{const m=/^(\d{1,2}):(\d{2})/.exec(h||'');return m?+m[1]*60+ +m[2]:null};
+const fm=n=>{n=Math.round(n);return String(Math.floor(n/60)%24).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
+const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
+const p2=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const hm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
+const stamp=d=>ymd(d)+' '+hm(d);
+const hav=(a,b,c,d)=>{const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+let tt;function toast(m){const t=$('#ts');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',5000)}
+function setBusy(m){const b=$('#bz');b.hidden=!m;b.textContent=m||''}
+async function fetchT(u,ms,opt){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{...(opt||{}),signal:c.signal});if(!r.ok)throw new Error('http');return r}finally{clearTimeout(t)}}
+const cap5=a=>{const m=/\b(\d{5})\b/.exec(a||'');return m?m[1]:''};
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\([^)]*\)/g,' ').replace(/\b\d{5}\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+const nkey=s=>norm(s.nome)+'|'+norm(s.ind);
+
+/* ===== Stato (salvato in localStorage) ===== */
+let S=LS('bc.v2',null)||{stops:[],start:{txt:'',lat:null,lon:null},ret:{txt:'',lat:null,lon:null},retSame:true,startTime:'',min:10,tot:null,approx:false,giro:null};
+let CFG=LS('bc.cfg',{url:'',code:'',furgone:'',corriere:''});
+let GEO=LS('bc.geo',{}),DST=LS('bc.dist',{}),NOTES=LS('bc.notes',{}),NF=LS('bc.nf',{}),Q=LS('bc.q',[]);
+if(Object.keys(DST).length>6000)DST={};
+const save=()=>SV('bc.v2',S);
+const getRet=()=>S.retSame?S.start:S.ret;
+const pend=()=>S.stops.filter(s=>!s.done);
+const newStop=()=>({id:uid(),cod:'',colli:'',from:'',to:'',nome:'',ind:'',tel:'',note:'',lat:null,lon:null,g:'',done:false,chk:false});
+function ensureGiro(){if(!S.giro)S.giro={id:'G'+uid(),start:Date.now()};return S.giro}
+
+/* ===== Sincronizzazione con Google Fogli (coda offline) ===== */
+let flushing=false,syErr='';
+async function api(body){
+  const r=await fetchT(CFG.url,25000,{method:'POST',body:JSON.stringify({token:CFG.code,...body})});
+  return r.json();
+}
+function updateSync(){
+  const e=$('#sy');e.className='';
+  if(!CFG.url){e.textContent='Foglio non collegato';e.className='wt';return}
+  if(syErr==='codice'){e.textContent='Codice errato';e.className='ko';return}
+  if(!navigator.onLine){e.textContent=Q.length?'Offline · '+Q.length+' da inviare':'Offline';e.className='wt';return}
+  if(Q.length){e.textContent=Q.length+' da inviare';e.className='wt'}else{e.textContent='Sincronizzato';e.className='ok'}
+}
+async function flush(){
+  if(flushing||!CFG.url||!Q.length||!navigator.onLine)return;
+  flushing=true;
+  try{
+    while(Q.length){
+      const items=Q.slice(0,40),j=await api({action:'batch',items});
+      if(!j.ok){syErr=j.err==='codice'?'codice':'';if(j.err!=='codice')toast('Errore del Foglio: '+j.err);break}
+      syErr='';Q=Q.slice(items.length);SV('bc.q',Q);
+    }
+  }catch(e){}
+  flushing=false;updateSync();
+}
+function enqueue(it){Q.push(it);SV('bc.q',Q);updateSync();flush()}
+window.addEventListener('online',()=>{updateSync();flush();refreshNotes()});
+window.addEventListener('offline',updateSync);
+setInterval(()=>{flush()},30000);
+
+/* ===== Note condivise tra corrieri ===== */
+let nTimer;
+function refreshNotes(){clearTimeout(nTimer);nTimer=setTimeout(doNotes,600)}
+async function doNotes(){
+  if(!CFG.url||!navigator.onLine)return;
+  const old=Date.now()-10*60000,keys=[...new Set(pend().filter(s=>s.nome&&s.ind).map(nkey))].filter(k=>!NF[k]||NF[k]<old);
+  if(!keys.length)return;
+  try{
+    const j=await api({action:'notes',keys});
+    if(!j.ok){syErr=j.err==='codice'?'codice':'';updateSync();return}
+    keys.forEach(k=>{NOTES[k]=j.notes[k]||[];NF[k]=Date.now()});
+    SV('bc.notes',NOTES);SV('bc.nf',NF);render();
+  }catch(e){}
+}
+function openNote(id){
+  const s=S.stops.find(x=>x.id===id);if(!s)return;
+  const ch=['Citofono non funziona','Chiamare prima di arrivare','Lasciare al vicino','Cane in giardino','Niente ascensore','Parcheggio difficile','Ingresso sul retro','Consegnare in portineria'];
+  modal(`<h2>Nota per i prossimi corrieri</h2><div class="mt">${esc(s.nome)} · ${esc(s.ind)}</div>
+  <div class="chips">${ch.map(c=>`<button data-a="chip" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+  <label for="nt">Scrivi la nota</label><textarea id="nt" placeholder="Es. citofono rotto, suonare Rossi al 2° piano"></textarea>
+  <div class="grid" style="margin-top:10px"><button data-a="x">Annulla</button><button class="hv" data-a="saveNote" data-id="${id}">Salva nota</button></div>`);
+}
+function saveNote(id){
+  const s=S.stops.find(x=>x.id===id),t=$('#nt').value.trim();
+  if(!s||!t){toast('Scrivi una nota prima di salvare');return}
+  const k=nkey(s),d=new Date();
+  (NOTES[k]=NOTES[k]||[]).unshift({nota:t,corriere:CFG.corriere||'Io',data:stamp(d)});
+  SV('bc.notes',NOTES);
+  enqueue({t:'nota',r:{id:'N'+uid(),chiave:k,nome:s.nome,indirizzo:s.ind,nota:t,corriere:CFG.corriere,furgone:CFG.furgone,data:stamp(d)}});
+  xClose();render();toast(CFG.url?'Nota salvata: la vedranno gli altri corrieri':'Nota salvata solo su questo telefono: collega il Foglio nelle impostazioni');
+}
+
+/* ===== Parser del testo (OCR / incolla) ===== */
+const HDR=/[\[\(\{]\s*(\d{1,3})\s*[\]\)\}]\s*[#H]?\s*(\d{4,})\s*(?:\(\s*(\d+)\s*[\/\\]\s*(\d+)\s*\))?/;
+const TIME=/(\d{1,2})\s*[:.]\s*(\d{2})\s*[-–—]\s*(\d{1,2})\s*[:.]\s*(\d{2})/;
+const ADDR=/\b(via|viale|v\.le|piazza|p\.zza|piazzale|corso|c\.so|largo|vicolo|lungarno|strada|borgo|località|loc\.|traversa|vial)\b|\(\s*[A-Z]{2}\s*\)\s*,?\s*\d{5}|\b\d{5}\b/i;
+function parseBlock(b){
+  const o=newStop();
+  const h=HDR.exec(b);
+  if(h){o.cod='['+h[1]+'] #'+h[2];if(h[3]!=null)o.colli=h[3]+'/'+h[4]}
+  const t=TIME.exec(b);
+  if(t){o.from=p2(t[1])+':'+t[2];o.to=p2(t[3])+':'+t[4]}
+  const lines=b.split('\n').map(l=>l.replace(/\bNUOV[O0]\b/gi,'').trim()).filter(Boolean);
+  for(const l of lines){
+    if(HDR.test(l)||TIME.test(l))continue;
+    if(/campanello/i.test(l)){o.note=l.replace(/^.*?campanello\s*:?\s*/i,'').trim();continue}
+    if(/^\+?[\d\s.\-]{8,}$/.test(l)){o.tel=l.replace(/[^\d+]/g,'');continue}
+    if(!o.ind&&ADDR.test(l)){o.ind=l.replace(/\s+,/g,',').replace(/\s{2,}/g,' ');continue}
+    if(!o.nome&&/^[A-Za-zÀ-ÿ'’ .\-]{3,}$/.test(l)){o.nome=l;continue}
+    if(o.note&&!o.tel&&/\d{8,}/.test(l.replace(/\s/g,''))){o.tel=l.replace(/[^\d+]/g,'')}
+  }
+  if(!o.ind&&!o.nome&&!o.cod)return null;
+  o.chk=!o.ind||!o.from||!o.nome||!/\b\d{5}\b/.test(o.ind);
+  return o;
+}
+function parseText(raw){
+  const t=raw.replace(/\r/g,''),re=new RegExp(HDR.source,'g'),ix=[];let m;
+  while((m=re.exec(t)))ix.push(m.index);
+  const blocks=ix.length?ix.map((s,i)=>t.slice(s,ix[i+1]??t.length)):[t];
+  return blocks.map(parseBlock).filter(Boolean);
+}
+function importText(raw){
+  let add=0;
+  for(const o of parseText(raw)){
+    if(o.cod&&S.stops.some(s=>s.cod===o.cod&&!s.done))continue;
+    S.stops.push(o);add++;
+  }
+  render();refreshNotes();return add;
+}
+
+/* ===== OCR ===== */
+function prep(f){return new Promise((ok,ko)=>{
+  const u=URL.createObjectURL(f),im=new Image();
+  im.onerror=()=>{URL.revokeObjectURL(u);ko()};
+  im.onload=()=>{
+    const k=Math.min(1,2000/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    const x=c.getContext('2d');x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+    const d=x.getImageData(0,0,c.width,c.height),p=d.data;let sum=0;
+    for(let i=0;i<p.length;i+=4){const g=.3*p[i]+.59*p[i+1]+.11*p[i+2];p[i]=g;sum+=g}
+    const mean=sum/(p.length/4);
+    for(let i=0;i<p.length;i+=4){const v=Math.max(0,Math.min(255,(p[i]-mean)*1.7+mean+25));p[i]=p[i+1]=p[i+2]=v}
+    x.putImageData(d,0,0);ok(c);
+  };im.src=u;
+})}
+async function ocrFiles(files){
+  if(!window.Tesseract){toast('OCR non caricato: serve internet. Usa "Incolla testo" o "Nuova a mano".');return}
+  let add=0,last='';
+  for(const f of files){
+    try{
+      setBusy('Preparo la foto…');const cv=await prep(f);
+      setBusy('Lettura in corso 0%');
+      const r=await Tesseract.recognize(cv,'ita',{logger:m=>{if(m.status==='recognizing text')setBusy('Lettura in corso '+Math.round(m.progress*100)+'%')}});
+      last=r.data.text;add+=importText(last);
+    }catch(e){toast('Errore di lettura della foto: riprova con una foto più nitida')}
+  }
+  setBusy(null);
+  if(add){toast('Aggiunte '+add+' consegne. Controlla i campi segnati "Da controllare".');geoAll()}
+  else if(last){toast('Nessuna scheda riconosciuta: correggi il testo qui sotto');openPaste(last)}
+}
+
+/* ===== Geocodifica (Nominatim / OpenStreetMap) con cache ===== */
+const clean=a=>a.replace(/\([A-Za-z]{2}\)/g,'').replace(/\s+,/g,',').replace(/,\s*,/g,',').trim();
+const nom=async q=>(await fetchT('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&countrycodes=it&q='+encodeURIComponent(q),9000)).json();
+let lastNom=0;
+async function geo(addr){
+  const q=clean(addr),k=q.toLowerCase();
+  if(!k)return{g:'nf'};
+  if(GEO[k])return GEO[k];
+  try{
+    await sleep(Math.max(0,1100-(Date.now()-lastNom)));lastNom=Date.now();
+    let rs=await nom(q),approx=false;
+    if(!rs.length){ /* secondo tentativo senza numero civico */
+      await sleep(1100);lastNom=Date.now();approx=true;
+      rs=await nom(q.replace(/,\s*\d+\s*[a-zA-Z]?\s*(?=,)/,''));
+    }
+    if(!rs.length)return{g:'nf'};
+    const a=rs[0];let g=approx?'amb':'ok';
+    if(rs[1]&&hav(+a.lat,+a.lon,+rs[1].lat,+rs[1].lon)>3)g='amb';
+    const v={lat:+a.lat,lon:+a.lon,g};GEO[k]=v;SV('bc.geo',GEO);return v;
+  }catch(e){return{g:'err'}}
+}
+let gb=false;
+async function geoAll(){
+  if(gb)return;gb=true;
+  try{
+    for(const s of S.stops){
+      if(s.done||s.lat!=null||!s.ind||s.g==='nf')continue;
+      const r=await geo(s.ind);s.lat=r.lat??null;s.lon=r.lon??null;s.g=r.g;render();
+    }
+    for(const p of [S.start,getRet()]){
+      if(p.lat==null&&p.txt){
+        const r=await geo(p.txt);
+        if(r.lat!=null){p.lat=r.lat;p.lon=r.lon}else toast('Indirizzo non trovato: '+p.txt)
+      }
+    }
+  }finally{gb=false;render()}
+}
+
+/* ===== GPS ===== */
+const gps=()=>new Promise((ok,ko)=>{
+  if(!navigator.geolocation)return ko('GPS non disponibile su questo browser');
+  navigator.geolocation.getCurrentPosition(p=>ok(p.coords),e=>ko(e.code==1?'Permesso GPS negato: abilitalo nelle impostazioni del browser':e.code==3?'GPS troppo lento: riprova all’aperto':'Posizione non disponibile'),{enableHighAccuracy:true,timeout:15000,maximumAge:10000});
+});
+async function setStartGps(){
+  setBusy('Cerco la posizione GPS…');
+  try{
+    const c=await gps();
+    S.start={txt:'Posizione GPS',lat:c.latitude,lon:c.longitude};
+    try{
+      const r=await(await fetchT('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+c.latitude+'&lon='+c.longitude,8000)).json();
+      if(r.display_name)S.start.txt=r.display_name.split(',').slice(0,3).join(',').trim();
+    }catch(e){}
+    if(!S.startTime)S.startTime=fm(nowMin());
+    return true;
+  }catch(e){toast(typeof e==='string'?e:'Errore GPS: scrivi la partenza a mano');return false}
+  finally{setBusy(null);sync();render()}
+}
+
+/* ===== Distanze su strada (OSRM pubblico, fallback Haversine) ===== */
+const key=(a,b)=>a.lat.toFixed(5)+','+a.lon.toFixed(5)+'>'+b.lat.toFixed(5)+','+b.lon.toFixed(5);
+function dist(a,b){ /* ritorna [km, secondi] */
+  const v=DST[key(a,b)];if(v)return v;
+  const km=hav(a.lat,a.lon,b.lat,b.lon)*1.35;return[km,km/35*3600];
+}
+async function fillMatrix(pts){
+  if(pts.length>90)return false;
+  try{
+    const j=await(await fetchT('https://router.project-osrm.org/table/v1/driving/'+pts.map(p=>p.lon+','+p.lat).join(';')+'?annotations=duration,distance',15000)).json();
+    if(j.code!=='Ok')throw 0;
+    pts.forEach((a,i)=>pts.forEach((b,k)=>{if(i!==k&&j.durations[i][k]!=null)DST[key(a,b)]=[j.distances[i][k]/1000,j.durations[i][k]]}));
+    SV('bc.dist',DST);return true;
+  }catch(e){return false}
+}
+
+/* ===== Orari stimati lungo il giro attuale ===== */
+function schedule(){
+  const P=pend(),R=getRet();
+  let t=tm(S.startTime)??nowMin(),prev=S.start,km=0;
+  const ok=prev.lat!=null;
+  for(const s of P){
+    s.eta=null;s.late=0;s.early=0;s.legKm=s.legMin=null;
+    if(!ok||s.lat==null)continue;
+    const d=dist(prev,s);t+=d[1]/60;km+=d[0];s.legKm=d[0];s.legMin=d[1]/60;s.eta=t;
+    const f=tm(s.from),e=tm(s.to);
+    if(f!=null&&t<f)s.early=f-t;
+    if(e!=null&&t>e)s.late=t-e;
+    t+=S.min;prev=s;
+  }
+  S.tot=null;
+  if(ok&&R.lat!=null){const d=dist(prev,R);S.tot={km:km+d[0],end:t+d[1]/60,retKm:d[0]}}
+}
+
+/* ===== Ottimizzazione: equilibrio tra fasce orarie e chilometri ===== */
+/* Costo = tempo totale + 4×secondi di ritardo + 0,5×secondi di anticipo + 40 s per km.
+   Si parte da 3 ordini iniziali e si migliora con 2-opt e spostamento singolo. */
+function solve(D,K,P,st){
+  const m=P.length,N=v=>v==null?NaN:v;
+  const fr=P.map(s=>N(tm(s.from))),to=P.map(s=>N(tm(s.to))),svc=S.min*60;
+  const cost=r=>{
+    let t=st*60,p=0,late=0,early=0,km=0;
+    for(const i of r){
+      t+=D[p][i];km+=K[p][i];
+      const f=fr[i-1]*60,e=to[i-1]*60;
+      if(t<f)early+=f-t;if(t>e)late+=t-e;
+      t+=svc;p=i;
+    }
+    t+=D[p][m+1];km+=K[p][m+1];
+    return t-st*60+4*late+.5*early+40*km;
+  };
+  const improve=r=>{
+    let b=cost(r),ch=true,n=0;
+    while(ch&&n++<50){
+      ch=false;
+      for(let i=0;i<m-1;i++)for(let j=i+1;j<m;j++){
+        const c=r.slice(0,i).concat(r.slice(i,j+1).reverse(),r.slice(j+1)),v=cost(c);
+        if(v<b-1e-6){r=c;b=v;ch=true}
+      }
+      for(let i=0;i<m;i++)for(let j=0;j<m;j++){
+        if(i===j)continue;
+        const c=r.slice(),[x]=c.splice(i,1);c.splice(j,0,x);const v=cost(c);
+        if(v<b-1e-6){r=c;b=v;ch=true}
+      }
+    }
+    return[r,b];
+  };
+  const idx=[...Array(m)].map((_,i)=>i+1),big=v=>isNaN(v)?1e9:v;
+  const a=idx.slice().sort((x,y)=>big(to[x-1])-big(to[y-1])||big(fr[x-1])-big(fr[y-1]));
+  const c=idx.slice().sort((x,y)=>big(fr[x-1])-big(fr[y-1]));
+  const b=[];let left=idx.slice(),p=0;
+  while(left.length){left.sort((x,y)=>D[p][x]-D[p][y]);p=left.shift();b.push(p)}
+  return[a,b,c].map(improve).sort((x,y)=>x[1]-y[1])[0][0];
+}
+async function optimize(){
+  setBusy('Cerco gli indirizzi…');
+  await geoAll();
+  const R=getRet();
+  if(S.start.lat==null||R.lat==null){setBusy(null);toast('Partenza o ritorno senza posizione: usa il GPS o correggi l’indirizzo');return}
+  const P=pend().filter(s=>s.lat!=null),X=pend().filter(s=>s.lat==null),dn=S.stops.filter(s=>s.done);
+  if(!P.length){setBusy(null);toast('Nessuna consegna con indirizzo valido da ottimizzare');return}
+  setBusy('Calcolo distanze su strada…');
+  const pts=[S.start,...P,R];
+  S.approx=!(await fillMatrix(pts));
+  setBusy('Ottimizzo il giro…');await sleep(30);
+  const D=pts.map(a=>pts.map(b=>dist(a,b)[1])),K=pts.map(a=>pts.map(b=>dist(a,b)[0]));
+  const st=tm(S.startTime)??nowMin();
+  const order=solve(D,K,P,st).map(i=>P[i-1]);
+  S.stops=[...order,...X,...dn];
+  ensureGiro();
+  setBusy(null);render();
+  toast(X.length?X.length+' consegne senza posizione sono in fondo: correggi l’indirizzo':'Giro ottimizzato');
+}
+
+/* ===== Registrazione consegne e resoconto del giro ===== */
+function markDone(s,esito,motivo,visited=true){
+  const g=ensureGiro(),d=new Date(),n=d.getHours()*60+d.getMinutes(),f=tm(s.from),e=tm(s.to);
+  s.done=true;s.esito=esito;s.motivo=motivo||'';s.visited=visited;s.doneAt=Date.now();s.rid='C'+uid();
+  const rit=visited&&e!=null&&n>e?n-e:0,ant=visited&&f!=null&&n<f?f-n:0;
+  s.rit=rit;
+  enqueue({t:'consegna',r:{id:s.rid,giro:g.id,data:ymd(d),ora:hm(d),furgone:CFG.furgone,corriere:CFG.corriere,esito,motivo:motivo||'',ordine:s.cod,colli:s.colli,nome:s.nome,indirizzo:s.ind,cap:cap5(s.ind),fascia_da:s.from,fascia_a:s.to,ritardo_min:rit,anticipo_min:ant,lat:s.lat??'',lon:s.lon??''}});
+}
+function undoDone(s){
+  if(s.rid)enqueue({t:'annulla',id:s.rid});
+  s.done=false;s.esito=s.motivo='';s.visited=false;s.doneAt=null;s.rid=null;s.rit=0;
+}
+function summary(){
+  const D=S.stops.filter(s=>s.done),P=pend();
+  const okk=D.filter(s=>s.esito==='consegnata').length,nc=D.filter(s=>s.esito==='non consegnata').length,ns=D.filter(s=>s.esito==='non svolta').length+P.length;
+  const vis=D.filter(s=>s.visited&&s.lat!=null).sort((a,b)=>a.doneAt-b.doneAt);
+  let km=null;
+  const R=getRet();
+  if(S.start.lat!=null&&vis.length){
+    km=0;let prev=S.start;
+    for(const s of vis){km+=dist(prev,s)[0];prev=s}
+    if(R.lat!=null)km+=dist(prev,R)[0];
+  }
+  const g=S.giro,ini=g?g.start:Date.now(),dur=Math.max(1,Math.round((Date.now()-ini)/60000));
+  return{okk,nc,ns,km,dur,rit:D.filter(s=>s.rit>0).length,ini:new Date(ini),tot:S.stops.length};
+}
+function summaryText(m){
+  return `Giro del ${ymd(new Date())}\nFurgone: ${CFG.furgone||'-'} · Corriere: ${CFG.corriere||'-'}\nConsegnate: ${m.okk} su ${m.tot}\nNon consegnate: ${m.nc} · Non svolte: ${m.ns}\nKm stimati: ${m.km==null?'n.d.':m.km.toFixed(1)}\nDurata: ${Math.floor(m.dur/60)} h ${m.dur%60} min\nConsegne in ritardo: ${m.rit}`;
+}
+function openClose(){
+  if(!S.stops.length){toast('Non ci sono consegne da chiudere');return}
+  const m=summary();
+  modal(`<h2>Resoconto del giro</h2>
+  <div class="kpi" style="margin-bottom:10px"><div><b>${m.okk}/${m.tot}</b><span>consegnate</span></div><div><b>${m.km==null?'n.d.':m.km.toFixed(1)}</b><span>km stimati</span></div><div><b>${Math.floor(m.dur/60)}h ${m.dur%60}m</b><span>durata</span></div><div><b>${m.rit}</b><span>in ritardo</span></div></div>
+  <div class="mt">Furgone ${esc(CFG.furgone||'-')} · ${esc(CFG.corriere||'-')}. I km sono stimati sul percorso reale tra le consegne eseguite, dalla partenza al ritorno.</div>
+  ${m.nc?`<div class="note am">${m.nc} non consegnate</div>`:''}
+  ${pend().length?`<div class="note rd">Hai ancora ${pend().length} consegne da fare: verranno registrate come "non svolte".</div>`:''}
+  ${CFG.url?'':'<div class="note am">Foglio Google non collegato: il resoconto resta solo su questo telefono.</div>'}
+  <div class="grid" style="margin-top:12px"><button data-a="x">Torna al giro</button><button data-a="share">Condividi</button></div>
+  <button class="dk" style="width:100%;margin-top:8px" data-a="closeGo">Invia resoconto e chiudi giro</button>`);
+}
+function closeGiro(){
+  const P=pend();
+  P.forEach(s=>markDone(s,'non svolta','',false));
+  const m=summary(),g=ensureGiro(),d=new Date();
+  enqueue({t:'giro',r:{id:g.id,data:ymd(m.ini),furgone:CFG.furgone,corriere:CFG.corriere,inizio:hm(m.ini),fine:hm(d),durata_min:m.dur,consegne_ok:m.okk,non_consegnate:m.nc,non_svolte:m.ns,ritardi:m.rit,km_stimati:m.km==null?'':m.km.toFixed(1)}});
+  S.stops=[];S.giro=null;S.tot=null;xClose();render();toast('Giro chiuso e resoconto inviato');
+}
+
+/* ===== Interfaccia: giro ===== */
+function sync(){
+  $('#stTxt').value=S.start.txt;$('#rtTxt').value=S.ret.txt;
+  $('#rtSame').checked=S.retSame;$('#rtWrap').hidden=S.retSame;$('#t0').value=S.startTime||'';
+}
+function mapsUrl(s){return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(clean(s.ind)||(s.lat+','+s.lon))}
+function card(s,i){
+  const gm={nf:'Indirizzo non trovato: modificalo',amb:'Indirizzo ambiguo o approssimato: controlla',err:'Rete assente: posizione non trovata'}[s.g];
+  const nt=[];
+  if(s.late>0)nt.push(['rd','RITARDO: arrivi alle '+fm(s.eta)+', la fascia chiude alle '+s.to+' (+'+Math.round(s.late)+' min)']);
+  if(s.early>0)nt.push(['am','ANTICIPO: arrivi alle '+fm(s.eta)+', la fascia apre alle '+s.from+' ('+Math.round(s.early)+' min prima). Decidi tu']);
+  if(gm)nt.push(['am',gm]);
+  if(s.chk)nt.push(['am','Da controllare: dati incompleti o letti male']);
+  const cls=s.late>0?'late':(s.early>0||gm||s.chk)?'warn':'ok';
+  const cn=NOTES[nkey(s)]||[];
+  return `<article class="${cls}"><div class="r1"><span class="n">${i+1}</span><span class="eta">${s.eta!=null?fm(s.eta):'--:--'}</span><span class="fx">Fascia ${esc(s.from||'--')}–${esc(s.to||'--')}</span></div>
+  <div class="nm">${esc(s.nome||'Senza nome')}</div><div class="ad">${esc(s.ind)}</div>
+  ${s.note?`<div class="mt">Campanello: ${esc(s.note)}</div>`:''}
+  <div class="mt">${esc(s.cod)} ${s.colli?'· colli '+esc(s.colli):''} ${s.legKm!=null?'· '+s.legKm.toFixed(1)+' km, '+Math.round(s.legMin)+' min di guida':''}</div>
+  ${cn.length?`<div class="col"><b>Note dei colleghi</b>${cn.slice(0,4).map(n=>`<div>${esc(n.nota)}<br><small>${esc(n.corriere)} · ${esc((n.data||'').slice(0,10))}</small></div>`).join('')}</div>`:''}
+  ${nt.map(n=>`<div class="note ${n[0]}">${esc(n[1])}</div>`).join('')}
+  <div class="bt"><a class="b hv w" target="_blank" rel="noopener" href="${esc(mapsUrl(s))}">Apri in Google Maps</a>
+  <button class="gn h" data-a="done" data-id="${s.id}">Consegnata</button><button class="h" data-a="nodone" data-id="${s.id}">Non consegnata</button>
+  <button data-a="up" data-id="${s.id}" aria-label="Sposta su">▲</button><button data-a="down" data-id="${s.id}" aria-label="Sposta giù">▼</button><button class="h hv" data-a="note" data-id="${s.id}">Nota</button>
+  ${s.tel?`<a class="b h" href="tel:${esc(s.tel)}">Chiama</a>`:''}<button class="${s.tel?'h':'w'}" data-a="edit" data-id="${s.id}">Modifica</button></div></article>`;
+}
+function render(){
+  schedule();save();updateSync();
+  $('#who').textContent=CFG.furgone||CFG.corriere?'Furgone '+(CFG.furgone||'?')+' · '+(CFG.corriere||'?'):'Imposta furgone e corriere';
+  const P=pend(),D=S.stops.filter(s=>s.done),T=S.tot;
+  const late=P.filter(s=>s.late>0).length,early=P.filter(s=>s.early>0).length,nf=P.filter(s=>s.lat==null).length;
+  $('#sum').innerHTML=P.length||D.length?`<div class="sum"><b>${P.length}</b> da fare · <b>${D.length}</b> fatte</div>
+  ${T?`<div class="sum"><b>${T.km.toFixed(1)} km</b> · rientro stimato <b>${fm(T.end)}</b></div>`:'<div class="note">Imposta partenza e ritorno per vedere km e orari.</div>'}
+  <div class="mt">Stima: ${S.min} min a consegna</div>
+  ${late?`<div class="note rd">${late} tappe a rischio ritardo</div>`:''}${early?`<div class="note am">${early} tappe con arrivo prima della fascia</div>`:''}
+  ${nf?`<div class="note am">${nf} consegne senza posizione: correggi l’indirizzo</div>`:''}
+  ${S.approx?'<div class="note am">Distanze stimate (server strade non raggiungibile): riprova a ottimizzare con rete migliore</div>':''}`
+  :'<h2>Nessuna consegna</h2><div class="mt">Scatta una foto del palmare, incolla il testo o aggiungi una consegna a mano.</div>';
+  $('#list').innerHTML=P.map(card).join('');
+  $('#done').innerHTML=D.length?`<section><h2>Già registrate</h2>${D.map(s=>`<div class="row" style="margin-bottom:8px"><div>${esc(s.nome)} <b class="${s.esito==='consegnata'?'':'red'}">${esc(s.esito)}</b><div class="mt">${esc(s.ind)}${s.motivo?' · '+esc(s.motivo):''}</div></div><button class="sm" data-a="undo" data-id="${s.id}">Ripristina</button></div>`).join('')}</section>`:'';
+}
+function modal(h){$('#sh').innerHTML=h;$('#ov').hidden=false}
+function xClose(){$('#ov').hidden=true}
+function openConfirm(){
+  modal(`<h2>Tempo per consegna</h2><p style="font-size:20px;margin:6px 0 14px">Vuoi che ti calcoli circa <b>${S.min} minuti</b> a consegna?</p>
+  <button class="dk" style="width:100%" data-a="run" data-v="${S.min}">Sì, calcola con ${S.min} min</button>
+  <label for="mn">Oppure scegli un altro valore per questo giro</label>
+  <div class="row"><input id="mn" type="number" inputmode="numeric" min="1" max="120" value="${S.min}"><button class="sm hv" data-a="run" data-v="x">Usa questo valore</button></div>
+  <button style="width:100%;margin-top:12px" data-a="x">Annulla</button>`);
+}
+function openPaste(t){
+  modal(`<h2>Incolla testo</h2><div class="mt">Incolla il testo delle schede (anche più consegne) oppure correggi quello letto dalla foto.</div>
+  <textarea id="pt" placeholder="[43] #345964 (0/6)&#10;11:00 - 13:00&#10;NOME COGNOME&#10;Via Roma, 1, Livorno (LI), 57125&#10;Campanello: Rossi, #">${esc(t||'')}</textarea>
+  <div class="grid" style="margin-top:10px"><button data-a="x">Annulla</button><button class="hv" data-a="import">Importa</button></div>`);
+}
+function openEdit(id){
+  const s=id?S.stops.find(x=>x.id===id):newStop(),f=(k,l,t='text',x='')=>`<div ${x}><label for="f_${k}">${l}</label><input id="f_${k}" type="${t}" value="${esc(s[k])}"></div>`;
+  modal(`<h2>${id?'Modifica consegna':'Nuova consegna'}</h2>
+  <div class="grid">${f('cod','Codice ordine')}${f('colli','Colli (es. 0/6)')}${f('from','Fascia da','time')}${f('to','Fascia a','time')}</div>
+  ${f('nome','Nome e cognome')}${f('ind','Indirizzo completo')}${f('tel','Telefono','tel')}${f('note','Campanello')}
+  <div class="grid" style="margin-top:12px"><button data-a="x">Annulla</button><button class="hv" data-a="saveEdit" data-id="${id||''}">Salva</button></div>
+  ${id?`<button class="rd" style="width:100%;margin-top:10px" data-a="del" data-id="${id}">Elimina consegna</button>`:''}`);
+}
+function openNoDone(id){
+  modal(`<h2>Perché non è stata consegnata?</h2>
+  <div class="chips" style="flex-direction:column">${['Cliente assente','Indirizzo errato o non trovato','Consegna rifiutata','Fuori fascia oraria','Altro'].map(m=>`<button style="width:100%" data-a="nd" data-id="${id}" data-v="${m}">${m}</button>`).join('')}</div>
+  <button style="width:100%;margin-top:8px" data-a="x">Annulla</button>`);
+}
+function openCfg(first){
+  modal(`<h2>${first?'Prima di iniziare':'Impostazioni'}</h2>
+  <label for="c_f">Furgone (targa o numero)</label><input id="c_f" value="${esc(CFG.furgone)}" placeholder="Es. FURGONE 3 oppure AB123CD" autocapitalize="characters">
+  <label for="c_c">Il tuo nome</label><input id="c_c" value="${esc(CFG.corriere)}" placeholder="Es. Marco Rossi">
+  <h3>Collegamento a Google Fogli</h3>
+  <label for="c_u">Indirizzo del collegamento (URL dell'app web)</label><input id="c_u" value="${esc(CFG.url)}" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="none" autocorrect="off">
+  <label for="c_k">Codice corrieri</label><input id="c_k" value="${esc(CFG.code)}" autocapitalize="none" autocorrect="off">
+  <div class="mt" style="margin-top:6px">Senza collegamento l'app funziona lo stesso, ma resoconti e note restano solo su questo telefono.</div>
+  <div class="grid" style="margin-top:12px"><button data-a="x">Annulla</button><button class="hv" data-a="saveCfg">Salva</button></div>`);
+}
+function move(id,d){
+  const P=pend(),i=P.findIndex(s=>s.id===id),j=i+d;
+  if(j<0||j>=P.length)return;
+  const a=S.stops.indexOf(P[i]),b=S.stops.indexOf(P[j]);
+  [S.stops[a],S.stops[b]]=[S.stops[b],S.stops[a]];render();
+}
+async function recalc(){
+  if(S.retSame){S.ret={...S.start};S.retSame=false} /* il ritorno resta il punto di partenza originale */
+  if(await setStartGps()){S.startTime=fm(nowMin());sync();render();openConfirm()}
+}
+
+/* ===== Gestionale (dati letti da Google Fogli) ===== */
+let view='G',GD=LS('bc.gd',null),gDays=7,gLoading=false,gErr='';
+function showView(v){
+  view=v;
+  $('#vG').hidden=v!=='G';$('#vD').hidden=v!=='D';$('#bar').hidden=v!=='G';
+  $('#tG').className=v==='G'?'on':'';$('#tD').className=v==='D'?'on':'';
+  if(v==='D'){renderD();loadD()}
+  window.scrollTo(0,0);
+}
+async function loadD(){
+  const gc=LS('bc.gcode','');
+  if(!CFG.url||!gc||gLoading)return;
+  gLoading=true;gErr='';renderD();
+  try{
+    const j=await api({action:'stats',gcode:gc,days:gDays});
+    if(j.ok){GD={...j,days:gDays,at:stamp(new Date())};SV('bc.gd',GD)}
+    else gErr=j.err==='gestione'?'Codice gestione errato':j.err==='codice'?'Codice corrieri errato':'Errore: '+j.err;
+  }catch(e){gErr='Impossibile leggere il Foglio: controlla la connessione'}
+  gLoading=false;renderD();
+}
+const num=v=>{const n=parseFloat(v);return isNaN(n)?0:n};
+function renderD(){
+  const el=$('#vD');
+  if(!CFG.url){el.innerHTML='<section><h2>Gestionale</h2><div class="mt">Collega prima il Foglio Google dalle Impostazioni.</div></section>';return}
+  if(!LS('bc.gcode','')){el.innerHTML=`<section><h2>Gestionale</h2><label for="gc">Codice gestione</label><input id="gc" autocapitalize="none" autocorrect="off"><button class="dk" style="width:100%;margin-top:10px" data-a="gcode">Entra</button>${gErr?`<div class="note rd">${esc(gErr)}</div>`:''}</section>`;return}
+  let h=`<section><div class="row"><div><label for="gd">Periodo</label><select id="gd">${[[1,'Oggi'],[7,'Ultimi 7 giorni'],[30,'Ultimi 30 giorni'],[90,'Ultimi 90 giorni']].map(o=>`<option value="${o[0]}" ${o[0]===gDays?'selected':''}>${o[1]}</option>`).join('')}</select></div><button class="sm hv" data-a="gref">${gLoading?'Carico…':'Aggiorna'}</button></div>
+  ${gErr?`<div class="note rd">${esc(gErr)}</div>`:''}${GD?`<div class="mt">Aggiornato: ${esc(GD.at)}${GD.url?` · <a href="${esc(GD.url)}" target="_blank" rel="noopener">Apri il Foglio Google</a>`:''} · <a href="#" data-a="gout">Esci</a></div>`:''}</section>`;
+  if(!GD){el.innerHTML=h+(gLoading?'':'<section>Nessun dato ancora.</section>');return}
+  const C=GD.consegne.filter(r=>r.esito!=='non svolta'),G=GD.giri;
+  const okk=C.filter(r=>r.esito==='consegnata'),rit=C.filter(r=>num(r.ritardo_min)>0);
+  const km=G.reduce((a,r)=>a+num(r.km_stimati),0);
+  h+=`<section><h2>Riepilogo</h2><div class="kpi"><div><b>${G.length}</b><span>giri</span></div><div><b>${okk.length}</b><span>consegnate</span></div><div><b>${C.length-okk.length}</b><span>non consegnate</span></div><div><b>${C.length?Math.round(rit.length/C.length*100):0}%</b><span>in ritardo</span></div><div><b>${Math.round(km)}</b><span>km stimati</span></div><div><b>${okk.length?(km/okk.length).toFixed(1):'-'}</b><span>km per consegna</span></div></div></section>`;
+  /* zone = CAP */
+  const Z={};C.forEach(r=>{const z=r.cap||'Senza CAP',o=Z[z]=Z[z]||{n:0,ok:0,rit:0,ritMin:0};o.n++;if(r.esito==='consegnata')o.ok++;if(num(r.ritardo_min)>0){o.rit++;o.ritMin+=num(r.ritardo_min)}});
+  const zs=Object.entries(Z).sort((a,b)=>b[1].n-a[1].n),mx=Math.max(1,...zs.map(z=>z[1].n));
+  h+=`<section><h2>Zone di consegna (per CAP)</h2><div class="tw"><table><tr><th>CAP</th><th>Consegne</th><th class="r">Riuscite</th><th class="r">Non riuscite</th><th class="r">In ritardo</th><th class="r">Ritardo medio</th></tr>${zs.map(([z,o])=>`<tr><td><b>${esc(z)}</b></td><td><span class="bar2" style="width:${Math.round(o.n/mx*90)+4}px"></span> ${o.n}</td><td class="r">${o.ok}</td><td class="r ${o.n-o.ok?'red':''}">${o.n-o.ok}</td><td class="r ${o.rit?'red':''}">${o.rit} (${Math.round(o.rit/o.n*100)}%)</td><td class="r">${o.rit?Math.round(o.ritMin/o.rit)+' min':'-'}</td></tr>`).join('')||'<tr><td>Nessun dato</td></tr>'}</table></div></section>`;
+  /* furgoni */
+  const F={};G.forEach(r=>{const f=r.furgone||'?',o=F[f]=F[f]||{g:0,km:0,ok:0,min:0};o.g++;o.km+=num(r.km_stimati);o.ok+=num(r.consegne_ok);o.min+=num(r.durata_min)});
+  h+=`<section><h2>Furgoni</h2><div class="tw"><table><tr><th>Furgone</th><th class="r">Giri</th><th class="r">Consegne</th><th class="r">Km</th><th class="r">Km/consegna</th><th class="r">Ore</th></tr>${Object.entries(F).map(([f,o])=>`<tr><td><b>${esc(f)}</b></td><td class="r">${o.g}</td><td class="r">${o.ok}</td><td class="r">${o.km.toFixed(1)}</td><td class="r">${o.ok?(o.km/o.ok).toFixed(1):'-'}</td><td class="r">${(o.min/60).toFixed(1)}</td></tr>`).join('')||'<tr><td>Nessun dato</td></tr>'}</table></div></section>`;
+  /* giri */
+  h+=`<section><h2>Ultimi giri</h2><div class="tw"><table><tr><th>Data</th><th>Furgone</th><th>Corriere</th><th class="r">Consegne</th><th class="r">Non riuscite</th><th class="r">Km</th><th class="r">Durata</th></tr>${G.slice().reverse().slice(0,30).map(r=>`<tr><td>${esc(r.data)}</td><td>${esc(r.furgone)}</td><td>${esc(r.corriere)}</td><td class="r">${esc(r.consegne_ok)}</td><td class="r">${num(r.non_consegnate)+num(r.non_svolte)}</td><td class="r">${esc(r.km_stimati||'-')}</td><td class="r">${Math.floor(num(r.durata_min)/60)}h ${num(r.durata_min)%60}m</td></tr>`).join('')||'<tr><td>Nessun giro chiuso nel periodo</td></tr>'}</table></div></section>`;
+  /* indirizzi problematici */
+  const A={};C.filter(r=>r.esito!=='consegnata').forEach(r=>{const k=r.nome+' · '+r.indirizzo,o=A[k]=A[k]||{n:0,m:{}};o.n++;if(r.motivo)o.m[r.motivo]=1});
+  const as=Object.entries(A).sort((a,b)=>b[1].n-a[1].n).slice(0,15);
+  h+=`<section><h2>Consegne non riuscite</h2>${as.map(([k,o])=>`<div class="mt" style="margin-bottom:6px"><b>${esc(k)}</b> · ${o.n} volte${Object.keys(o.m).length?' · '+esc(Object.keys(o.m).join(', ')):''}</div>`).join('')||'<div class="mt">Nessuna nel periodo.</div>'}</section>`;
+  /* note */
+  h+=`<section><h2>Ultime note dei corrieri</h2>${GD.note.slice(0,20).map(n=>`<div class="col" style="margin-top:6px"><b>${esc(n.nome)} · ${esc(n.indirizzo)}</b>${esc(n.nota)}<br><small>${esc(n.corriere)}${n.furgone?' · '+esc(n.furgone):''} · ${esc(n.data)}</small></div>`).join('')||'<div class="mt">Nessuna nota.</div>'}<div class="mt" style="margin-top:8px">Per correggere o cancellare una nota apri il Foglio Google, scheda "Note".</div></section>`;
+  el.innerHTML=h;
+}
+
+/* ===== Eventi ===== */
+document.body.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,id=b.dataset.id,s=S.stops.find(x=>x.id===id);
+  if(a==='gout'){e.preventDefault();SV('bc.gcode','');GD=null;SV('bc.gd',null);renderD();return}
+  if(a==='x')xClose();
+  else if(a==='tabG')showView('G');
+  else if(a==='tabD')showView('D');
+  else if(a==='cfg')openCfg(false);
+  else if(a==='saveCfg'){
+    CFG={furgone:$('#c_f').value.trim(),corriere:$('#c_c').value.trim(),url:$('#c_u').value.trim(),code:$('#c_k').value.trim()};
+    SV('bc.cfg',CFG);syErr='';xClose();render();
+    if(CFG.url){
+      try{const j=await api({action:'ping'});toast(j.ok?'Foglio collegato correttamente':j.err==='codice'?'Codice corrieri errato':'Errore: '+j.err);if(j.ok){flush();refreshNotes()}}
+      catch(err){toast('Impossibile raggiungere il Foglio: controlla indirizzo e connessione')}
+    }
+  }
+  else if(a==='gps'){await setStartGps();geoAll()}
+  else if(a==='now'){S.startTime=fm(nowMin());sync();render()}
+  else if(a==='cam')$('#fCam').click();
+  else if(a==='gal')$('#fGal').click();
+  else if(a==='paste')openPaste();
+  else if(a==='new')openEdit();
+  else if(a==='edit')openEdit(id);
+  else if(a==='import'){const n=importText($('#pt').value);xClose();toast(n?'Aggiunte '+n+' consegne':'Nessuna consegna riconosciuta: usa "Nuova a mano"');if(n)geoAll()}
+  else if(a==='saveEdit'){
+    const v=k=>$('#f_'+k).value.trim(),old=s?s.ind:null,o=s||newStop();
+    Object.assign(o,{cod:v('cod'),colli:v('colli'),from:v('from'),to:v('to'),nome:v('nome'),ind:v('ind'),tel:v('tel'),note:v('note'),chk:false});
+    if(!s)S.stops.push(o);
+    if(!s||o.ind!==old){o.lat=o.lon=null;o.g=''}
+    xClose();render();geoAll();refreshNotes();
+  }
+  else if(a==='del'){if(confirm('Eliminare questa consegna?')){S.stops=S.stops.filter(x=>x.id!==id);xClose();render()}}
+  else if(a==='done'){markDone(s,'consegnata','');render()}
+  else if(a==='nodone')openNoDone(id);
+  else if(a==='nd'){markDone(s,'non consegnata',b.dataset.v);xClose();render()}
+  else if(a==='undo'){undoDone(s);render()}
+  else if(a==='up')move(id,-1);
+  else if(a==='down')move(id,1);
+  else if(a==='note')openNote(id);
+  else if(a==='chip'){const t=$('#nt');t.value=(t.value?t.value.replace(/\s*$/,'')+'. ':'')+b.dataset.v;t.focus()}
+  else if(a==='saveNote')saveNote(id);
+  else if(a==='opt')openConfirm();
+  else if(a==='recalc')recalc();
+  else if(a==='run'){
+    const v=b.dataset.v==='x'?+$('#mn').value:+b.dataset.v;
+    if(!(v>=1&&v<=120)){toast('Inserisci un numero di minuti tra 1 e 120');return}
+    S.min=v;xClose();optimize();
+  }
+  else if(a==='close')openClose();
+  else if(a==='closeGo')closeGiro();
+  else if(a==='share'){
+    const t=summaryText(summary());
+    try{if(navigator.share)await navigator.share({title:'Resoconto giro',text:t});else{await navigator.clipboard.writeText(t);toast('Resoconto copiato')}}catch(err){}
+  }
+  else if(a==='clear'){if(confirm('Svuotare tutto il giro SENZA inviare il resoconto? Le consegne non registrate andranno perse.')){S.stops=[];S.giro=null;S.tot=null;render()}}
+  else if(a==='gcode'){const v=$('#gc').value.trim();if(v){SV('bc.gcode',v);loadD()}}
+  else if(a==='gref')loadD();
+});
+document.body.addEventListener('change',e=>{if(e.target.id==='gd'){gDays=+e.target.value;loadD()}});
+$('#stTxt').oninput=e=>{S.start={txt:e.target.value,lat:null,lon:null};save()};
+$('#rtTxt').oninput=e=>{S.ret={txt:e.target.value,lat:null,lon:null};save()};
+$('#rtSame').onchange=e=>{S.retSame=e.target.checked;sync();render()};
+$('#t0').onchange=e=>{S.startTime=e.target.value;render()};
+$('#stTxt').onchange=()=>geoAll();$('#rtTxt').onchange=()=>geoAll();
+for(const id of ['#fCam','#fGal'])$(id).onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)ocrFiles(f)};
+
+/* ===== Avvio ===== */
+sync();render();
+if(!CFG.furgone||!CFG.corriere)openCfg(true);
+if(!S.start.txt)setStartGps().then(()=>geoAll());else geoAll();
+flush();refreshNotes();
+</script>
+</body>
+</html>

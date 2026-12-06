@@ -501,10 +501,24 @@
       return m ? "+39 " + m[1] + " " + m[2] : (p || "");
     }
 
+    function orderOf(t) {
+      const f = fixDigitsLine(t);
+      let m = f.match(/#\s*(\d{5,8})/);
+      if (m) return m[1];
+      m = f.match(/\d{5,8}/);
+      if (!m) return "";
+      let d = m[0];
+      if (d.length === 7 && /^[14]/.test(d)) d = d.slice(1);
+      return d;
+    }
+
     function parseBlock(headerLine, lines) {
       const hf = fixDigitsLine(headerLine.replace(/^[\s\[\(\{|!Il]+/, ""));
       const stopM = hf.match(/^(\d{1,4})(?!\d)/);
       const orderM = hf.match(/#\s*(\d{5,8})/) || hf.match(/(\d{5,8})/);
+      let orderId = orderM ? orderM[1] : "";
+      // il "#" letto come "4"/"1" aggiunge una cifra davanti: gli ordini sono di 6 cifre
+      if (!/#\s*\d/.test(hf) && orderId.length === 7 && /^[14]/.test(orderId)) orderId = orderId.slice(1);
       const labM = hf.match(/[\(\[\{]\s*(\d+)\s*[\/|]\s*(\d+)\s*[\)\]\}]?/);
 
       let win = null, phone = "", doorbell = [];
@@ -541,7 +555,7 @@
 
       return {
         stopNo: stopM ? stopM[1] : "",
-        orderId: orderM ? orderM[1] : "",
+        orderId: orderId,
         labelsDone: labM ? +labM[1] : 0,
         labelsTotal: labM ? +labM[2] : 0,
         isNew: /nuov/i.test(headerLine),
@@ -1421,6 +1435,167 @@
       });
     }
 
+    // ---------- rilettura mirata dei numeri (ordine, etichette, fascia, telefono) ----------
+    // Il motore confonde spesso 3/2 e 8/0: rileggo ogni numero da solo, con solo cifre ammesse,
+    // in piu' varianti di ingrandimento e contrasto, e voto il risultato piu' frequente.
+    function wordsOf(data) {
+      let ws = [];
+      if (data && data.words && data.words.length) ws = data.words;
+      else if (data && data.blocks) {
+        data.blocks.forEach(function (b) { (b.paragraphs || []).forEach(function (p) { (p.lines || []).forEach(function (l) { (l.words || []).forEach(function (w) { ws.push(w); }); }); }); });
+      }
+      return ws.filter(function (w) { return w && w.text && w.bbox && String(w.text).trim(); });
+    }
+
+    function groupLines(words) {
+      const ws = words.slice().sort(function (a, b) { return (a.bbox.y0 + a.bbox.y1) - (b.bbox.y0 + b.bbox.y1); });
+      const lines = [];
+      ws.forEach(function (w) {
+        const cy = (w.bbox.y0 + w.bbox.y1) / 2, h = w.bbox.y1 - w.bbox.y0;
+        let L = null;
+        for (let i = 0; i < lines.length; i++) { if (Math.abs(lines[i].cy - cy) < Math.max(lines[i].h, h) * 0.6) { L = lines[i]; break; } }
+        if (!L) { L = { cy: cy, h: h, words: [] }; lines.push(L); }
+        L.words.push(w);
+        L.cy = L.words.reduce(function (a, x) { return a + (x.bbox.y0 + x.bbox.y1) / 2; }, 0) / L.words.length;
+        L.h = Math.max(L.h, h);
+      });
+      lines.forEach(function (l) {
+        l.words.sort(function (a, b) { return a.bbox.x0 - b.bbox.x0; });
+        l.text = l.words.map(function (w) { return w.text; }).join(" ");
+        l.box = {
+          x0: Math.min.apply(null, l.words.map(function (w) { return w.bbox.x0; })),
+          y0: Math.min.apply(null, l.words.map(function (w) { return w.bbox.y0; })),
+          x1: Math.max.apply(null, l.words.map(function (w) { return w.bbox.x1; })),
+          y1: Math.max.apply(null, l.words.map(function (w) { return w.bbox.y1; }))
+        };
+      });
+      lines.sort(function (a, b) { return a.cy - b.cy; });
+      return lines;
+    }
+
+    function otsuLevel(g) {
+      const hist = new Array(256).fill(0);
+      for (let i = 0; i < g.length; i++) hist[g[i]]++;
+      const total = g.length;
+      let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+      let sumB = 0, wB = 0, best = 0, thr = 127;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t]; if (!wB) continue;
+        const wF = total - wB; if (!wF) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB, mF = (sum - sumB) / wF;
+        const v = wB * wF * (mB - mF) * (mB - mF);
+        if (v > best) { best = v; thr = t; }
+      }
+      return thr;
+    }
+
+    function tokenCanvas(src, box, sc, mode, pad) {
+      const x0 = Math.max(0, box.x0 - pad), y0 = Math.max(0, box.y0 - pad);
+      const x1 = Math.min(src.width, box.x1 + pad), y1 = Math.min(src.height, box.y1 + pad);
+      const w = Math.max(8, Math.round((x1 - x0) * sc)), h = Math.max(8, Math.round((y1 - y0) * sc));
+      const B = 16;
+      const cv = document.createElement("canvas");
+      cv.width = w + 2 * B; cv.height = h + 2 * B;
+      const ctx = cv.getContext("2d", { willReadFrequently: true });
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(src, x0, y0, x1 - x0, y1 - y0, B, B, w, h);
+      if (mode !== "none") {
+        const img = ctx.getImageData(B, B, w, h), d = img.data;
+        const g = new Uint8Array(w * h);
+        for (let i = 0; i < g.length; i++) g[i] = d[i * 4];
+        const t = otsuLevel(g) + (mode === "otsu+" ? 12 : mode === "otsu-" ? -12 : 0);
+        for (let i = 0; i < g.length; i++) { const v = g[i] > t ? 255 : 0; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; }
+        ctx.putImageData(img, B, B);
+      }
+      return cv;
+    }
+
+    // [ingrandimento, soglia, margine]
+    const VAR_ORDER = [[2, "otsu", 6], [3, "none", 6], [2, "otsu+", 6]];
+    const VAR_LABEL = [[2, "otsu", 6], [2, "otsu+", 6], [2, "otsu-", 6], [3, "otsu", 8], [3, "none", 6], [2.5, "otsu", 10], [4, "otsu+", 6]];
+    const VAR_PHONE = [[2, "otsu", 6], [2, "otsu+", 6], [2, "otsu-", 6], [3, "otsu", 8], [3, "none", 6]];
+    const VAR_WIN = [[2, "otsu", 6], [3, "none", 6], [2, "otsu+", 6]];
+
+    async function readVariants(src, box, wl, variants) {
+      const out = [];
+      try { await scanWorker.setParameters({ tessedit_char_whitelist: wl, tessedit_pageseg_mode: "7" }); } catch (e) { return out; }
+      for (let i = 0; i < variants.length; i++) {
+        try {
+          const r = await scanWorker.recognize(tokenCanvas(src, box, variants[i][0], variants[i][1], variants[i][2]));
+          out.push((r.data.text || "").trim());
+        } catch (e) {}
+      }
+      return out;
+    }
+
+    function plural(arr) {
+      const cnt = {}; let best = "", bc = 0;
+      arr.forEach(function (v) { if (!v) return; cnt[v] = (cnt[v] || 0) + 1; if (cnt[v] > bc) { bc = cnt[v]; best = v; } });
+      return best;
+    }
+    function phoneNat(t) { const d = String(t).replace(/\D/g, ""); const m = d.match(/(3\d{9})$/); return m ? m[1] : ""; }
+    function labelNorm(t) { const m = String(t).match(/(\d)\s*\/\s*(\d)/); return m ? m[1] + "/" + m[2] : ""; }
+    function winNorm(t) {
+      const f = fixDigitsLine(t);
+      const m = f.match(/(\d{1,2})\s*[:.;,]\s*(\d{2})\s*[-–—~_=]+\s*(\d{1,2})\s*[:.;,]\s*(\d{2})/);
+      if (!m) return "";
+      const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
+      return (+m[1] < 24 && +m[3] < 24 && +m[2] < 60 && +m[4] < 60 && b > a) ? a + "-" + b : "";
+    }
+
+    async function refineCard(c, data, src) {
+      const out = Object.assign({}, c, { doorbell: (c.doorbell || []).slice() });
+      try {
+        const lines = groupLines(wordsOf(data));
+        const hdrIdx = [];
+        lines.forEach(function (l, i) { if (isHeaderLine(l.text)) hdrIdx.push(i); });
+        let bi = -1, orderWord = null;
+        for (let k = 0; k < hdrIdx.length && bi < 0; k++) {
+          const l = lines[hdrIdx[k]];
+          for (let j = 0; j < l.words.length; j++) {
+            if (orderOf(l.words[j].text) === c.orderId) { bi = hdrIdx[k]; orderWord = l.words[j]; break; }
+          }
+        }
+        if (bi < 0) return out;
+        const nextH = hdrIdx.filter(function (i) { return i > bi; })[0];
+        const block = lines.slice(bi + 1, nextH == null ? lines.length : nextH);
+        const hdr = lines[bi];
+
+        // numero ordine
+        const n0 = c.orderId.length;
+        const ords = (await readVariants(src, orderWord.bbox, "#0123456789", VAR_ORDER)).map(function (t) {
+          let d = t.replace(/\D/g, ""); if (d.length > n0) d = d.slice(-n0); return d.length === n0 ? d : "";
+        });
+        const o = plural(ords); if (o) out.orderId = o;
+
+        // etichette (x/y)
+        const labW = hdr.words.filter(function (w) { return w.text.indexOf("/") >= 0; })[0];
+        if (labW) {
+          const lb = plural((await readVariants(src, labW.bbox, "()/0123456789", VAR_LABEL)).map(labelNorm));
+          if (lb) { const p = lb.split("/"); if (+p[1] >= +p[0]) { out.labelsDone = +p[0]; out.labelsTotal = +p[1]; } }
+        }
+
+        // fascia oraria
+        const winL = block.filter(function (l) { return /\d\s*[:.;,]\s*\d{2}/.test(fixDigitsLine(l.text)); })[0];
+        if (winL) {
+          const w = plural((await readVariants(src, winL.box, "0123456789:- ", VAR_WIN)).map(winNorm));
+          if (w) { const p = w.split("-"); out.wsMin = +p[0]; out.weMin = +p[1]; }
+        }
+
+        // telefono: ultima riga del blocco fatta di sole cifre
+        const phL = block.filter(function (l) { return !/[A-Za-zÀ-ÿ]{3,}/.test(l.text) && fixDigitsLine(l.text).replace(/\D/g, "").length >= 9; }).slice(-1)[0];
+        if (phL) {
+          const pw = phL.words[phL.words.length - 1];
+          const nat = plural((await readVariants(src, pw.bbox, "+0123456789", VAR_PHONE)).map(phoneNat));
+          if (nat) out.phone = "+39" + nat;
+        }
+      } catch (e) {}
+      try { await scanWorker.setParameters({ tessedit_char_whitelist: "", tessedit_pageseg_mode: "6" }); } catch (e) {}
+      return out;
+    }
+
     async function scanLoop() {
       if (scanLoopOn) return;
       scanLoopOn = true;
@@ -1436,8 +1611,8 @@
           const cv = captureRect(rect);
           if (!cv) { await sleep(150); continue; }
           const t0 = performance.now();
-          let text = "";
-          try { const r = await scanWorker.recognize(cv); text = r.data.text || ""; } catch (e) { await sleep(300); continue; }
+          let text = "", rdata = null;
+          try { const r = await scanWorker.recognize(cv); text = r.data.text || ""; rdata = r.data; } catch (e) { await sleep(300); continue; }
           if (!scanOpen || scanPaused) continue;
           const secs = ((performance.now() - t0) / 1000).toFixed(1);
           document.getElementById("scanRaw").textContent = text;
@@ -1447,10 +1622,13 @@
             const found = parseCards(text).filter(function (c) { return cardScore(c) >= 3; })
               .sort(function (a, b) { return cardScore(b) - cardScore(a); });
             if (!found.length) { st.textContent = "Non leggo, avvicinati e tocca di nuovo"; if (navigator.vibrate) { try { navigator.vibrate([40, 40, 40]); } catch (e) {} } continue; }
+            st.textContent = "Controllo i numeri…";
+            const fc = await refineCard(found[0], rdata, cv);
+            if (!scanOpen) break;
             scanPaused = true; scanBuf = [];
             if (navigator.vibrate) { try { navigator.vibrate(120); } catch (e) {} }
-            st.textContent = "Letta in " + secs + " s";
-            confirmScanned(found[0]);
+            st.textContent = "Letta in " + ((performance.now() - t0) / 1000).toFixed(1) + " s";
+            confirmScanned(fc);
             continue;
           }
 
@@ -1458,8 +1636,13 @@
           const now = Date.now();
           const cards = parseCards(text).filter(function (c) { return c.orderId && c.street && cardScore(c) >= 5 && !(scanIgnore[c.orderId] && scanIgnore[c.orderId] > now); })
             .sort(function (a, b) { return cardScore(b) - cardScore(a); });
-          const c = cards[0];
+          let c = cards[0];
           if (!c) { st.textContent = "Tocca la scheda per leggerla"; continue; }
+          if (cardStrict(c) || cardScore(c) >= 7) {
+            st.textContent = "Controllo i numeri…";
+            c = await refineCard(c, rdata, cv);
+            if (!scanOpen || scanPaused) continue;
+          }
           if (cardStrict(c)) {
             scanPaused = true; scanBuf = [];
             if (navigator.vibrate) { try { navigator.vibrate(120); } catch (e) {} }

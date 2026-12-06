@@ -54,7 +54,7 @@
       z-index: 40;
     }
 
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 0.98rem; white-space: nowrap; }
     .brand-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--success); box-shadow: 0 0 10px var(--success); }
     .topbar-actions { display: flex; align-items: center; gap: 8px; }
 
@@ -67,6 +67,7 @@
       font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
+      white-space: nowrap;
     }
     .pill-btn:active { transform: scale(0.97); }
     .pill-btn.danger { border-color: rgba(239,68,68,0.55); color: #fca5a5; }
@@ -337,10 +338,11 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-dot"></span>
-      <span>Giro Consegne</span>
+      <span>Giro</span>
     </div>
     <div class="topbar-actions">
-      <button type="button" class="pill-btn" onclick="openSettings()">⚙ Imposta</button>
+      <button type="button" class="pill-btn primary" onclick="addManual()">＋ A mano</button>
+      <button type="button" class="pill-btn" onclick="openSettings()">⚙</button>
       <button type="button" class="pill-btn" onclick="openMenu()">⋯</button>
     </div>
   </header>
@@ -558,6 +560,8 @@
         if (!win) {
           const w = parseWindow(f);
           if (w) { win = w; continue; }
+          const one = f.match(/^\s*(\d{1,2})\s*[:.]\s*(\d{2})\s*$/);
+          if (one && +one[1] < 24 && +one[2] < 60) { const a = +one[1] * 60 + +one[2]; win = [a, Math.min(1439, a + 120)]; continue; }
         }
         if (/campan/i.test(l)) {
           const v = l.replace(/^.*?campan\w*\s*[:;.]?\s*/i, "");
@@ -637,7 +641,8 @@
           depot: { lat: DEFAULT_DEPOT.lat, lon: DEFAULT_DEPOT.lon, label: DEFAULT_DEPOT.label },
           endCustom: null,     // {label, lat, lon}
           startTime: "",       // HH:MM, vuoto = adesso
-          serviceMin: 3
+          serviceMin: 3,
+          defaultCity: ""
         },
         opt: null,
         nextId: 1
@@ -705,7 +710,7 @@
         name: String(c.name || "").trim(),
         street: String(c.street || "").trim(),
         civic: String(c.civic || "").trim(),
-        city: String(c.city || "").trim(),
+        city: String(c.city || state.settings.defaultCity || "").trim(),
         prov: String(c.prov || "").trim().toUpperCase(),
         cap: String(c.cap || "").trim(),
         doorbell: Array.isArray(c.doorbell) ? c.doorbell.slice() : [],
@@ -1221,21 +1226,34 @@
     // ==========================================
     function cardFormHtml(c, i) {
       const v = function (x) { return escapeHtml(x == null ? "" : x); };
-      return '<div class="ed-card"><h4>Consegna ' + (i + 1) + '</h4>' +
+      const req = ' <span style="color:#fca5a5;">*</span>';
+      return '<div class="ed-card" style="border-color:rgba(59,130,246,0.6);"><h4>Obbligatori' + req + '</h4>' +
+        '<div class="grid-2" style="grid-template-columns:2fr 1fr;"><div class="field"><label>Via' + req + '</label><input type="text" id="f' + i + '_street" value="' + v(c.street) + '" placeholder="Via Roma"></div>' +
+        '<div class="field"><label>Civico</label><input type="text" id="f' + i + '_civic" value="' + v(c.civic) + '"></div></div>' +
+        '<div class="grid-2"><div class="field"><label>Orario dalle' + req + '</label><input type="time" id="f' + i + '_ws" value="' + (c.wsMin != null ? minToStr(c.wsMin) : "") + '"></div>' +
+        '<div class="field"><label>alle</label><input type="time" id="f' + i + '_we" value="' + (c.weMin != null ? minToStr(c.weMin) : "") + '"></div></div>' +
+        '<div class="field"><label>Città</label><input type="text" id="f' + i + '_city" value="' + v(c.city || state.settings.defaultCity || "") + '"></div></div>' +
+        '<div class="ed-card"><h4>Facoltativi</h4>' +
+        '<div class="field"><label>Nome</label><input type="text" id="f' + i + '_name" value="' + v(c.name) + '"></div>' +
+        '<div class="field"><label>Telefono</label><input type="tel" id="f' + i + '_phone" value="' + v(c.phone) + '"></div>' +
+        '<div class="grid-2"><div class="field"><label>CAP</label><input type="text" id="f' + i + '_cap" value="' + v(c.cap) + '" inputmode="numeric"></div>' +
+        '<div class="field"><label>Prov.</label><input type="text" id="f' + i + '_prov" value="' + v(c.prov) + '" maxlength="2"></div></div>' +
+        '<div class="field"><label>Campanello</label><input type="text" id="f' + i + '_bell" value="' + v((c.doorbell || []).join(", ")) + '"></div>' +
         '<div class="grid-3"><div class="field"><label>N° fermata</label><input type="text" id="f' + i + '_stopNo" value="' + v(c.stopNo) + '" inputmode="numeric"></div>' +
         '<div class="field"><label>Ordine #</label><input type="text" id="f' + i + '_orderId" value="' + v(c.orderId) + '" inputmode="numeric"></div>' +
         '<div class="field"><label>Etichette</label><div class="grid-2"><input type="number" id="f' + i + '_ld" value="' + v(c.labelsDone) + '" min="0"><input type="number" id="f' + i + '_lt" value="' + v(c.labelsTotal) + '" min="0"></div></div></div>' +
-        '<div class="grid-2"><div class="field"><label>Fascia dalle</label><input type="time" id="f' + i + '_ws" value="' + (c.wsMin != null ? minToStr(c.wsMin) : "") + '"></div>' +
-        '<div class="field"><label>alle</label><input type="time" id="f' + i + '_we" value="' + (c.weMin != null ? minToStr(c.weMin) : "") + '"></div></div>' +
-        '<div class="field"><label>Nome</label><input type="text" id="f' + i + '_name" value="' + v(c.name) + '"></div>' +
-        '<div class="grid-2"><div class="field"><label>Via</label><input type="text" id="f' + i + '_street" value="' + v(c.street) + '"></div>' +
-        '<div class="field"><label>Civico</label><input type="text" id="f' + i + '_civic" value="' + v(c.civic) + '"></div></div>' +
-        '<div class="grid-3"><div class="field"><label>CAP</label><input type="text" id="f' + i + '_cap" value="' + v(c.cap) + '" inputmode="numeric"></div>' +
-        '<div class="field"><label>Città</label><input type="text" id="f' + i + '_city" value="' + v(c.city) + '"></div>' +
-        '<div class="field"><label>Prov.</label><input type="text" id="f' + i + '_prov" value="' + v(c.prov) + '" maxlength="2"></div></div>' +
-        '<div class="field"><label>Campanello</label><input type="text" id="f' + i + '_bell" value="' + v((c.doorbell || []).join(", ")) + '"></div>' +
-        '<div class="field"><label>Telefono</label><input type="tel" id="f' + i + '_phone" value="' + v(c.phone) + '"></div>' +
         '<div class="field"><label>Note</label><input type="text" id="f' + i + '_note" value="' + v(c.note) + '"></div></div>';
+    }
+
+    // obbligatori: via e orario
+    function validateCard(c) {
+      if (!c.street) return "Manca la via";
+      if (c.wsMin == null) return "Manca l'orario";
+      return "";
+    }
+    function normalizeCardWindow(c) {
+      if (c.wsMin != null && (c.weMin == null || c.weMin <= c.wsMin)) c.weMin = Math.min(1439, c.wsMin + 120);
+      return c;
     }
 
     function readCardForm(i, base) {
@@ -1247,7 +1265,7 @@
       c.labelsTotal = +g("lt") || 0;
       const ws = strToMin(g("ws")), we = strToMin(g("we"));
       c.wsMin = ws; c.weMin = (ws != null && we != null) ? we : null;
-      if (ws == null) c.weMin = null;
+      normalizeCardWindow(c);
       c.name = g("name"); c.street = g("street"); c.civic = g("civic");
       c.cap = g("cap").replace(/\D/g, ""); c.city = g("city"); c.prov = g("prov");
       c.doorbell = g("bell").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
@@ -1273,10 +1291,23 @@
         { label: "Annulla", cls: "btn-ghost" },
         { label: "Salva", cls: "btn-primary", onClick: function () {
           const c = readCardForm(0, s);
+          const err = validateCard(c);
+          if (err) { showToast(err); return; }
           const changed = addressChanged(s, c);
           applyCardToStop(s, c);
           if (changed) { s.geo = "pending"; s.lat = null; s.lon = null; s.rank = null; s.eta = null; state.opt = null; }
           saveState(); renderAll(); if (changed) geocodeAll(); } }
+      ]);
+    }
+
+    function addManualWith(c) {
+      showModal("Nuova consegna", cardFormHtml(c, 0), [
+        { label: "Annulla", cls: "btn-ghost" },
+        { label: "Aggiungi", cls: "btn-primary", onClick: function () {
+          const r = readCardForm(0, c);
+          const err = validateCard(r);
+          if (err) { showToast(err); addManualWith(r); return; }
+          addCards([r]); } }
       ]);
     }
 
@@ -1286,7 +1317,8 @@
         { label: "Annulla", cls: "btn-ghost" },
         { label: "Aggiungi", cls: "btn-primary", onClick: function () {
           const r = readCardForm(0, c);
-          if (!r.street) { showToast("Serve almeno la via"); return; }
+          const err = validateCard(r);
+          if (err) { showToast(err); addManualWith(r); return; }
           addCards([r]); } }
       ]);
     }
@@ -1295,6 +1327,8 @@
     function addCards(cards) {
       let added = 0, updated = 0;
       cards.forEach(function (c) {
+        normalizeCardWindow(c);
+        if (c.city) state.settings.defaultCity = c.city;
         const ex = c.orderId ? state.stops.find(function (s) { return s.orderId === c.orderId; }) : null;
         if (ex) {
           const changed = addressChanged(ex, c);
@@ -1790,6 +1824,7 @@
         '<div>' + lab("Fascia") + '<b>' + (c.wsMin != null ? minToStr(c.wsMin) + " – " + minToStr(c.weMin) : "—") + '</b></div>' +
         '<div>' + lab("Fermata / Ordine") + '<b>[' + escapeHtml(c.stopNo || "?") + '] #' + escapeHtml(c.orderId || "?") + (c.labelsTotal ? " (" + c.labelsDone + "/" + c.labelsTotal + ")" : "") + '</b></div></div>';
       h += lab("Telefono") + '<div style="font-weight:800;font-size:1.05rem;' + (c.phone ? "" : "color:#fcd34d;") + '">' + (c.phone ? escapeHtml(formatPhone(c.phone)) : "⚠ non letto") + '</div>';
+      if (validateCard(c)) h += '<div style="margin-top:8px;color:#fcd34d;font-weight:800;">⚠ ' + validateCard(c) + ' — tocca Correggi</div>';
       if ((c.doorbell || []).length) h += lab("Campanello") + '<div>' + escapeHtml(c.doorbell.join(", ")) + '</div>';
       return h;
     }
@@ -1813,7 +1848,9 @@
       showModal("È questa la via?", cardSummaryHtml(c), [
         { label: "✗ No", cls: "btn-danger", onClick: function () { resumeScan(8000, c.orderId); } },
         { label: "✎ Correggi", cls: "btn-ghost", onClick: function () { editScanned(c); } },
-        { label: "✓ Giusta", cls: "btn-success", onClick: function () { addCards([c]); scanAdded++; updateScanBtn(); resumeScan(60000, c.orderId); } }
+        { label: "✓ Giusta", cls: "btn-success", onClick: function () {
+          if (validateCard(c)) { showToast(validateCard(c) + ": completa i dati"); editScanned(c); return; }
+          addCards([c]); scanAdded++; updateScanBtn(); resumeScan(60000, c.orderId); } }
       ]);
     }
 
@@ -1836,32 +1873,40 @@
 
     function openLiveText() {
       const html =
-        '<ol style="margin:0 0 10px 18px;padding:0;line-height:1.5;font-size:0.92rem;">' +
-        '<li>Tocca il riquadro qui sotto.</li>' +
-        '<li>Sulla tastiera tocca l\'icona <b>fotocamera con testo</b> (oppure tieni premuto nel riquadro e scegli <b>Testo da fotocamera</b>).</li>' +
-        '<li>Inquadra la scheda: l\'iPhone la legge e la evidenzia. Premi <b>Inserisci</b>.</li></ol>' +
-        '<textarea id="liveText" rows="6" placeholder="Il testo letto compare qui" style="font-size:0.9rem;"></textarea>' +
+        '<div style="font-size:0.9rem;line-height:1.45;margin-bottom:8px;">Tocca il riquadro → icona <b>fotocamera con testo</b> sulla tastiera → inquadra la scheda → <b>Inserisci</b>.</div>' +
+        '<textarea id="liveText" rows="5" placeholder="Il testo letto compare qui" style="font-size:0.9rem;"></textarea>' +
         '<div id="liveInfo" class="sub" style="margin:8px 0 0;"></div>';
       showModal("Scansiona con l'iPhone", html, [
+        { label: "✍ A mano", cls: "btn-ghost", onClick: function () { addManual(); } },
         { label: "Chiudi", cls: "btn-ghost" },
-        { label: "Svuota", cls: "btn-ghost", keepOpen: true, onClick: function () { const t = document.getElementById("liveText"); if (t) { t.value = ""; t.focus(); } document.getElementById("liveInfo").textContent = ""; } },
         { label: "Leggi", cls: "btn-primary", keepOpen: true, onClick: function () { runLiveText(true); } }
       ]);
       const t = document.getElementById("liveText");
       if (t) {
         t.addEventListener("input", function () { clearTimeout(liveTimer); liveTimer = setTimeout(function () { runLiveText(false); }, 700); });
         t.addEventListener("paste", function () { clearTimeout(liveTimer); liveTimer = setTimeout(function () { runLiveText(false); }, 300); });
+        try { t.focus(); } catch (e) {}
       }
+    }
+
+    // trova le schede nel testo; se non c'e' la riga [nn] #ordine, prova con tutto il testo come una sola consegna
+    function cardsFromText(txt) {
+      let cards = parseCards(txt).filter(function (c) { return c.street; });
+      if (!cards.length) {
+        const lines = String(txt || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+        if (lines.length >= 2) { const c = parseBlock("", lines); if (c.street) cards = [c]; }
+      }
+      return cards;
     }
 
     function runLiveText(manual) {
       const t = document.getElementById("liveText");
       const info = document.getElementById("liveInfo");
       if (!t) return;
-      const cards = parseCards(t.value).filter(function (c) { return c.orderId && (c.street || c.name); });
-      if (!cards.length) { if (info) info.textContent = t.value.trim() ? "Nessuna scheda riconosciuta nel testo: inquadra l'intera scheda, dalla riga [nn] #ordine fino al telefono." : ""; return; }
-      if (!manual && cards.length && !cards.some(function (c) { return c.phone || c.cap; })) {
-        if (info) info.textContent = "Scheda letta a metà: inquadra anche la parte in basso."; return;
+      const cards = cardsFromText(t.value);
+      if (!cards.length) { if (info) info.textContent = t.value.trim() ? "Non trovo la via: inquadra tutta la scheda." : ""; return; }
+      if (!manual && !cards.some(function (c) { return c.wsMin != null; })) {
+        if (info) info.textContent = "Trovata la via ma non l'orario: inquadra anche la riga dell'orario, oppure premi Leggi."; return;
       }
       closeModal();
       confirmLive(cards, 0, 0);
@@ -1883,7 +1928,13 @@
             { label: "Scarta", cls: "btn-ghost", onClick: function () { next(0); } },
             { label: "Salva", cls: "btn-primary", onClick: function () { addCards([readCardForm(0, c)]); next(1); } }
           ]); } },
-        { label: "✓ Giusta", cls: "btn-success", onClick: function () { addCards([c]); next(1); } }
+        { label: "✓ Giusta", cls: "btn-success", onClick: function () {
+          const err = validateCard(c);
+          if (err) { showToast(err + ": completa i dati"); showModal("Completa i dati", cardFormHtml(c, 0), [
+            { label: "Scarta", cls: "btn-ghost", onClick: function () { next(0); } },
+            { label: "Salva", cls: "btn-primary", onClick: function () { const r = readCardForm(0, c); if (validateCard(r)) { showToast(validateCard(r)); return; } addCards([r]); next(1); }, keepOpen: false }
+          ]); return; }
+          addCards([c]); next(1); } }
       ]);
     }
 

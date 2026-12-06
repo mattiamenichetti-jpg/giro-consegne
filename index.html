@@ -239,7 +239,7 @@
     .scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .scan-guide {
       position: absolute;
-      left: 4%; right: 4%; top: 16%; aspect-ratio: 2 / 1;
+      left: 2%; right: 2%; top: 13%; height: 62vw;
       border: 2px solid var(--primary);
       border-radius: 14px;
       box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
@@ -365,7 +365,7 @@
       <span class="scan-status" id="scanStatus">Avvio fotocamera…</span>
     </div>
     <div class="scan-bottom">
-      <div class="scan-live" id="scanLive">Porta la scheda dentro il riquadro: appena la legge vibra.</div>
+      <div class="scan-live" id="scanLive">Tocca la scheda per leggerla subito, oppure tienila nel riquadro.</div>
       <div class="grid-2">
         <button type="button" class="btn btn-primary btn-sm" id="scanReviewBtn" style="width:100%;" onclick="closeScanner()">Fine (0 aggiunte)</button>
         <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="toggleRaw()">Testo letto</button>
@@ -549,7 +549,7 @@
       if (!/#\s*\d/.test(hf) && orderId.length === 7 && /^[14]/.test(orderId)) orderId = orderId.slice(1);
       const labM = hf.match(/[\(\[\{]\s*(\d+)\s*[\/|]\s*(\d+)\s*[\)\]\}]?/);
 
-      let win = null, phone = "", doorbell = [];
+      let win = null, phone = "", doorbell = [], sawNew = false;
       const rest = [];
       for (let i = 0; i < lines.length; i++) {
         const l = lines[i].trim();
@@ -569,7 +569,7 @@
           const digits = f.replace(/[^\d+]/g, "");
           if (digits.replace(/\+/g, "").length >= 9 && digits.replace(/\+/g, "").length <= 13) { phone = normalizePhone(digits); continue; }
         }
-        if (/^nuov[oa]$/i.test(l)) continue;
+        if (/^nuov[oa]$/i.test(l)) { sawNew = true; continue; }
         rest.push(l);
       }
       let addrIdx = -1;
@@ -583,7 +583,7 @@
         orderId: orderId,
         labelsDone: labM ? +labM[1] : 0,
         labelsTotal: labM ? +labM[2] : 0,
-        isNew: /nuov/i.test(headerLine),
+        isNew: sawNew || /nuov/i.test(headerLine),
         wsMin: win ? win[0] : null,
         weMin: win ? win[1] : null,
         name: name,
@@ -1316,7 +1316,7 @@
     //  - vibra e chiede conferma: Giusta / Correggi / No
     //  - non rilegge la stessa consegna
     // ==========================================
-    let scanStream = null, scanWorker = null, scanOpen = false, scanLoopOn = false;
+    let scanStream = null, scanWorker = null, tokWorker = null, scanOpen = false, scanLoopOn = false, warmPromise = null;
     let scanPaused = false, scanAdded = 0, tessLoading = null;
     let scanBuf = [];              // ultime letture
     let scanIgnore = {};           // orderId -> timestamp fino a cui ignorare
@@ -1331,15 +1331,23 @@
         /^\+?\d{9,13}$/.test(c.phone || "");
     }
 
-    // prepara il lettore in anticipo, appena la pagina e' ferma
-    async function warmUp() {
-      try {
-        await loadTesseract();
-        if (!scanWorker) {
-          scanWorker = await Tesseract.createWorker("ita");
-          try { await scanWorker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" }); } catch (e) {}
-        }
-      } catch (e) {}
+    // prepara i lettori in anticipo: uno per le righe intere, uno solo per i numeri/campi singoli
+    // (due lettori separati: cosi' il principale non cambia mai impostazioni)
+    function warmUp() {
+      if (warmPromise) return warmPromise;
+      warmPromise = (async function () {
+        try {
+          await loadTesseract();
+          if (!scanWorker) {
+            scanWorker = await Tesseract.createWorker("ita");
+            try { await scanWorker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" }); } catch (e) {}
+          }
+          if (!tokWorker) {
+            try { tokWorker = await Tesseract.createWorker("ita"); } catch (e) { tokWorker = null; }
+          }
+        } catch (e) { warmPromise = null; }
+      })();
+      return warmPromise;
     }
     setTimeout(warmUp, 1200);
 
@@ -1405,8 +1413,9 @@
       return { card: card, ready: ready, progress: o.n };
     }
 
-    async function openScanner() {
+    async function openScanner(forceCamera) {
       if (scanOpen) return;
+      if (IS_IOS && forceCamera !== true) { openLiveText(); return; }
       scanBuf = []; scanIgnore = {}; scanAdded = 0; scanPaused = false; prevThumb = null; tapReq = null;
       document.getElementById("scanner").classList.remove("hidden");
       scanOpen = true;
@@ -1476,13 +1485,12 @@
       return cv;
     }
 
-    // zona attorno al punto toccato: quasi tutta la larghezza, meta' altezza
+    // zona attorno al punto toccato: tutta la larghezza, ~42% dell'altezza (circa una scheda)
     function tapRect(x, y) {
       const box = document.getElementById("scanner").getBoundingClientRect();
-      const w = box.width * 0.96, h = Math.min(box.height * 0.55, box.height);
-      let left = box.left + (box.width - w) / 2;
-      let top = Math.max(box.top, Math.min(y - h / 2, box.bottom - h));
-      return { left: left, top: top, width: w, height: h };
+      const w = box.width, h = box.height * 0.42;
+      const top = Math.max(box.top, Math.min(y - h / 2, box.bottom - h));
+      return { left: box.left, top: top, width: w, height: h };
     }
 
     let tapBound = false;
@@ -1588,10 +1596,11 @@
 
     async function readVariants(src, box, wl, variants) {
       const out = [];
-      try { await scanWorker.setParameters({ tessedit_char_whitelist: wl, tessedit_pageseg_mode: "7" }); } catch (e) { return out; }
+      if (!tokWorker) return out;
+      try { await tokWorker.setParameters({ tessedit_char_whitelist: wl, tessedit_pageseg_mode: "7" }); } catch (e) { return out; }
       for (let i = 0; i < variants.length; i++) {
         try {
-          const r = await scanWorker.recognize(tokenCanvas(src, box, variants[i][0], variants[i][1], variants[i][2]));
+          const r = await tokWorker.recognize(tokenCanvas(src, box, variants[i][0], variants[i][1], variants[i][2]));
           out.push((r.data.text || "").trim());
         } catch (e) {}
       }
@@ -1612,6 +1621,7 @@
 
     async function refineCard(c, data, src) {
       const out = Object.assign({}, c, { doorbell: (c.doorbell || []).slice() });
+      if (!tokWorker) return out;
       try {
         const lines = groupLines(wordsOf(data));
         const hdrIdx = [];
@@ -1699,7 +1709,6 @@
           if (nm2) out.name = nm2;
         }
       } catch (e) {}
-      try { await scanWorker.setParameters({ tessedit_char_whitelist: "", tessedit_pageseg_mode: "6" }); } catch (e) {}
       return out;
     }
 
@@ -1713,21 +1722,25 @@
           if (scanPaused || !v.videoWidth) { await sleep(120); continue; }
           const tap = tapReq; tapReq = null;
           let rect;
-          rect = document.getElementById("scanGuide").getBoundingClientRect();
+          if (tap) rect = tapRect(tap.x, tap.y);
+          else rect = document.getElementById("scanGuide").getBoundingClientRect();
           const cv = captureRect(rect);
           if (!cv) { await sleep(150); continue; }
           const t0 = performance.now();
           let text = "", rdata = null;
-          try { const r = await scanWorker.recognize(cv); text = r.data.text || ""; rdata = r.data; } catch (e) { await sleep(300); continue; }
+          try { const r = await scanWorker.recognize(cv); text = r.data.text || ""; rdata = r.data; } catch (e) { st.textContent = "Errore lettura: " + (e && e.message ? e.message : e); await sleep(600); continue; }
           if (!scanOpen || scanPaused) continue;
           const secs = ((performance.now() - t0) / 1000).toFixed(1);
           document.getElementById("scanRaw").textContent = text;
+          const nRows = text.split("\n").filter(function (x) { return x.trim(); }).length;
+          const nCards = parseCards(text).length;
+          if (!tap) setLive("<b>Tocca la scheda</b> per leggerla subito, oppure tienila nel riquadro.<br><span style='color:#94a3b8'>Lette " + nRows + " righe · schede riconosciute: " + nCards + " · " + secs + " s</span>");
 
           if (tap) {
             // lettura richiesta col tocco: prendo la migliore e la mostro subito
             const found = parseCards(text).filter(function (c) { return cardScore(c) >= 3; })
               .sort(function (a, b) { return cardScore(b) - cardScore(a); });
-            if (!found.length) { st.textContent = "Non leggo, avvicinati e tocca di nuovo"; if (navigator.vibrate) { try { navigator.vibrate([40, 40, 40]); } catch (e) {} } continue; }
+            if (!found.length) { st.textContent = "Non leggo (" + nRows + " righe): avvicinati e tocca di nuovo"; if (navigator.vibrate) { try { navigator.vibrate([40, 40, 40]); } catch (e) {} } continue; }
             st.textContent = "Controllo i numeri…";
             const fc = await refineCard(found[0], rdata, cv);
             if (!scanOpen) break;
@@ -1810,6 +1823,67 @@
         { label: "Salva e continua", cls: "btn-primary", onClick: function () {
           const r = readCardForm(0, c);
           addCards([r]); scanAdded++; updateScanBtn(); resumeScan(60000, c.orderId); } }
+      ]);
+    }
+
+    // ==========================================
+    // SCANSIONE CON "TESTO DA FOTOCAMERA" DELL'iPHONE (Apple Live Text, come Spoke)
+    // L'iPhone legge il testo con il suo riconoscimento nativo e lo inserisce in un campo:
+    // qui lo analizzo e chiedo conferma, scheda per scheda.
+    // ==========================================
+    const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    let liveTimer = null;
+
+    function openLiveText() {
+      const html =
+        '<ol style="margin:0 0 10px 18px;padding:0;line-height:1.5;font-size:0.92rem;">' +
+        '<li>Tocca il riquadro qui sotto.</li>' +
+        '<li>Sulla tastiera tocca l\'icona <b>fotocamera con testo</b> (oppure tieni premuto nel riquadro e scegli <b>Testo da fotocamera</b>).</li>' +
+        '<li>Inquadra la scheda: l\'iPhone la legge e la evidenzia. Premi <b>Inserisci</b>.</li></ol>' +
+        '<textarea id="liveText" rows="6" placeholder="Il testo letto compare qui" style="font-size:0.9rem;"></textarea>' +
+        '<div id="liveInfo" class="sub" style="margin:8px 0 0;"></div>';
+      showModal("Scansiona con l'iPhone", html, [
+        { label: "Chiudi", cls: "btn-ghost" },
+        { label: "Svuota", cls: "btn-ghost", keepOpen: true, onClick: function () { const t = document.getElementById("liveText"); if (t) { t.value = ""; t.focus(); } document.getElementById("liveInfo").textContent = ""; } },
+        { label: "Leggi", cls: "btn-primary", keepOpen: true, onClick: function () { runLiveText(true); } }
+      ]);
+      const t = document.getElementById("liveText");
+      if (t) {
+        t.addEventListener("input", function () { clearTimeout(liveTimer); liveTimer = setTimeout(function () { runLiveText(false); }, 700); });
+        t.addEventListener("paste", function () { clearTimeout(liveTimer); liveTimer = setTimeout(function () { runLiveText(false); }, 300); });
+      }
+    }
+
+    function runLiveText(manual) {
+      const t = document.getElementById("liveText");
+      const info = document.getElementById("liveInfo");
+      if (!t) return;
+      const cards = parseCards(t.value).filter(function (c) { return c.orderId && (c.street || c.name); });
+      if (!cards.length) { if (info) info.textContent = t.value.trim() ? "Nessuna scheda riconosciuta nel testo: inquadra l'intera scheda, dalla riga [nn] #ordine fino al telefono." : ""; return; }
+      if (!manual && cards.length && !cards.some(function (c) { return c.phone || c.cap; })) {
+        if (info) info.textContent = "Scheda letta a metà: inquadra anche la parte in basso."; return;
+      }
+      closeModal();
+      confirmLive(cards, 0, 0);
+    }
+
+    function confirmLive(list, i, added) {
+      if (i >= list.length) { if (added) showToast(added + " consegne aggiunte"); return; }
+      const c = list[i];
+      const left = list.length - i;
+      const next = function (n) { confirmLive(list, i + 1, added + n); };
+      if (state.stops.some(function (s) { return s.orderId === c.orderId; })) {
+        showToast("#" + c.orderId + " era già nel giro");
+        next(0); return;
+      }
+      showModal("È questa la via?" + (left > 1 ? "  (" + left + " da controllare)" : ""), cardSummaryHtml(c), [
+        { label: "✗ No", cls: "btn-danger", onClick: function () { next(0); } },
+        { label: "✎ Correggi", cls: "btn-ghost", onClick: function () {
+          showModal("Correggi i dati", cardFormHtml(c, 0), [
+            { label: "Scarta", cls: "btn-ghost", onClick: function () { next(0); } },
+            { label: "Salva", cls: "btn-primary", onClick: function () { addCards([readCardForm(0, c)]); next(1); } }
+          ]); } },
+        { label: "✓ Giusta", cls: "btn-success", onClick: function () { addCards([c]); next(1); } }
       ]);
     }
 
@@ -1939,6 +2013,8 @@
 
     function openMenu() {
       showModal("Menu", '<div style="display:grid;gap:8px;">' +
+        '<button type="button" class="btn btn-ghost" onclick="closeModal();openLiveText()">📲 Scansione con testo iPhone</button>' +
+        '<button type="button" class="btn btn-ghost" onclick="closeModal();openScanner(true)">📷 Lettore automatico (sperimentale)</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();addManual()">✍ Aggiungi consegna a mano</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();copyExport()">📋 Copia il giro (per Excel)</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();clearClosed()">🧹 Togli le consegne chiuse</button>' +

@@ -239,7 +239,7 @@
     .scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .scan-guide {
       position: absolute;
-      left: 4%; right: 4%; top: 15%; height: 48%;
+      left: 4%; right: 4%; top: 16%; aspect-ratio: 2 / 1;
       border: 2px solid var(--primary);
       border-radius: 14px;
       box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
@@ -365,7 +365,7 @@
       <span class="scan-status" id="scanStatus">Avvio fotocamera…</span>
     </div>
     <div class="scan-bottom">
-      <div class="scan-live" id="scanLive">Tocca lo schermo sulla scheda per leggerla.</div>
+      <div class="scan-live" id="scanLive">Porta la scheda dentro il riquadro: appena la legge vibra.</div>
       <div class="grid-2">
         <button type="button" class="btn btn-primary btn-sm" id="scanReviewBtn" style="width:100%;" onclick="closeScanner()">Fine (0 aggiunte)</button>
         <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="toggleRaw()">Testo letto</button>
@@ -457,7 +457,35 @@
     }
 
     function isAddressLine(line) {
-      return STREET_RE.test(line) || (/\b\d{5}\b/.test(fixDigitsLine(line)) && line.indexOf(",") >= 0);
+      if (STREET_RE.test(line)) return true;
+      if (line.indexOf(",") < 0) return false;
+      return /\b\d{5}\b/.test(fixDigitsLine(line)) || /\(\s*[A-Za-z]{2}\s*\)/.test(line);
+    }
+
+    // il tipo di via deformato dall'OCR ("/ia", "lia", "fia", "Vía") torna "Via"
+    const STREET_TYPES = ["Via", "Viale", "Piazza", "Piazzale", "Corso", "Largo", "Vicolo", "Strada", "Lungomare", "Lungarno", "Borgo", "Salita", "Scali", "Scalo", "Traversa", "Contrada", "Località", "Frazione"];
+    function fixStreetType(street) {
+      const parts = String(street).trim().split(/\s+/);
+      if (parts.length < 2) return street;
+      const t = parts[0].replace(/[^A-Za-zÀ-ÿ]/g, "");
+      if (STREET_TYPES.some(function (x) { return x.toLowerCase() === t.toLowerCase(); })) { parts[0] = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase(); return parts.join(" "); }
+      if (/^[^A-Za-z]*[A-Za-z|]?i?[aáà]$/.test(parts[0]) && parts[0].length <= 4) { parts[0] = "Via"; return parts.join(" "); }
+      return street;
+    }
+
+    // fascia oraria "18:00 - 20:00": tollera separatori persi e la "1" iniziale mangiata dall'OCR
+    function parseWindow(f) {
+      let m = f.match(/(\d{1,2})\s*[:.;,]\s*(\d{2})\s*[-–—~_=«»]+\s*(\d{1,2})\s*[:.;,]\s*(\d{2})/);
+      if (!m) {
+        const letters = (f.match(/[A-Za-z]/g) || []).length, digits = (f.match(/\d/g) || []).length;
+        if (letters <= 1 && digits >= 6 && digits <= 9 && f.length < 24) m = f.match(/(\d{1,2})\s*[:.;,]?\s*(\d{2})\D{0,5}?(\d{1,2})\s*[:.;,]?\s*(\d{2})/);
+      }
+      if (!m) return null;
+      let h1 = +m[1];
+      const mi1 = +m[2], h2 = +m[3], mi2 = +m[4];
+      if (m[1].length === 1 && h1 < 10 && (h2 * 60 + mi2) - (h1 * 60 + mi1) > 240 && (10 + h1) < h2) h1 = 10 + h1;
+      const a = h1 * 60 + mi1, b = h2 * 60 + mi2;
+      return (h1 < 24 && h2 < 24 && mi1 < 60 && mi2 < 60 && b > a) ? [a, b] : null;
     }
 
     function parseAddress(line) {
@@ -483,7 +511,7 @@
         const c = parts[i].replace(/\(\s*[A-Za-z]{2}\s*\)/, "").replace(/\b\d{5}\b/, "").trim();
         if (/[A-Za-zÀ-ÿ]{2,}/.test(c)) { city = c; break; }
       }
-      return { street: street, civic: civic, city: city, prov: prov, cap: cap };
+      return { street: fixStreetType(street), civic: civic, city: city, prov: prov, cap: cap };
     }
 
     function normalizePhone(p) {
@@ -528,11 +556,8 @@
         if (!l) continue;
         const f = fixDigitsLine(l);
         if (!win) {
-          const m = f.match(/(\d{1,2})\s*[:.;,]\s*(\d{2})\s*[-–—~_=]+\s*(\d{1,2})\s*[:.;,]\s*(\d{2})/);
-          if (m) {
-            const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
-            if (+m[1] < 24 && +m[3] < 24 && +m[2] < 60 && +m[4] < 60 && b > a) { win = [a, b]; continue; }
-          }
+          const w = parseWindow(f);
+          if (w) { win = w; continue; }
         }
         if (/campan/i.test(l)) {
           const v = l.replace(/^.*?campan\w*\s*[:;.]?\s*/i, "");
@@ -730,9 +755,50 @@
     // ==========================================
     async function nominatim(params) {
       const q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
-      const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=it&accept-language=it&" + q;
+      const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&countrycodes=it&accept-language=it&" + q;
       const r = await fetchJson(url, 12000);
-      return r && r[0] ? { lat: +r[0].lat, lon: +r[0].lon } : null;
+      if (!r || !r[0]) return null;
+      const a = r[0].address || {};
+      return {
+        lat: +r[0].lat, lon: +r[0].lon,
+        road: a.road || a.pedestrian || a.footway || a.path || "",
+        city: a.city || a.town || a.village || a.municipality || "",
+        postcode: a.postcode || ""
+      };
+    }
+
+    // somiglianza 0..1 tra due testi (distanza di Levenshtein)
+    function simText(a, b) {
+      a = String(a).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, "").trim();
+      b = String(b).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, "").trim();
+      if (!a || !b) return 0;
+      if (a === b) return 1;
+      const m = a.length, n = b.length;
+      let prev = [], cur = [];
+      for (let j = 0; j <= n; j++) prev.push(j);
+      for (let i = 1; i <= m; i++) {
+        cur = [i];
+        for (let j = 1; j <= n; j++) cur.push(Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1)));
+        prev = cur;
+      }
+      return 1 - prev[n] / Math.max(m, n);
+    }
+
+    // se la mappa conosce una via/citta' molto simile a quella letta, uso il nome corretto
+    function fixFromMap(s, r) {
+      if (r.road) {
+        const sim = simText(s.street, r.road);
+        if (sim >= 0.7 && sim < 1) { s.street = r.road; s.mapFixed = true; }
+      }
+      if (r.postcode) {
+        const pc = String(r.postcode).split(/[;,\s]+/)[0];
+        if (/^\d{5}$/.test(pc) && /^\d{5}$/.test(s.cap || "") && pc !== s.cap && simText(s.cap, pc) >= 0.79) { s.cap = pc; s.mapFixed = true; }
+        else if (/^\d{5}$/.test(pc) && !s.cap) { s.cap = pc; s.mapFixed = true; }
+      }
+      if (r.city) {
+        const sc = simText(s.city, r.city);
+        if (sc >= 0.7 && sc < 1) { s.city = r.city; s.mapFixed = true; }
+      }
     }
 
     function geoKey(s) { return fullAddress(s).toLowerCase().replace(/\s+/g, " "); }
@@ -767,12 +833,12 @@
           if (!s) break;
           const key = geoKey(s);
           if (geoCache[key]) {
-            s.lat = geoCache[key].lat; s.lon = geoCache[key].lon; s.geo = "ok";
+            s.lat = geoCache[key].lat; s.lon = geoCache[key].lon; s.geo = "ok"; fixFromMap(s, geoCache[key]);
           } else {
             let r = null;
             try { r = await geocodeText(s); }
             catch (e) { showToast("Posizione indirizzi: rete assente, riprovo più tardi"); break; }
-            if (r) { s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; geoCache[key] = r; saveGeoCache(); }
+            if (r) { s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; geoCache[key] = r; saveGeoCache(); fixFromMap(s, r); }
             else { s.geo = "fail"; }
             await sleep(1100);
           }
@@ -1262,7 +1328,7 @@
     function cardStrict(c) {
       return /^\d{1,4}$/.test(c.stopNo) && /^\d{5,8}$/.test(c.orderId) && c.wsMin != null && !!c.street &&
         /^\d+/.test(c.civic || "") && /^\d{5}$/.test(c.cap) && !!c.city && !!c.name &&
-        (!c.phone || /^\+?\d{9,13}$/.test(c.phone));
+        /^\+?\d{9,13}$/.test(c.phone || "");
     }
 
     // prepara il lettore in anticipo, appena la pagina e' ferma
@@ -1389,7 +1455,7 @@
       sx = Math.max(0, sx); sy = Math.max(0, sy);
       sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
       if (sw < 50 || sh < 50) return null;
-      const outW = Math.min(1100, Math.round(sw));
+      const outW = Math.max(900, Math.min(1400, Math.round(sw)));
       const k = outW / sw;
       const cv = document.createElement("canvas");
       cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
@@ -1514,9 +1580,11 @@
 
     // [ingrandimento, soglia, margine]
     const VAR_ORDER = [[2, "otsu", 6], [3, "none", 6], [2, "otsu+", 6]];
-    const VAR_LABEL = [[2, "otsu", 6], [2, "otsu+", 6], [2, "otsu-", 6], [3, "otsu", 8], [3, "none", 6], [2.5, "otsu", 10], [4, "otsu+", 6]];
+    const VAR_LABEL = [[2, "otsu", 6], [2, "otsu+", 6], [2, "otsu-", 6], [3, "otsu", 8], [3, "none", 6]];
     const VAR_PHONE = [[2, "otsu", 6], [2, "otsu+", 6], [2, "otsu-", 6], [3, "otsu", 8], [3, "none", 6]];
     const VAR_WIN = [[2, "otsu", 6], [3, "none", 6], [2, "otsu+", 6]];
+    const VAR_NAME = [[2, "otsu", 6], [3, "none", 6], [2, "otsu+", 6]];
+    const VAR_NUM = [[2, "otsu", 6], [3, "none", 6], [2, "otsu+", 6]];
 
     async function readVariants(src, box, wl, variants) {
       const out = [];
@@ -1538,11 +1606,8 @@
     function phoneNat(t) { const d = String(t).replace(/\D/g, ""); const m = d.match(/(3\d{9})$/); return m ? m[1] : ""; }
     function labelNorm(t) { const m = String(t).match(/(\d)\s*\/\s*(\d)/); return m ? m[1] + "/" + m[2] : ""; }
     function winNorm(t) {
-      const f = fixDigitsLine(t);
-      const m = f.match(/(\d{1,2})\s*[:.;,]\s*(\d{2})\s*[-–—~_=]+\s*(\d{1,2})\s*[:.;,]\s*(\d{2})/);
-      if (!m) return "";
-      const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
-      return (+m[1] < 24 && +m[3] < 24 && +m[2] < 60 && +m[4] < 60 && b > a) ? a + "-" + b : "";
+      const w = parseWindow(fixDigitsLine(t));
+      return w ? w[0] + "-" + w[1] : "";
     }
 
     async function refineCard(c, data, src) {
@@ -1578,7 +1643,7 @@
         }
 
         // fascia oraria
-        const winL = block.filter(function (l) { return /\d\s*[:.;,]\s*\d{2}/.test(fixDigitsLine(l.text)); })[0];
+        const winL = block.filter(function (l) { const f = fixDigitsLine(l.text); const dg = (f.match(/\d/g) || []).length; return (f.match(/[A-Za-z]/g) || []).length <= 1 && dg >= 5 && dg <= 9; })[0];
         if (winL) {
           const w = plural((await readVariants(src, winL.box, "0123456789:- ", VAR_WIN)).map(winNorm));
           if (w) { const p = w.split("-"); out.wsMin = +p[0]; out.weMin = +p[1]; }
@@ -1590,6 +1655,48 @@
           const pw = phL.words[phL.words.length - 1];
           const nat = plural((await readVariants(src, pw.bbox, "+0123456789", VAR_PHONE)).map(phoneNat));
           if (nat) out.phone = "+39" + nat;
+        }
+
+        // civico e CAP: solo cifre
+        const adL = block.filter(function (l) { return isAddressLine(l.text); })[0];
+        if (adL) {
+          const ws = adL.words;
+          let cw = null;
+          for (let i = 1; i < ws.length - 1; i++) { if (/^\d{1,4}[A-Za-z]?(?:\/\w)?,?$/.test(fixDigitsLine(ws[i].text))) { cw = ws[i]; break; } }
+          if (cw) {
+            const cv = plural((await readVariants(src, cw.bbox, "0123456789/ABCDabcd", VAR_NUM)).map(function (t) {
+              const m = t.match(/(\d{1,4})\s*([A-Da-d])?/); return m ? m[1] + (m[2] ? m[2].toUpperCase() : "") : "";
+            }));
+            if (cv) out.civic = cv;
+          }
+          let pi = -1;
+          for (let i = ws.length - 1; i >= 0; i--) { if (ws[i].text.indexOf(")") >= 0) { pi = i; break; } }
+          const capWs = pi >= 0 && pi < ws.length - 1 ? ws.slice(pi + 1) : [ws[ws.length - 1]];
+          const kw = capWs.length ? { bbox: {
+            x0: Math.min.apply(null, capWs.map(function (w) { return w.bbox.x0; })), y0: Math.min.apply(null, capWs.map(function (w) { return w.bbox.y0; })),
+            x1: Math.max.apply(null, capWs.map(function (w) { return w.bbox.x1; })), y1: Math.max.apply(null, capWs.map(function (w) { return w.bbox.y1; })) } } : null;
+          if (kw) {
+            const cp = plural((await readVariants(src, kw.bbox, "0123456789", VAR_NUM)).map(function (t) { const d = t.replace(/\D/g, ""); return d.length === 5 ? d : ""; }));
+            if (cp) out.cap = cp;
+          }
+        }
+
+        // nome: di norma tutto maiuscolo, quindi rileggo ammettendo solo maiuscole
+        const adPos = adL ? block.indexOf(adL) : block.length;
+        const winPos = winL ? block.indexOf(winL) : -1;
+        const nameLines = block.filter(function (l, i) { return i > winPos && i < adPos && /[A-Za-zÀ-ÿ]{3,}/.test(l.text); });
+        if (nameLines.length && nameLines.length <= 2) {
+          const parts = [];
+          for (let i = 0; i < nameLines.length; i++) {
+            const lowers = (nameLines[i].text.match(/[a-zà-ÿ]/g) || []).length;
+            if (lowers > 1) { parts.push(nameLines[i].text.replace(/\s{2,}/g, " ").trim()); continue; }
+            const nb = nameLines[i].box, nh = nb.y1 - nb.y0;
+            const wide = { x0: Math.max(0, nb.x0 - nh * 1.3), y0: nb.y0, x1: nb.x1 + nh * 1.3, y1: nb.y1 };
+            const nm = plural((await readVariants(src, wide, "ABCDEFGHIJKLMNOPQRSTUVWXYZÀÈÉÌÒÙ'.- ", VAR_NAME)).map(function (t) { return t.replace(/\s{2,}/g, " ").trim(); }).filter(function (t) { return t.length >= 3; }));
+            parts.push(nm || nameLines[i].text.replace(/\s{2,}/g, " ").trim());
+          }
+          const nm2 = parts.join(" ").trim();
+          if (nm2) out.name = nm2;
         }
       } catch (e) {}
       try { await scanWorker.setParameters({ tessedit_char_whitelist: "", tessedit_pageseg_mode: "6" }); } catch (e) {}
@@ -1606,8 +1713,7 @@
           if (scanPaused || !v.videoWidth) { await sleep(120); continue; }
           const tap = tapReq; tapReq = null;
           let rect;
-          if (tap) rect = tapRect(tap.x, tap.y);
-          else rect = document.getElementById("scanGuide").getBoundingClientRect();
+          rect = document.getElementById("scanGuide").getBoundingClientRect();
           const cv = captureRect(rect);
           if (!cv) { await sleep(150); continue; }
           const t0 = performance.now();
@@ -1663,13 +1769,16 @@
     }
 
     function cardSummaryHtml(c) {
-      const row = function (l, v) { return v ? '<div style="margin-bottom:6px;"><span style="color:#94a3b8;font-size:0.72rem;font-weight:700;text-transform:uppercase;">' + l + '</span><br><b style="font-size:1.05rem;">' + escapeHtml(v) + '</b></div>' : ""; };
-      return row("Fermata / Ordine", "[" + c.stopNo + "]  #" + c.orderId + (c.labelsTotal ? "   (" + c.labelsDone + "/" + c.labelsTotal + ")" : "")) +
-        row("Fascia", c.wsMin != null ? minToStr(c.wsMin) + " – " + minToStr(c.weMin) : "") +
-        row("Nome", c.name) +
-        row("Indirizzo", fullAddress(c)) +
-        row("Campanello", (c.doorbell || []).join(", ")) +
-        row("Telefono", c.phone ? formatPhone(c.phone) : "");
+      const lab = function (l) { return '<div style="color:#94a3b8;font-size:0.7rem;font-weight:700;text-transform:uppercase;margin-top:8px;">' + l + '</div>'; };
+      let h = '<div style="font-size:1.35rem;font-weight:900;line-height:1.25;color:#fff;">' + escapeHtml(((c.street || "?") + (c.civic ? ", " + c.civic : "")).trim()) + '</div>' +
+        '<div style="font-size:1.05rem;font-weight:700;color:#e2e8f0;">' + escapeHtml(((c.cap || "") + " " + (c.city || "") + (c.prov ? " (" + c.prov + ")" : "")).trim()) + '</div>';
+      h += lab("Nome") + '<div style="font-weight:800;font-size:1.05rem;">' + escapeHtml(c.name || "—") + '</div>';
+      h += '<div class="grid-2">' +
+        '<div>' + lab("Fascia") + '<b>' + (c.wsMin != null ? minToStr(c.wsMin) + " – " + minToStr(c.weMin) : "—") + '</b></div>' +
+        '<div>' + lab("Fermata / Ordine") + '<b>[' + escapeHtml(c.stopNo || "?") + '] #' + escapeHtml(c.orderId || "?") + (c.labelsTotal ? " (" + c.labelsDone + "/" + c.labelsTotal + ")" : "") + '</b></div></div>';
+      h += lab("Telefono") + '<div style="font-weight:800;font-size:1.05rem;' + (c.phone ? "" : "color:#fcd34d;") + '">' + (c.phone ? escapeHtml(formatPhone(c.phone)) : "⚠ non letto") + '</div>';
+      if ((c.doorbell || []).length) h += lab("Campanello") + '<div>' + escapeHtml(c.doorbell.join(", ")) + '</div>';
+      return h;
     }
 
     function resumeScan(ignoreMs, orderId) {
@@ -1688,7 +1797,7 @@
         ]);
         return;
       }
-      showModal("È questa la consegna?", cardSummaryHtml(c), [
+      showModal("È questa la via?", cardSummaryHtml(c), [
         { label: "✗ No", cls: "btn-danger", onClick: function () { resumeScan(8000, c.orderId); } },
         { label: "✎ Correggi", cls: "btn-ghost", onClick: function () { editScanned(c); } },
         { label: "✓ Giusta", cls: "btn-success", onClick: function () { addCards([c]); scanAdded++; updateScanBtn(); resumeScan(60000, c.orderId); } }

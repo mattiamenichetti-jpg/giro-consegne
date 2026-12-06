@@ -4,15 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
   <title>BaiaCarico Live</title>
-  <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" type="image/png" href="icon-192.png" />
-  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-title" content="BaiaCarico" />
-  <meta name="application-name" content="BaiaCarico" />
-  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="data:," />
   <style>
     :root {
       --bg: #0f172a;
@@ -221,7 +216,7 @@
 
     .van-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      grid-template-columns: repeat(2, 1fr);
       gap: 12px;
       margin-bottom: 14px;
     }
@@ -229,19 +224,13 @@
     .van-card-btn {
       border: 2px solid rgba(255,255,255,0.2);
       border-radius: 16px;
-      padding: 14px 10px;
-      min-height: 84px;
-      font-size: 1.35rem;
+      padding: 22px 14px;
+      font-size: 1.55rem;
       font-weight: 900;
-      line-height: 1.15;
-      text-align: center;
-      overflow-wrap: anywhere;
       cursor: pointer;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-width: 0;
       box-shadow: 0 6px 16px rgba(0,0,0,0.28);
     }
 
@@ -476,67 +465,6 @@
       margin-bottom: 18px;
     }
 
-    input[type="date"] {
-      padding: 10px 12px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 1rem;
-      color-scheme: dark;
-      outline: none;
-    }
-
-    .go-banner {
-      background: rgba(16, 185, 129, 0.18);
-      border: 2px solid var(--success);
-      border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      animation: goPulse 1.2s ease-in-out infinite;
-    }
-
-    @keyframes goPulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
-      50% { box-shadow: 0 0 0 9px rgba(16, 185, 129, 0); }
-    }
-
-    .stat-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-
-    .stat-box {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 6px;
-      text-align: center;
-      min-width: 0;
-    }
-
-    .stat-box .l { font-size: 0.68rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
-    .stat-box .v { display: block; font-size: 0.98rem; font-weight: 900; margin-top: 3px; overflow-wrap: anywhere; }
-
-    .stat-title { font-size: 0.78rem; color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; margin: 14px 0 4px; }
-
-    .stat-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 8px 0;
-      border-bottom: 1px solid var(--border);
-      font-size: 0.88rem;
-    }
-
-    .stat-row:last-child { border-bottom: none; }
-
     .chip-list {
       display: flex;
       flex-wrap: wrap;
@@ -567,7 +495,7 @@
 
     .toast {
       position: fixed;
-      bottom: 88px;
+      bottom: 20px;
       left: 50%;
       transform: translateX(-50%);
       background: #020617;
@@ -580,76 +508,8 @@
       z-index: 120;
       box-shadow: 0 10px 25px rgba(0,0,0,0.45);
     }
-
-    /* ===== GIRO CONSEGNE ===== */
-    select, input[type="time"], input[type="tel"], textarea {
-      width: 100%;
-      padding: 13px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 1rem;
-      outline: none;
-      color-scheme: dark;
-    }
-    textarea { min-height: 110px; resize: vertical; }
-    #gPaste { min-height: 200px; }
-
-    .g-row { display: flex; gap: 8px; align-items: flex-end; }
-    .g-row > * { flex: 1; min-width: 0; }
-    .g-row > .g-fit { flex: 0 0 auto; }
-    .g-check { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.95rem; font-weight: 700; }
-    .g-check input { width: 24px; height: 24px; flex: 0 0 auto; }
-
-    .g-sync { font-size: 0.78rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
-    .g-sync.ok { border-color: rgba(16,185,129,0.6); color: #6ee7b7; }
-    .g-sync.wt { border-color: rgba(245,158,11,0.7); color: #fcd34d; }
-    .g-sync.ko { border-color: rgba(239,68,68,0.7); color: #fca5a5; }
-
-    .g-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
-    .g-kpi div { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 8px; text-align: center; }
-    .g-kpi b { display: block; font-size: 1.35rem; font-weight: 900; }
-    .g-kpi span { font-size: 0.7rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
-
-    .g-alert { font-size: 0.86rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; margin-top: 8px; border: 1px solid var(--border); background: var(--bg); color: #cbd5e1; }
-    .g-alert.rd { border-color: rgba(239,68,68,0.65); background: rgba(239,68,68,0.14); color: #fca5a5; }
-    .g-alert.am { border-color: rgba(245,158,11,0.65); background: rgba(245,158,11,0.14); color: #fcd34d; }
-
-    .gstop { background: var(--surface); border: 1px solid var(--border); border-left: 8px solid var(--success); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); }
-    .gstop.late { border-left-color: var(--danger); }
-    .gstop.warn { border-left-color: var(--warning); }
-    .g-r1 { display: flex; align-items: center; gap: 10px; }
-    .g-n { background: var(--primary); color: #fff; font-weight: 900; min-width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; }
-    .g-eta { font-size: 1.75rem; font-weight: 900; letter-spacing: -0.02em; }
-    .g-fx { margin-left: auto; font-size: 0.82rem; color: var(--muted); font-weight: 700; text-align: right; }
-    .g-nm { font-size: 1.12rem; font-weight: 800; margin-top: 8px; }
-    .g-ad { font-size: 1rem; margin-top: 2px; }
-    .g-mt { font-size: 0.82rem; color: var(--muted); margin-top: 3px; }
-    .g-col { background: rgba(250,204,21,0.12); border: 1px solid rgba(250,204,21,0.5); border-radius: 10px; padding: 9px 12px; margin-top: 8px; font-size: 0.9rem; }
-    .g-col b { display: block; font-size: 0.72rem; text-transform: uppercase; color: #fde68a; margin-bottom: 4px; letter-spacing: 0.04em; }
-    .g-col div + div { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(250,204,21,0.35); }
-    .g-col small { color: var(--muted); }
-    .g-bt { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
-    .g-bt .w { grid-column: span 4; }
-    .g-bt .h { grid-column: span 2; }
-    .g-bt .btn, .g-bt a.btn { width: auto; padding: 12px 8px; font-size: 0.92rem; text-decoration: none; }
-    .g-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-    .g-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; background: rgba(15,23,42,0.97); border-top: 1px solid var(--border); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 10px; justify-content: center; }
-    .g-bar .btn { max-width: 300px; }
-    #viewGiro { padding-bottom: 96px; }
-    #gBusy { position: fixed; top: 0; left: 0; right: 0; z-index: 130; background: var(--primary); color: #fff; padding: calc(12px + env(safe-area-inset-top)) 14px 12px; font-weight: 800; text-align: center; }
-    .g-modal { max-height: 90vh; overflow-y: auto; }
-    .g-table-wrap { overflow-x: auto; }
-    .g-table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
-    .g-table th, .g-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    .g-table th { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; }
-    .g-table td.r, .g-table th.r { text-align: right; }
-    .g-red { color: #fca5a5; }
-    .g-bar2 { display: inline-block; height: 8px; background: var(--primary); border-radius: 4px; vertical-align: middle; margin-right: 6px; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 </head>
 <body>
 
@@ -734,9 +594,8 @@
     <section id="viewSelectVan" class="hidden">
       <div class="card">
         <h2 id="welcomeDriverTitle">Ciao!</h2>
-        <p class="sub" style="font-size:0.8rem;">Seleziona il tuo furgone</p>
+        <p class="sub">Seleziona il <strong>numero del furgone</strong> oppure <strong>Jolly 1</strong> / <strong>Jolly 2</strong> in caso di avaria.</p>
         <div class="van-grid" id="vanSelectionGrid"></div>
-        <button type="button" class="btn btn-primary hidden" id="btnResumeGiroA" onclick="gOpen()" style="margin-bottom:10px;">🚚 Riprendi giro consegne</button>
         <div style="margin-top:14px;">
           <button type="button" class="btn btn-ghost btn-sm" onclick="openChangeMyPasswordModal()">🔑 Cambia la mia password</button>
         </div>
@@ -753,17 +612,6 @@
         <h2>Seleziona Giro / Camion</h2>
         <p class="sub">Scegli la denominazione del giro assegnato per questo carico.</p>
         <div class="route-grid" id="routeSelectionGrid"></div>
-      </div>
-    </section>
-
-    <!-- BUON LAVORO (dopo la partenza) -->
-    <section id="viewGoodWork" class="hidden">
-      <div class="card" style="text-align:center;padding:36px 18px;">
-        <div style="font-size:3rem;line-height:1;margin-bottom:12px;">🚚</div>
-        <h2 id="goodWorkTitle" style="font-size:1.6rem;">Buon lavoro!</h2>
-        <p class="sub" style="margin-bottom:22px;">Partenza registrata. Furgone e giro sono di nuovo liberi per gli altri.</p>
-        <button type="button" class="btn btn-primary hidden" id="btnResumeGiroB" onclick="gOpen()" style="margin-bottom:10px;">🗺️ Apri giro consegne</button>
-        <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="goToSelectVan()">Scegli un nuovo furgone</button>
       </div>
     </section>
 
@@ -785,12 +633,15 @@
         </div>
       </div>
 
-      <div id="canGoUpBanner" class="go-banner hidden">
-        <div>
-          <div style="font-weight:900;font-size:1.05rem;">✅ PUOI SALIRE!</div>
-          <div style="font-size:0.84rem;color:#d1fae5;margin-top:2px;">Si è liberato un posto in baia</div>
+      <div class="card" style="padding:12px 16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:0.78rem;color:var(--muted);font-weight:700;text-transform:uppercase;">Posizione GPS</div>
+            <div id="gpsStatusText" style="font-size:0.9rem;margin-top:3px;">⏳ Ricerca posizione…</div>
+          </div>
+          <button type="button" class="pill-btn" onclick="startGps(true)">Attiva GPS</button>
         </div>
-        <button type="button" class="btn btn-success btn-sm" onclick="handleDriverStep('UP')">Salgo a caricare</button>
+        <div style="font-size:0.78rem;color:var(--muted);margin-top:6px;">Tieni questa pagina aperta e lo schermo acceso: arrivo, salita e partenza si segnano da soli. I pulsanti restano come riserva.</div>
       </div>
 
       <div id="bayStatusBanner" class="bay-banner bay-free">
@@ -809,7 +660,7 @@
           <button type="button" class="step-btn" id="btnStepArrived" onclick="handleDriverStep('ARRIVED')">
             <div>
               <span class="step-title">1. Sono nel punto di carico</span>
-              <span class="step-desc">Segnala il tuo arrivo al punto di carico (cliccabile anche a baia piena)</span>
+              <span class="step-desc">Si attiva da solo col GPS; puoi premerlo anche a mano (anche a baia piena)</span>
             </div>
             <span class="step-tag" id="tagStepArrived">Da fare</span>
           </button>
@@ -872,100 +723,8 @@
       </div>
     </section>
 
-    <!-- DOMANDA: OTTIMIZZO IL GIRO? (dopo "Parto adesso") -->
-    <section id="viewAskGiro" class="hidden">
-      <div class="card" style="text-align:center;padding:32px 18px;">
-        <div style="font-size:3rem;line-height:1;margin-bottom:12px;">🗺️</div>
-        <h2 style="font-size:1.5rem;">Partenza registrata</h2>
-        <p class="sub" style="margin-bottom:22px;">Vuoi che ti ottimizzi il giro di consegne?</p>
-        <div class="grid-2">
-          <button type="button" class="btn btn-ghost" onclick="gAskNo()">No</button>
-          <button type="button" class="btn btn-success" onclick="gAskYes()">Sì, ottimizza</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- GIRO CONSEGNE -->
-    <section id="viewGiro" class="hidden">
-      <div class="card" style="padding:14px 16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <div>
-            <div style="font-size:0.78rem;color:var(--muted);font-weight:700;text-transform:uppercase;">Giro consegne</div>
-            <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
-              <strong id="gWho" style="font-size:1.05rem;"></strong>
-              <span id="gBadge"></span>
-            </div>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <span class="g-sync" id="gSync"></span>
-            <button type="button" class="pill-btn" data-g="exit">← Esci</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Partenza e ritorno</h3>
-        <div class="field">
-          <label>Partenza</label>
-          <div class="g-row">
-            <input type="text" id="gStTxt" placeholder="Via, numero, città" />
-            <button type="button" class="btn btn-primary btn-sm g-fit" data-g="gps">GPS</button>
-          </div>
-        </div>
-        <label class="g-check"><input type="checkbox" id="gRtSame" checked /> Ritorno uguale alla partenza</label>
-        <div class="field hidden" id="gRtWrap" style="margin-top:12px;">
-          <label>Ritorno</label>
-          <input type="text" id="gRtTxt" placeholder="Indirizzo di ritorno" />
-        </div>
-        <div class="field" style="margin-top:12px;">
-          <label>Orario di partenza</label>
-          <div class="g-row">
-            <input type="time" id="gT0" />
-            <button type="button" class="btn btn-ghost btn-sm g-fit" data-g="now">Adesso</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Aggiungi consegne</h3>
-        <p class="sub">Fotografa lo schermo del palmare, oppure incolla il testo o scrivi a mano.</p>
-        <div class="grid-2">
-          <button type="button" class="btn btn-primary" data-g="cam">📷 Scatta foto</button>
-          <button type="button" class="btn btn-ghost" data-g="gal">🖼 Da galleria</button>
-          <button type="button" class="btn btn-ghost" data-g="paste">📋 Incolla testo</button>
-          <button type="button" class="btn btn-ghost" data-g="new">✏️ A mano</button>
-        </div>
-        <input type="file" id="gFcam" accept="image/*" capture="environment" class="hidden" />
-        <input type="file" id="gFgal" accept="image/*" multiple class="hidden" />
-      </div>
-
-      <div class="card" id="gSum"></div>
-      <div id="gList"></div>
-      <div id="gDone"></div>
-
-      <div class="grid-2" style="margin-bottom:16px;">
-        <button type="button" class="btn btn-warning" data-g="close">Chiudi giro e resoconto</button>
-        <button type="button" class="btn btn-danger" data-g="clear">Svuota giro</button>
-      </div>
-
-      <div class="g-bar">
-        <button type="button" class="btn btn-success" data-g="opt">Ottimizza giro</button>
-        <button type="button" class="btn btn-ghost" data-g="recalc">Ricalcola da qui</button>
-      </div>
-    </section>
-
     <!-- GESTIONALE CAPO -->
     <section id="viewAdminPanel" class="hidden">
-      <div id="reportReminder" class="card hidden" style="border-color:rgba(245,158,11,0.75);background:rgba(245,158,11,0.12);">
-        <h3 style="margin:0 0 4px 0;">🕙 È ora di estrarre il report</h3>
-        <p class="sub" style="margin-bottom:12px;">Sono passate le 22: estrai il report di oggi (<strong id="reportReminderDay"></strong>).</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-warning btn-sm" onclick="copyReportWhatsApp('today')">Copia WhatsApp</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="exportReportTxt('today')">Esporta TXT</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="snoozeReportReminder()">Più tardi</button>
-        </div>
-      </div>
-
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
           <div>
@@ -1002,9 +761,9 @@
 
       <div class="card">
         <h3>Gestione Furgoni</h3>
-        <p class="sub">Aggiungi furgoni (numeri e/o lettere) o rimuovi mezzi. Ogni nuovo furgone riceve un colore ad alto contrasto.</p>
+        <p class="sub">Aggiungi numeri di targa o rimuovi mezzi. Ogni nuovo furgone riceve un colore ad alto contrasto.</p>
         <div style="display:flex;gap:8px;">
-          <input type="text" id="newVanInput" placeholder="Furgone (es. 715 o AB123)" />
+          <input type="text" id="newVanInput" placeholder="Numero furgone (es. 715)" />
           <button type="button" class="btn btn-primary btn-sm" onclick="adminAddVan()">Aggiungi</button>
         </div>
         <div class="chip-list" id="adminVanList"></div>
@@ -1033,36 +792,10 @@
       </div>
 
       <div class="card">
-        <h3>Consegne e Zone</h3>
-        <p class="sub">Resoconto dei giri di consegna: zone per CAP, camion, consegne non riuscite e note dei corrieri.</p>
-        <div class="field" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <select id="adminGiriDays" style="width:auto;" onchange="adminLoadGiri()">
-            <option value="1">Oggi</option>
-            <option value="7" selected>Ultimi 7 giorni</option>
-            <option value="30">Ultimi 30 giorni</option>
-            <option value="90">Ultimi 90 giorni</option>
-          </select>
-          <button type="button" class="pill-btn" onclick="adminLoadGiri()">Aggiorna</button>
-        </div>
-        <div id="adminGiriBox"><div style="color:var(--muted);font-size:0.9rem;">Tocca Aggiorna per caricare i dati.</div></div>
-      </div>
-
-      <div class="card">
-        <h3>Statistiche Attese Spese</h3>
-        <p class="sub">Quanto tempo i corrieri aspettano che le spese siano pronte. Scegli la giornata: vale anche per il registro qui sotto.</p>
-        <div class="field" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <input type="date" id="adminDayFilter" onchange="renderAdminDayViews()" />
-          <button type="button" class="pill-btn" onclick="setAdminDayToday()">Oggi</button>
-        </div>
-        <div id="adminWaitStats"></div>
-      </div>
-
-      <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <h3 style="margin:0;" id="adminRegTitle">Registro Completo Giornata</h3>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="pill-btn" onclick="copyReportWhatsApp('admin')">Copia WhatsApp</button>
-            <button type="button" class="pill-btn" onclick="exportReportTxt('admin')">Esporta TXT</button>
+          <h3 style="margin:0;">Registro Completo Giornata</h3>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="pill-btn" onclick="copyReportWhatsApp()">Copia WhatsApp</button>
             <button type="button" class="pill-btn danger" onclick="adminClearLogs()">Svuota Registro</button>
           </div>
         </div>
@@ -1092,6 +825,19 @@
     const SUPABASE_ROW_ID = "main";
     const POLL_MS = 5000;      // controllo di sicurezza se il realtime si interrompe
     const MAX_LOGS = 500;
+
+    // ==========================================
+    // CONFIGURAZIONE GPS (modificabile)
+    // ==========================================
+    const GEO = {
+      wait: { lat: 43.674528, lon: 10.475889, r: 50 },  // punto di attesa (giù), raggio in metri
+      load: { lat: 43.673250, lon: 10.474917, r: 30 },  // punto di carico (su), raggio in metri
+      farMeters: 150,    // distanza da ENTRAMBI i punti oltre la quale si considera "partito"
+      maxAccuracy: 80,   // le posizioni meno precise di così (in metri) vengono ignorate
+      pollMs: 8000       // ogni quanto controllare la posizione mentre la pagina è aperta
+    };
+    const MAX_BAY_MIN = 90;      // minuti massimi in banchina prima della chiusura automatica
+    const MAX_ARRIVED_MIN = 180; // minuti massimi "arrivato" senza salire prima della chiusura automatica
     const CLIENT_ID = "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
     const DISTINCT_PALETTE = [
@@ -1730,8 +1476,9 @@
     }
 
     function showOnlyView(viewId) {
+      if (viewId === "viewDriverApp") startGps(false); else stopGps();
       if (currentUser) saveSession();
-      ["viewAuth", "viewSelectVan", "viewSelectRoute", "viewGoodWork", "viewAskGiro", "viewGiro", "viewDriverApp", "viewAdminPanel"].forEach(function (id) {
+      ["viewAuth", "viewSelectVan", "viewSelectRoute", "viewDriverApp", "viewAdminPanel"].forEach(function (id) {
         document.getElementById(id).classList.toggle("hidden", id !== viewId);
       });
       renderTopbar();
@@ -2017,13 +1764,6 @@
         );
       }).join("");
       showOnlyView("viewSelectVan");
-      if (window.gUpdateEntry) gUpdateEntry();
-    }
-
-    function goToGoodWork() {
-      document.getElementById("goodWorkTitle").textContent = "Buon lavoro, " + currentUser.name + "!";
-      showOnlyView("viewGoodWork");
-      if (window.gUpdateEntry) gUpdateEntry();
     }
 
     function selectVan(vanId) {
@@ -2116,10 +1856,7 @@
     // ==========================================
     // APP CORRIERE
     // ==========================================
-    let prevBayFull = null;
-
     function openDriverApp() {
-      prevBayFull = null;
       showOnlyView("viewDriverApp");
       renderDriverApp();
     }
@@ -2146,15 +1883,6 @@
       const sess = getMyActiveSession();
       const step = sess ? sess.step : "NONE";
       updateStepButtonsUI(step, sess, isFull);
-
-      // Banner + vibrazione quando si libera un posto per chi è fermo al punto di carico
-      const waitingToGoUp = step === "ARRIVED";
-      document.getElementById("canGoUpBanner").classList.toggle("hidden", !(waitingToGoUp && !isFull));
-      if (waitingToGoUp && prevBayFull === true && !isFull) {
-        try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 600]); } catch (e) {}
-        showToast("Puoi salire! Posto libero in baia");
-      }
-      prevBayFull = isFull;
       document.getElementById("undoBox").classList.toggle("hidden", !sess);
 
       renderLiveBayList();
@@ -2192,6 +1920,8 @@
         document.getElementById("tagStepWait").textContent = "Opzione A";
         bReady.className = "step-btn state-ready";
         document.getElementById("tagStepReady").textContent = "Opzione B";
+        bDep.className = "step-btn state-ready";
+        document.getElementById("tagStepDepart").textContent = "Tocca per uscire";
       } else if (step === "WAIT") {
         bArr.className = "step-btn state-done";
         document.getElementById("tagStepArrived").textContent = "✓ " + formatShortClock(sess.timestamps.ARRIVED);
@@ -2201,6 +1931,8 @@
         document.getElementById("tagStepWait").textContent = "In attesa (" + minutesAgo(sess.timestamps.WAIT) + ")";
         bReady.className = "step-btn state-ready";
         document.getElementById("tagStepReady").textContent = "Sblocca ora";
+        bDep.className = "step-btn state-ready";
+        document.getElementById("tagStepDepart").textContent = "Tocca per uscire";
       } else if (step === "LOADING") {
         bArr.className = "step-btn state-done";
         document.getElementById("tagStepArrived").textContent = "✓ " + formatShortClock(sess.timestamps.ARRIVED);
@@ -2248,8 +1980,8 @@
         return;
       }
 
-      if (targetStep === "DEPART" && currentStep !== "LOADING") {
-        openBlockModal("Non hai ancora caricato!", "Non hai ancora caricato, quindi non puoi partire. Conferma prima <strong>3B. Le spese sono pronte, carico ora</strong>.");
+      if (targetStep === "DEPART" && ["UP", "WAIT", "LOADING"].indexOf(currentStep) === -1) {
+        openBlockModal("Non sei ancora salito!", "Puoi segnare la partenza solo dopo aver fatto <strong>2. Salgo a caricare</strong>.");
         return;
       }
 
@@ -2291,7 +2023,7 @@
           s.timestamps.LOADING = now;
           s.lastUpdate = now;
         } else if (targetStep === "DEPART") {
-          if (cur !== "LOADING") return false;
+          if (["UP", "WAIT", "LOADING"].indexOf(cur) === -1) return false;
           st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== me.driverId; });
           st.assignments = st.assignments.filter(function (x) { return x.driverId !== me.driverId; });
         } else {
@@ -2313,11 +2045,10 @@
       }
 
       if (targetStep === "DEPART") {
-        window.GIRO_CTX = { driverId: me.driverId, name: me.name, vanId: me.vanId, route: me.route };
         currentUser.vanId = null;
         currentUser.route = null;
-        showToast("Partenza registrata: " + timeStr);
-        goToAskGiro();
+        showToast("Partenza registrata: " + timeStr + ". Furgone e giro liberi per gli altri.");
+        goToSelectVan();
         return;
       }
 
@@ -2334,13 +2065,14 @@
         'Vuoi annullare <strong>"' + escapeHtml(STEP_LABELS[sess0.step] || "") + '"</strong> e rimuovere l\'orario dalla cronologia?',
         "Sì, annulla",
         function () {
+          autoSuppressUntil = Date.now() + 10 * 60 * 1000; // il GPS non rifà subito lo stesso passaggio
           const ok = mutate(function (st) {
             const s = st.activeSessions.find(function (x) { return x.driverId === driverId; });
             if (!s) return false;
             const ts = s.timestamps[s.step];
             const label = STEP_LABELS[s.step];
             const idx = st.logs.findIndex(function (l) {
-              return l.ts === ts && l.driverName === s.driverName && l.vanId === s.vanId && l.label === label;
+              return l.ts === ts && l.driverName === s.driverName && l.vanId === s.vanId && String(l.label).indexOf(label) === 0;
             });
             if (idx !== -1) st.logs.splice(idx, 1);
 
@@ -2401,53 +2133,15 @@
       }).join("");
     }
 
-    // Durata in "X min YY s"
-    function formatDuration(ms) {
-      const total = Math.max(0, Math.floor(ms / 1000));
-      const m = Math.floor(total / 60);
-      const sec = total % 60;
-      return m + " min " + String(sec).padStart(2, "0") + " s";
-    }
-
-    // Solo per "3A. Le spese non sono ancora pronte":
-    // restituisce { running, ms } oppure null se non è una riga di attesa o non c'è un tempo calcolabile.
-    function getWaitInfo(l) {
-      if (!l || l.label !== STEP_LABELS.WAIT) return null;
-      const live = appState.activeSessions.find(function (s) {
-        return s.vanId === l.vanId && s.driverName === l.driverName && s.step === "WAIT" && s.timestamps && s.timestamps.WAIT === l.ts;
-      });
-      if (live) return { running: true, ms: Date.now() - l.ts };
-      let endTs = null;
-      appState.logs.forEach(function (x) {
-        if (x.label === STEP_LABELS.LOADING && x.vanId === l.vanId && x.driverName === l.driverName && x.route === l.route && x.ts >= l.ts) {
-          if (endTs === null || x.ts < endTs) endTs = x.ts;
-        }
-      });
-      if (endTs === null) return null;
-      return { running: false, ms: endTs - l.ts };
-    }
-
-    function waitLineHtml(l) {
-      const w = getWaitInfo(l);
-      if (!w) return "";
-      if (w.running) {
-        return '<div style="color:#fcd34d;font-size:0.86rem;margin-top:3px;">⏱ In attesa: <strong class="wait-timer" data-start="' + l.ts + '">' + formatDuration(w.ms) + '</strong></div>';
-      }
-      return '<div style="color:#fcd34d;font-size:0.86rem;margin-top:3px;">⏱ Tempo di attesa spese: <strong>' + formatDuration(w.ms) + '</strong></div>';
-    }
-
     function renderHistoryList(targetElementId) {
       const el = document.getElementById(targetElementId);
       if (!el) return;
-      const isAdminList = targetElementId === "adminHistoryList";
-      const dayKey = isAdminList ? getAdminDayKey() : todayKey();
-      const dayLogs = logsForDay(dayKey);
-      if (dayLogs.length === 0) {
-        el.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">' + (isAdminList ? "Nessun orario registrato il " + dayLabel(dayKey) + "." : "Nessun orario registrato oggi.") + '</div>';
+      if (appState.logs.length === 0) {
+        el.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Nessun orario registrato.</div>';
         return;
       }
-      const limit = isAdminList ? dayLogs.length : 40;
-      el.innerHTML = dayLogs.slice(0, limit).map(function (l) {
+      const limit = targetElementId === "adminHistoryList" ? appState.logs.length : 40;
+      el.innerHTML = appState.logs.slice(0, limit).map(function (l) {
         return (
           '<div class="log-item">' +
           '<div>' +
@@ -2456,7 +2150,6 @@
           '<strong>' + escapeHtml(l.driverName) + '</strong>' +
           '</div>' +
           '<div style="color:#e2e8f0;">' + escapeHtml(l.label) + '</div>' +
-          waitLineHtml(l) +
           '</div>' +
           '<span class="log-time">' + escapeHtml(l.timeStr) + '</span>' +
           '</div>'
@@ -2464,181 +2157,269 @@
       }).join("");
     }
 
-    function buildTextReport(dayKey) {
-      const key = dayKey || todayKey();
-      const lines = ["📋 *REPORT BAIA CARICO LIVE* — " + dayLabel(key)];
-      logsForDay(key).slice().reverse().forEach(function (l) {
+    function buildTextReport() {
+      const lines = ["📋 *REPORT BAIA CARICO LIVE*"];
+      appState.logs.slice().reverse().forEach(function (l) {
         const vanTag = String(l.vanId).startsWith("Jolly") ? l.vanId : "#" + l.vanId;
-        // tolgo la numerazione dei passaggi (1., 2., 3A., 3B., 4.) dal testo del report
-        const cleanLabel = String(l.label).replace(/^\s*\d+[A-Za-z]?\.\s*/, "");
-        const w = getWaitInfo(l);
-        const waitTxt = w ? (w.running ? " ⏱ attesa in corso: " : " ⏱ tempo di attesa: ") + formatDuration(w.ms) : "";
-        lines.push("• [" + l.timeStr + "] " + vanTag + " (*" + l.route + "*) - " + l.driverName + ": " + cleanLabel + waitTxt);
+        lines.push("• [" + l.timeStr + "] " + vanTag + " (" + l.route + ") - " + l.driverName + ": " + l.label);
       });
-      if (lines.length === 1) lines.push("Nessun orario registrato.");
       return lines.join("\n");
     }
 
-    function reportKeyFor(scope) {
-      return scope === "admin" ? getAdminDayKey() : todayKey();
-    }
-
-    function afterReportExtracted(key) {
-      if (currentUser && currentUser.role === "admin" && key === todayKey()) markReportDone(key);
-    }
-
-    function copyReportWhatsApp(scope) {
-      const key = reportKeyFor(scope);
-      const txt = buildTextReport(key);
+    function copyReportWhatsApp() {
+      const txt = buildTextReport();
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(txt).then(function () {
-          showToast("Report copiato!");
-          afterReportExtracted(key);
-        }).catch(function () { showToast("Copia non riuscita: usa Esporta TXT"); });
+        navigator.clipboard.writeText(txt).then(function () { showToast("Report copiato!"); }).catch(function () { showToast("Copia non riuscita: usa Esporta TXT"); });
       } else {
         showToast("Copia non disponibile: usa Esporta TXT");
       }
     }
 
-    function exportReportTxt(scope) {
-      const key = reportKeyFor(scope);
-      const txt = buildTextReport(key).replace(/\*/g, "");
+    function exportReportTxt() {
+      const txt = buildTextReport().replace(/\*/g, "");
       const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "report_baia_" + key + ".txt";
+      a.download = "report_baia.txt";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      afterReportExtracted(key);
     }
 
     // ==========================================
-    // GIORNATE, PROMEMORIA REPORT E STATISTICHE ATTESE
+    // GPS: arrivo, salita e partenza automatici
     // ==========================================
-    const REPORT_HOUR = 22;
-    let reportSnoozeUntil = 0;
+    let gpsTimer = null;
+    let gpsActive = false;
+    let gpsDenied = false;
+    let gpsLastZone = null;
+    let gpsZoneCount = 0;
+    let gpsPrevFixTs = 0;
+    let gpsResumedAt = 0;
+    let autoSuppressUntil = 0;
+    let wakeLock = null;
 
-    function pad2(n) { return String(n).padStart(2, "0"); }
-    function dayKeyOf(ts) {
-      const d = new Date(ts);
-      return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
-    }
-    function todayKey() { return dayKeyOf(Date.now()); }
-    function dayLabel(key) {
-      const p = String(key).split("-");
-      return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : String(key);
-    }
-    function logsForDay(key) {
-      return appState.logs.filter(function (l) { return l.ts && dayKeyOf(l.ts) === key; });
-    }
-    function getAdminDayKey() {
-      const el = document.getElementById("adminDayFilter");
-      return (el && el.value) ? el.value : todayKey();
-    }
-    function setAdminDayToday() {
-      const el = document.getElementById("adminDayFilter");
-      if (el) el.value = todayKey();
-      renderAdminDayViews();
-    }
-    function renderAdminDayViews() {
-      const t = document.getElementById("adminRegTitle");
-      if (t) t.textContent = "Registro Completo — " + dayLabel(getAdminDayKey());
-      renderHistoryList("adminHistoryList");
-      renderWaitStats();
+    function distM(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const t = Math.PI / 180;
+      const dLat = (lat2 - lat1) * t;
+      const dLon = (lon2 - lon1) * t;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * t) * Math.cos(lat2 * t) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return 2 * R * Math.asin(Math.sqrt(a));
     }
 
-    function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
-    function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
-
-    function markReportDone(key) {
-      lsSet("baiacarico_report_done_" + key, "1");
-      checkReportReminder();
+    function classifyZone(dWait, dLoad) {
+      if (dLoad <= GEO.load.r) return "LOAD";
+      if (dWait <= GEO.wait.r) return "WAIT";
+      if (dWait > GEO.farMeters && dLoad > GEO.farMeters) return "FAR";
+      return "MID";
     }
 
-    function snoozeReportReminder() {
-      reportSnoozeUntil = Date.now() + 30 * 60 * 1000;
-      checkReportReminder();
-      showToast("Te lo ricordo tra 30 minuti");
+    function setGpsStatus(html) {
+      const el = document.getElementById("gpsStatusText");
+      if (el) el.innerHTML = html;
     }
 
-    function checkReportReminder() {
-      const box = document.getElementById("reportReminder");
-      if (!box) return;
-      const key = todayKey();
-      const due = !!currentUser && currentUser.role === "admin" &&
-                  new Date().getHours() >= REPORT_HOUR &&
-                  !lsGet("baiacarico_report_done_" + key);
-      if (!due || Date.now() < reportSnoozeUntil) {
-        box.classList.add("hidden");
+    async function requestWake() {
+      try {
+        if (navigator.wakeLock && !wakeLock) {
+          wakeLock = await navigator.wakeLock.request("screen");
+          wakeLock.addEventListener("release", function () { wakeLock = null; });
+        }
+      } catch (e) { wakeLock = null; }
+    }
+
+    function releaseWake() {
+      try { if (wakeLock) wakeLock.release(); } catch (e) {}
+      wakeLock = null;
+    }
+
+    function startGps(userTap) {
+      if (gpsActive && !userTap) return;
+      if (!navigator.geolocation) {
+        setGpsStatus("⚪ GPS non disponibile su questo telefono: usa i pulsanti");
         return;
       }
-      document.getElementById("reportReminderDay").textContent = dayLabel(key);
-      const wasHidden = box.classList.contains("hidden");
-      box.classList.remove("hidden");
-      if (wasHidden && !lsGet("baiacarico_report_notified_" + key)) {
-        lsSet("baiacarico_report_notified_" + key, "1");
-        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
-        showToast("Sono le 22: estrai il report di oggi");
+      if (userTap) gpsDenied = false;
+      gpsActive = true;
+      setGpsStatus("⏳ Ricerca posizione…");
+      gpsTick();
+      setTimeout(gpsTick, 2500);
+      clearInterval(gpsTimer);
+      gpsTimer = setInterval(gpsTick, GEO.pollMs);
+      requestWake();
+    }
+
+    function stopGps() {
+      gpsActive = false;
+      clearInterval(gpsTimer);
+      gpsTimer = null;
+      gpsLastZone = null;
+      gpsZoneCount = 0;
+      releaseWake();
+    }
+
+    function gpsTick() {
+      if (!gpsActive || gpsDenied || document.hidden) return;
+      navigator.geolocation.getCurrentPosition(onGpsFix, onGpsError, { enableHighAccuracy: true, maximumAge: 4000, timeout: 15000 });
+    }
+
+    function onGpsError(err) {
+      if (err && err.code === 1) {
+        gpsDenied = true;
+        setGpsStatus("🔴 Posizione non consentita. Attivala nelle impostazioni del browser e tocca Attiva GPS, oppure usa i pulsanti.");
+      } else {
+        setGpsStatus("🟡 Posizione non disponibile al momento");
       }
     }
 
-    function collectWaits(logs) {
-      const out = [];
-      logs.forEach(function (l) {
-        const w = getWaitInfo(l);
-        if (w && !w.running) out.push({ ms: w.ms, route: l.route, driver: l.driverName });
-      });
-      return out;
+    function onGpsFix(pos) {
+      handleFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, Date.now());
     }
 
-    function groupWaits(waits, field) {
-      const map = {};
-      waits.forEach(function (w) {
-        const k = w[field] || "—";
-        if (!map[k]) map[k] = { key: k, n: 0, sum: 0, max: 0 };
-        map[k].n += 1;
-        map[k].sum += w.ms;
-        if (w.ms > map[k].max) map[k].max = w.ms;
-      });
-      return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.sum / b.n - a.sum / a.n; });
-    }
+    function handleFix(lat, lon, acc, now) {
+      const dW = distM(lat, lon, GEO.wait.lat, GEO.wait.lon);
+      const dL = distM(lat, lon, GEO.load.lat, GEO.load.lon);
+      // dopo una pausa (telefono bloccato / pagina in secondo piano) gli orari rilevati sono "stimati"
+      if (!gpsPrevFixTs || now - gpsPrevFixTs > 90000) gpsResumedAt = now;
+      gpsPrevFixTs = now;
 
-    function statRowsHtml(groups) {
-      return groups.map(function (g) {
-        return '<div class="stat-row"><span><strong>' + escapeHtml(g.key) + '</strong></span>' +
-          '<span style="text-align:right;">' + g.n + (g.n === 1 ? " attesa" : " attese") + ' · media <strong>' + formatDuration(g.sum / g.n) + '</strong> · max ' + formatDuration(g.max) + '</span></div>';
-      }).join("");
-    }
-
-    function renderWaitStats() {
-      const box = document.getElementById("adminWaitStats");
-      if (!box) return;
-      const key = getAdminDayKey();
-      const dayLogs = logsForDay(key);
-      const waits = collectWaits(dayLogs);
-      const running = dayLogs.filter(function (l) { const w = getWaitInfo(l); return w && w.running; }).length;
-      const runningTxt = running ? '<div style="color:#fcd34d;font-size:0.85rem;margin-top:8px;">⏱ Attese ancora in corso: ' + running + ' (non incluse nei calcoli)</div>' : "";
-      if (!waits.length) {
-        box.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Nessuna attesa spese completata il ' + dayLabel(key) + '.</div>' + runningTxt;
+      if (acc > GEO.maxAccuracy) {
+        setGpsStatus("🟡 Segnale GPS debole (±" + Math.round(acc) + " m)");
         return;
       }
-      let sum = 0;
-      let longest = waits[0];
-      waits.forEach(function (w) { sum += w.ms; if (w.ms > longest.ms) longest = w; });
-      box.innerHTML =
-        '<div class="stat-grid">' +
-        '<div class="stat-box"><span class="l">Attese</span><span class="v">' + waits.length + '</span></div>' +
-        '<div class="stat-box"><span class="l">Media</span><span class="v">' + formatDuration(sum / waits.length) + '</span></div>' +
-        '<div class="stat-box"><span class="l">Più lunga</span><span class="v">' + formatDuration(longest.ms) + '</span></div>' +
-        '</div>' +
-        '<div style="font-size:0.84rem;color:#cbd5e1;">La più lunga: <strong>' + escapeHtml(longest.driver) + '</strong> (' + escapeHtml(longest.route) + ')</div>' +
-        '<div class="stat-title">Per giro</div>' + statRowsHtml(groupWaits(waits, "route")) +
-        '<div class="stat-title">Per corriere</div>' + statRowsHtml(groupWaits(waits, "driver")) +
-        runningTxt;
+      const zone = classifyZone(dW, dL);
+      const names = {
+        LOAD: "🟢 In zona carico",
+        WAIT: "🟢 In zona attesa",
+        MID: "⚪ Tra le zone",
+        FAR: "⚪ Lontano dal magazzino"
+      };
+      setGpsStatus(
+        names[zone] +
+        '<span style="color:var(--muted);font-size:0.78rem;"> · ±' + Math.round(acc) + " m · attesa " + Math.round(dW) + " m · carico " + Math.round(dL) + " m</span>"
+      );
+
+      if (zone === gpsLastZone) gpsZoneCount += 1;
+      else { gpsLastZone = zone; gpsZoneCount = 1; }
+      const need = zone === "FAR" ? 3 : 2; // la partenza richiede più conferme
+      if (gpsZoneCount >= need) applyZone(zone, now - gpsResumedAt < 60000);
     }
+
+    function autoStep(target, estimated) {
+      const now = Date.now();
+      const timeStr = formatClock(new Date(now));
+      const me = { driverId: currentUser.driverId, name: currentUser.name, vanId: currentUser.vanId, route: currentUser.route };
+      const suffix = estimated ? " — orario stimato alla riapertura" : " — automatico GPS";
+      return mutate(function (st) {
+        const s = st.activeSessions.find(function (x) { return x.driverId === me.driverId; });
+        const cur = s ? s.step : "NONE";
+        if (target === "ARRIVED") {
+          if (cur !== "NONE") return false;
+          const mine = st.assignments.find(function (x) { return x.driverId === me.driverId && x.vanId === me.vanId && x.route === me.route; });
+          if (!mine) return false;
+          if (vanTakenBy(st, me.vanId, me.driverId) || routeTakenBy(st, me.route, me.driverId)) return false;
+          st.activeSessions.push({
+            driverId: me.driverId, driverName: me.name, vanId: me.vanId, route: me.route,
+            step: "ARRIVED", timestamps: { ARRIVED: now }, lastUpdate: now
+          });
+          pushLog(st, me.name, me.vanId, me.route, STEP_LABELS.ARRIVED + suffix, now, timeStr);
+        } else if (target === "UP") {
+          if (cur !== "ARRIVED" || bayCount(st) >= st.capacity) return false;
+          s.step = "UP";
+          s.timestamps.UP = now;
+          s.lastUpdate = now;
+          pushLog(st, me.name, me.vanId, me.route, STEP_LABELS.UP + suffix, now, timeStr);
+        } else if (target === "DEPART") {
+          if (["UP", "WAIT", "LOADING"].indexOf(cur) === -1) return false;
+          st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== me.driverId; });
+          st.assignments = st.assignments.filter(function (x) { return x.driverId !== me.driverId; });
+          pushLog(st, me.name, me.vanId, me.route, STEP_LABELS.DEPART + suffix, now, timeStr);
+        } else if (target === "LEAVE") {
+          if (cur !== "ARRIVED") return false;
+          st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== me.driverId; });
+          st.assignments = st.assignments.filter(function (x) { return x.driverId !== me.driverId; });
+          pushLog(st, me.name, me.vanId, me.route, "Uscito dalla zona senza salire" + suffix, now, timeStr);
+        } else {
+          return false;
+        }
+      });
+    }
+
+    function applyZone(zone, estimated) {
+      if (!currentUser || currentUser.role !== "driver" || Date.now() < autoSuppressUntil) return;
+      if (!currentUser.vanId || !currentUser.route) return;
+      const sess = getMyActiveSession();
+      let step = sess ? sess.step : "NONE";
+
+      if (zone === "WAIT" || zone === "LOAD") {
+        let changed = false;
+        if (step === "NONE" && autoStep("ARRIVED", estimated)) {
+          showToast("📍 Arrivo rilevato: sei al punto di carico");
+          step = "ARRIVED";
+          changed = true;
+        }
+        if (zone === "LOAD" && step === "ARRIVED") {
+          if (autoStep("UP", estimated)) {
+            showToast("⬆️ Salita rilevata: baia occupata");
+            changed = true;
+          } else if (getBayOccupiedCount() >= appState.capacity) {
+            setGpsStatus("🔴 Sei in zona carico ma la baia è piena: attendi che si liberi un posto");
+          }
+        }
+        if (changed) renderDriverApp();
+      } else if (zone === "FAR") {
+        let left = false;
+        if (step === "ARRIVED") left = autoStep("LEAVE", estimated);
+        else if (["UP", "WAIT", "LOADING"].indexOf(step) !== -1) left = autoStep("DEPART", estimated);
+        if (left) {
+          currentUser.vanId = null;
+          currentUser.route = null;
+          showToast("🚚 Partenza rilevata: furgone e giro liberati");
+          goToSelectVan();
+        }
+      }
+    }
+
+    // Chiude da solo i mezzi rimasti in baia oltre il tempo massimo (es. telefono in tasca dopo la partenza)
+    function autoCloseStale() {
+      const now = Date.now();
+      function lastTs(s) {
+        let last = Number(s.lastUpdate) || 0;
+        Object.keys(s.timestamps || {}).forEach(function (k) { last = Math.max(last, Number(s.timestamps[k]) || 0); });
+        return last;
+      }
+      function isStale(s) {
+        const last = lastTs(s);
+        const limit = (s.step === "ARRIVED" ? MAX_ARRIVED_MIN : MAX_BAY_MIN) * 60000;
+        return last > 0 && now - last > limit;
+      }
+      if (!appState.activeSessions.some(isStale)) return;
+      const timeStr = formatClock(new Date(now));
+      const changed = mutate(function (st) {
+        let any = false;
+        st.activeSessions.filter(isStale).forEach(function (s) {
+          const mins = s.step === "ARRIVED" ? MAX_ARRIVED_MIN : MAX_BAY_MIN;
+          pushLog(st, s.driverName, s.vanId, s.route, "4. Chiuso automaticamente (oltre " + mins + " min senza aggiornamenti)", now, timeStr);
+          st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== s.driverId; });
+          st.assignments = st.assignments.filter(function (x) { return x.driverId !== s.driverId; });
+          any = true;
+        });
+        if (!any) return false;
+      });
+      if (changed) refreshCurrentVisibleView();
+    }
+
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && gpsActive) {
+        gpsTick();
+        setTimeout(gpsTick, 2500);
+        requestWake();
+      }
+    });
 
     // ==========================================
     // PASSWORD DEL CORRIERE (la cambia quando vuole)
@@ -2706,11 +2487,8 @@
     // GESTIONALE CAPO
     // ==========================================
     function openAdminPanel() {
-      const dayEl = document.getElementById("adminDayFilter");
-      if (dayEl && !dayEl.value) dayEl.value = todayKey();
       showOnlyView("viewAdminPanel");
       renderAdminPanel();
-      checkReportReminder();
     }
 
     function renderAdminPanel() {
@@ -2809,7 +2587,7 @@
         }).join("");
       }
 
-      renderAdminDayViews();
+      renderHistoryList("adminHistoryList");
     }
 
     function changeCapacity(delta) {
@@ -2901,13 +2679,13 @@
 
     function adminAddVan() {
       const input = document.getElementById("newVanInput");
-      const raw = input.value.trim().replace(/\s+/g, " ").replace(/[^A-Za-z0-9 \-]/g, "").trim().slice(0, 20);
+      const raw = input.value.trim().replace(/\D/g, "");
       if (!raw) {
-        openBlockModal("Nome furgone non valido", "Scrivi il furgone usando lettere e/o numeri (es. 715 oppure AB123).");
+        openBlockModal("Inserisci solo numeri", "Scrivi il numero della targa (es. 715) senza lettere.");
         return;
       }
       const ok = mutate(function (st) {
-        if (st.vans.some(function (v) { return String(v.id).toLowerCase() === raw.toLowerCase(); })) return false;
+        if (st.vans.some(function (v) { return v.id === raw; })) return false;
         const usedIndices = st.vans.map(function (v) { return v.colorIndex % DISTINCT_PALETTE.length; });
         let chosenIdx = st.vans.length % DISTINCT_PALETTE.length;
         for (let i = 0; i < DISTINCT_PALETTE.length; i++) {
@@ -3108,823 +2886,13 @@
       );
     }
 
-
-    // ==========================================
-    // GIRO CONSEGNE
-    // Dopo "4. Parto adesso" il corriere può farsi ottimizzare il giro.
-    // Furgone, giro (Camion N) e nome arrivano già dalla pulsantiera di carico.
-    // I dati (consegne, giri, note) si salvano su Supabase, nelle stesse tabelle della baia,
-    // con una coda locale: se manca la rete i dati partono appena torna.
-    // ==========================================
-    (function () {
-      "use strict";
-      const GK = "baiacarico_giro_v1";
-      const QK = "baiacarico_gq_v1";
-      const NK = "baiacarico_gnotes_v1";
-      const NOTE_ROW = "note";
-      const $g = function (id) { return document.getElementById(id); };
-      const esc = escapeHtml;
-      const toast = showToast;
-
-      function ld(k, d) { try { const v = JSON.parse(window.localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
-      function sv(k, v) { try { window.localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-      function uid() { return Math.random().toString(36).slice(2, 9) + Date.now().toString(36); }
-      function zz(n) { return String(n).padStart(2, "0"); }
-      function tm(h) { const m = /^(\d{1,2}):(\d{2})/.exec(h || ""); return m ? +m[1] * 60 + +m[2] : null; }
-      function fm(n) { n = Math.round(n); return zz(Math.floor(n / 60) % 24) + ":" + zz(n % 60); }
-      function nowMin() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
-      function ymd(d) { return d.getFullYear() + "-" + zz(d.getMonth() + 1) + "-" + zz(d.getDate()); }
-      function hm(d) { return zz(d.getHours()) + ":" + zz(d.getMinutes()); }
-      function stamp(d) { return ymd(d) + " " + hm(d); }
-      function hav(a, b, c, d) { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); }
-      function cap5(a) { const m = /\b(\d{5})\b/.exec(a || ""); return m ? m[1] : ""; }
-      function norm(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\([^)]*\)/g, " ").replace(/\b\d{5}\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim(); }
-      function nkey(s) { return norm(s.nome) + "|" + norm(s.ind); }
-      function clean(a) { return String(a || "").replace(/\([A-Za-z]{2}\)/g, "").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").trim(); }
-      function num(v) { const n = parseFloat(v); return isNaN(n) ? 0 : n; }
-      async function fetchT(u, ms, opt) {
-        const c = new AbortController();
-        const t = setTimeout(function () { c.abort(); }, ms);
-        try {
-          const r = await fetch(u, Object.assign({}, opt || {}, { signal: c.signal }));
-          if (!r.ok) throw new Error("http");
-          return r;
-        } finally { clearTimeout(t); }
-      }
-
-      // ---------- stato ----------
-      let G = ld(GK, null);
-      let Q = ld(QK, []);
-      let NOTES = {};
-      let NTS = 0;
-      (function () { const n = ld(NK, null); if (n) { NOTES = n.map || {}; NTS = n.ts || 0; } })();
-      let gErr = "";
-      let flushing = false;
-      let DST = {};
-      let GEO = ld("baiacarico_ggeo_v1", {});
-
-      function newG(ctx) {
-        return {
-          driverId: ctx.driverId,
-          ctx: { furgone: ctx.vanId, camion: ctx.route, corriere: ctx.name },
-          stops: [],
-          start: { txt: "", lat: null, lon: null },
-          ret: { txt: "", lat: null, lon: null },
-          retSame: true, startTime: "", min: 10, tot: null, approx: false, giro: null
-        };
-      }
-      function saveG() { sv(GK, G); }
-      function getRet() { return G.retSame ? G.start : G.ret; }
-      function pend() { return G.stops.filter(function (s) { return !s.done; }); }
-      function newStop() { return { id: uid(), cod: "", colli: "", from: "", to: "", nome: "", ind: "", tel: "", note: "", lat: null, lon: null, g: "", done: false, chk: false }; }
-      function ensureGiro() { if (!G.giro) G.giro = { id: "G" + uid(), start: Date.now() }; return G.giro; }
-      function hasActive() { return !!(G && currentUser && currentUser.role === "driver" && G.driverId === currentUser.driverId && !G.closed); }
-
-      // ---------- Supabase: righe generiche con controllo di versione ----------
-      async function rowGet(id) {
-        const r = await supabaseClient.from(SUPABASE_TABLE).select("payload,version").eq("id", id).maybeSingle();
-        if (r.error) throw r.error;
-        if (!r.data) return { payload: null, version: null };
-        return { payload: r.data.payload, version: Number(r.data.version) };
-      }
-      async function rowCas(id, mutator) {
-        for (let i = 0; i < 8; i++) {
-          const cur = await rowGet(id);
-          const base = (cur.payload && typeof cur.payload === "object") ? JSON.parse(JSON.stringify(cur.payload)) : {};
-          const p = mutator(base);
-          const now = new Date().toISOString();
-          if (cur.version === null) {
-            const ins = await supabaseClient.from(SUPABASE_TABLE).insert({ id: id, payload: p, version: 1, updated_at: now });
-            if (!ins.error) return p;
-            if (ins.error.code !== "23505") throw ins.error;
-          } else {
-            const upd = await supabaseClient.from(SUPABASE_TABLE).update({ payload: p, version: cur.version + 1, updated_at: now }).eq("id", id).eq("version", cur.version).select("version");
-            if (upd.error) throw upd.error;
-            if (upd.data && upd.data.length) return p;
-          }
-          await sleep(150 + Math.random() * 350);
-        }
-        throw new Error("troppe modifiche contemporanee, riprovo");
-      }
-
-      function applyItems(row, items, p) {
-        if (row === NOTE_ROW) {
-          p.notes = p.notes || [];
-          items.forEach(function (it) { if (!p.notes.some(function (n) { return n.id === it.r.id; })) p.notes.push(it.r); });
-          return p;
-        }
-        p.deliveries = p.deliveries || [];
-        p.giri = p.giri || [];
-        items.forEach(function (it) {
-          if (it.t === "consegna") { if (!p.deliveries.some(function (x) { return x.id === it.r.id; })) p.deliveries.push(it.r); }
-          else if (it.t === "giro") { const i = p.giri.findIndex(function (x) { return x.id === it.r.id; }); if (i < 0) p.giri.push(it.r); else p.giri[i] = it.r; }
-          else if (it.t === "annulla") { p.deliveries = p.deliveries.filter(function (x) { return x.id !== it.id; }); }
-        });
-        return p;
-      }
-
-      function updSync() {
-        const e = $g("gSync");
-        if (!e) return;
-        e.className = "g-sync";
-        if (typeof supabaseClient === "undefined" || !supabaseClient) { e.textContent = Q.length ? Q.length + " da inviare" : "Solo locale"; e.classList.add("wt"); return; }
-        if (gErr) { e.textContent = "Errore invio · " + Q.length; e.classList.add("ko"); return; }
-        if (!navigator.onLine) { e.textContent = "Offline" + (Q.length ? " · " + Q.length : ""); e.classList.add("wt"); return; }
-        if (Q.length) { e.textContent = Q.length + " da inviare"; e.classList.add("wt"); } else { e.textContent = "Salvato"; e.classList.add("ok"); }
-      }
-
-      async function flushQ() {
-        if (flushing || !Q.length || !navigator.onLine || typeof supabaseClient === "undefined" || !supabaseClient) { updSync(); return; }
-        flushing = true;
-        try {
-          const groups = {};
-          Q.slice(0, 200).forEach(function (it) {
-            const row = it.t === "nota" ? NOTE_ROW : "consegne_" + it.m;
-            (groups[row] = groups[row] || []).push(it);
-          });
-          for (const row of Object.keys(groups)) {
-            const items = groups[row];
-            await rowCas(row, function (p) { return applyItems(row, items, p); });
-            Q = Q.filter(function (q) { return items.indexOf(q) === -1; });
-            sv(QK, Q);
-          }
-          gErr = "";
-        } catch (e) {
-          gErr = formatErr(e);
-          console.error("Giro consegne: errore invio", gErr);
-        }
-        flushing = false;
-        updSync();
-      }
-
-      function enqueue(it) { Q.push(it); sv(QK, Q); updSync(); flushQ(); }
-      window.addEventListener("online", function () { updSync(); flushQ(); loadNotes(true); });
-      window.addEventListener("offline", updSync);
-      setInterval(flushQ, 20000);
-
-      // ---------- note dei colleghi ----------
-      async function loadNotes(force) {
-        if (typeof supabaseClient === "undefined" || !supabaseClient || !navigator.onLine) return;
-        if (!force && Date.now() - NTS < 120000) return;
-        try {
-          const r = await rowGet(NOTE_ROW);
-          const map = {};
-          ((r.payload && r.payload.notes) || []).forEach(function (n) { (map[n.chiave] = map[n.chiave] || []).push(n); });
-          Object.keys(map).forEach(function (k) { map[k].sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); }); });
-          NOTES = map; NTS = Date.now();
-          sv(NK, { map: map, ts: NTS });
-          if (G) render();
-        } catch (e) { /* resto con le note già salvate */ }
-      }
-
-      function openNote(id) {
-        const s = G.stops.find(function (x) { return x.id === id; });
-        if (!s) return;
-        const ch = ["Citofono non funziona", "Chiamare prima di arrivare", "Lasciare al vicino", "Cane in giardino", "Niente ascensore", "Parcheggio difficile", "Ingresso sul retro", "Consegnare in portineria"];
-        gModal(
-          "<div class=\"modal-title\">Nota per i prossimi corrieri</div>" +
-          "<div class=\"modal-text\" style=\"margin-bottom:8px;\">" + esc(s.nome) + " · " + esc(s.ind) + "</div>" +
-          "<div class=\"g-chips\">" + ch.map(function (c) { return "<button type=\"button\" class=\"pill-btn\" data-g=\"chip\" data-v=\"" + esc(c) + "\">" + esc(c) + "</button>"; }).join("") + "</div>" +
-          "<div class=\"field\"><label>Scrivi la nota</label><textarea id=\"gNoteTxt\" placeholder=\"Es. citofono rotto, suonare Rossi al 2° piano\"></textarea></div>" +
-          "<div style=\"display:flex;gap:10px;justify-content:flex-end;\"><button type=\"button\" class=\"btn btn-ghost btn-sm\" data-g=\"x\">Annulla</button><button type=\"button\" class=\"btn btn-warning btn-sm\" data-g=\"saveNote\" data-id=\"" + esc(id) + "\">Salva nota</button></div>"
-        );
-      }
-      function saveNote(id) {
-        const s = G.stops.find(function (x) { return x.id === id; });
-        const t = $g("gNoteTxt").value.trim();
-        if (!s || !t) { toast("Scrivi una nota prima di salvare"); return; }
-        const k = nkey(s), d = new Date();
-        const rec = { id: "N" + uid(), chiave: k, nome: s.nome, indirizzo: s.ind, nota: t, corriere: G.ctx.corriere, camion: G.ctx.camion, furgone: G.ctx.furgone, data: stamp(d) };
-        (NOTES[k] = NOTES[k] || []).unshift(rec);
-        sv(NK, { map: NOTES, ts: NTS });
-        enqueue({ t: "nota", r: rec });
-        gClose(); render();
-        toast("Nota salvata: la vedranno gli altri corrieri");
-      }
-
-      // ---------- lettura del testo (OCR / incolla) ----------
-      const HDR = /[\[\(\{]\s*(\d{1,3})\s*[\]\)\}]\s*[#H]?\s*(\d{4,})\s*(?:\(\s*(\d+)\s*[\/\\]\s*(\d+)\s*\))?/;
-      const TIME = /(\d{1,2})\s*[:.]\s*(\d{2})\s*[-–—]\s*(\d{1,2})\s*[:.]\s*(\d{2})/;
-      const ADDR = /\b(via|viale|v\.le|piazza|p\.zza|piazzale|corso|c\.so|largo|vicolo|lungarno|strada|borgo|località|loc\.|traversa|vial)\b|\(\s*[A-Z]{2}\s*\)\s*,?\s*\d{5}|\b\d{5}\b/i;
-      function parseBlock(b) {
-        const o = newStop();
-        const h = HDR.exec(b);
-        if (h) { o.cod = "[" + h[1] + "] #" + h[2]; if (h[3] != null) o.colli = h[3] + "/" + h[4]; }
-        const t = TIME.exec(b);
-        if (t) { o.from = zz(t[1]) + ":" + t[2]; o.to = zz(t[3]) + ":" + t[4]; }
-        const lines = b.split("\n").map(function (l) { return l.replace(/\bNUOV[O0]\b/gi, "").trim(); }).filter(Boolean);
-        for (const l of lines) {
-          if (HDR.test(l) || TIME.test(l)) continue;
-          if (/campanello/i.test(l)) { o.note = l.replace(/^.*?campanello\s*:?\s*/i, "").trim(); continue; }
-          if (/^\+?[\d\s.\-]{8,}$/.test(l)) { o.tel = l.replace(/[^\d+]/g, ""); continue; }
-          if (!o.ind && ADDR.test(l)) { o.ind = l.replace(/\s+,/g, ",").replace(/\s{2,}/g, " "); continue; }
-          if (!o.nome && /^[A-Za-zÀ-ÿ'’ .\-]{3,}$/.test(l)) { o.nome = l; continue; }
-          if (o.note && !o.tel && /\d{8,}/.test(l.replace(/\s/g, ""))) { o.tel = l.replace(/[^\d+]/g, ""); }
-        }
-        if (!o.ind && !o.nome && !o.cod) return null;
-        o.chk = !o.ind || !o.from || !o.nome || !/\b\d{5}\b/.test(o.ind);
-        return o;
-      }
-      function parseText(raw) {
-        const t = raw.replace(/\r/g, ""), re = new RegExp(HDR.source, "g"), ix = [];
-        let m;
-        while ((m = re.exec(t))) ix.push(m.index);
-        const blocks = ix.length ? ix.map(function (s, i) { return t.slice(s, ix[i + 1] == null ? t.length : ix[i + 1]); }) : [t];
-        return blocks.map(parseBlock).filter(Boolean);
-      }
-      function importText(raw) {
-        let add = 0;
-        parseText(raw).forEach(function (o) {
-          if (o.cod && G.stops.some(function (s) { return s.cod === o.cod && !s.done; })) return;
-          G.stops.push(o); add++;
-        });
-        render(); loadNotes(true);
-        return add;
-      }
-
-      // ---------- OCR (Tesseract.js, gratuito) ----------
-      function prep(f) {
-        return new Promise(function (ok, ko) {
-          const u = URL.createObjectURL(f), im = new Image();
-          im.onerror = function () { URL.revokeObjectURL(u); ko(); };
-          im.onload = function () {
-            const k = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement("canvas");
-            c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-            const x = c.getContext("2d");
-            x.drawImage(im, 0, 0, c.width, c.height);
-            URL.revokeObjectURL(u);
-            const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
-            let sum = 0;
-            for (let i = 0; i < p.length; i += 4) { const g = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]; p[i] = g; sum += g; }
-            const mean = sum / (p.length / 4);
-            for (let i = 0; i < p.length; i += 4) { const v = Math.max(0, Math.min(255, (p[i] - mean) * 1.7 + mean + 25)); p[i] = p[i + 1] = p[i + 2] = v; }
-            x.putImageData(d, 0, 0);
-            ok(c);
-          };
-          im.src = u;
-        });
-      }
-      function busy(msg) {
-        let b = $g("gBusy");
-        if (!msg) { if (b) b.remove(); return; }
-        if (!b) { b = document.createElement("div"); b.id = "gBusy"; document.body.appendChild(b); }
-        b.textContent = msg;
-      }
-      async function ocrFiles(files) {
-        if (!window.Tesseract) { toast("Lettura foto non disponibile: serve internet. Usa Incolla testo o A mano."); return; }
-        let add = 0, last = "";
-        for (const f of files) {
-          try {
-            busy("Preparo la foto…");
-            const cv = await prep(f);
-            busy("Lettura in corso 0%");
-            const r = await Tesseract.recognize(cv, "ita", { logger: function (m) { if (m.status === "recognizing text") busy("Lettura in corso " + Math.round(m.progress * 100) + "%"); } });
-            last = r.data.text;
-            add += importText(last);
-          } catch (e) { toast("Errore di lettura della foto: riprova con una foto più nitida"); }
-        }
-        busy(null);
-        if (add) { toast("Aggiunte " + add + " consegne. Controlla quelle segnate \"Da controllare\"."); geoAll(); }
-        else if (last) { toast("Nessuna scheda riconosciuta: correggi il testo"); openPaste(last); }
-      }
-
-      // ---------- indirizzi (OpenStreetMap / Nominatim) ----------
-      let lastNom = 0;
-      async function nom(q) { return (await fetchT("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&countrycodes=it&q=" + encodeURIComponent(q), 9000)).json(); }
-      async function geo(addr) {
-        const q = clean(addr), k = q.toLowerCase();
-        if (!k) return { g: "nf" };
-        if (GEO[k]) return GEO[k];
-        try {
-          await sleep(Math.max(0, 1100 - (Date.now() - lastNom))); lastNom = Date.now();
-          let rs = await nom(q), approx = false;
-          if (!rs.length) {
-            await sleep(1100); lastNom = Date.now(); approx = true;
-            rs = await nom(q.replace(/,\s*\d+\s*[a-zA-Z]?\s*(?=,)/, ""));
-          }
-          if (!rs.length) return { g: "nf" };
-          const a = rs[0];
-          let g = approx ? "amb" : "ok";
-          if (rs[1] && hav(+a.lat, +a.lon, +rs[1].lat, +rs[1].lon) > 3) g = "amb";
-          const v = { lat: +a.lat, lon: +a.lon, g: g };
-          GEO[k] = v; sv("baiacarico_ggeo_v1", GEO);
-          return v;
-        } catch (e) { return { g: "err" }; }
-      }
-      let geoBusy = false;
-      async function geoAll() {
-        if (geoBusy || !G) return;
-        geoBusy = true;
-        try {
-          for (const s of G.stops) {
-            if (s.done || s.lat != null || !s.ind || s.g === "nf") continue;
-            const r = await geo(s.ind);
-            s.lat = r.lat == null ? null : r.lat; s.lon = r.lon == null ? null : r.lon; s.g = r.g;
-            render();
-          }
-          for (const p of [G.start, getRet()]) {
-            if (p.lat == null && p.txt) {
-              const r = await geo(p.txt);
-              if (r.lat != null) { p.lat = r.lat; p.lon = r.lon; } else toast("Indirizzo non trovato: " + p.txt);
-            }
-          }
-        } finally { geoBusy = false; render(); }
-      }
-
-      // ---------- GPS ----------
-      function gps() {
-        return new Promise(function (ok, ko) {
-          if (!navigator.geolocation) return ko("GPS non disponibile su questo browser");
-          navigator.geolocation.getCurrentPosition(function (p) { ok(p.coords); }, function (e) {
-            ko(e.code === 1 ? "Permesso GPS negato: abilitalo nelle impostazioni del browser" : e.code === 3 ? "GPS troppo lento: riprova all'aperto" : "Posizione non disponibile");
-          }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
-        });
-      }
-      async function setStartGps() {
-        busy("Cerco la posizione GPS…");
-        try {
-          const c = await gps();
-          G.start = { txt: "Posizione GPS", lat: c.latitude, lon: c.longitude };
-          try {
-            const r = await (await fetchT("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" + c.latitude + "&lon=" + c.longitude, 8000)).json();
-            if (r.display_name) G.start.txt = r.display_name.split(",").slice(0, 3).join(",").trim();
-          } catch (e) {}
-          if (!G.startTime) G.startTime = fm(nowMin());
-          return true;
-        } catch (e) { toast(typeof e === "string" ? e : "Errore GPS: scrivi la partenza a mano"); return false; }
-        finally { busy(null); syncInputs(); render(); }
-      }
-
-      // ---------- distanze su strada (OSRM, gratuito) ----------
-      function key(a, b) { return a.lat.toFixed(5) + "," + a.lon.toFixed(5) + ">" + b.lat.toFixed(5) + "," + b.lon.toFixed(5); }
-      function dist(a, b) {
-        const v = DST[key(a, b)];
-        if (v) return v;
-        const km = hav(a.lat, a.lon, b.lat, b.lon) * 1.35;
-        return [km, km / 35 * 3600];
-      }
-      async function fillMatrix(pts) {
-        if (pts.length > 90) return false;
-        try {
-          const j = await (await fetchT("https://router.project-osrm.org/table/v1/driving/" + pts.map(function (p) { return p.lon + "," + p.lat; }).join(";") + "?annotations=duration,distance", 15000)).json();
-          if (j.code !== "Ok") throw new Error("osrm");
-          pts.forEach(function (a, i) { pts.forEach(function (b, k) { if (i !== k && j.durations[i][k] != null) DST[key(a, b)] = [j.distances[i][k] / 1000, j.durations[i][k]]; }); });
-          return true;
-        } catch (e) { return false; }
-      }
-
-      // ---------- orari stimati ----------
-      function schedule() {
-        const P = pend(), R = getRet();
-        let t = tm(G.startTime);
-        if (t == null) t = nowMin();
-        let prev = G.start, km = 0;
-        const ok = prev.lat != null;
-        P.forEach(function (s) {
-          s.eta = null; s.late = 0; s.early = 0; s.legKm = null; s.legMin = null;
-          if (!ok || s.lat == null || prev.lat == null) return;
-          const d = dist(prev, s);
-          t += d[1] / 60; km += d[0]; s.legKm = d[0]; s.legMin = d[1] / 60; s.eta = t;
-          const f = tm(s.from), e = tm(s.to);
-          if (f != null && t < f) s.early = f - t;
-          if (e != null && t > e) s.late = t - e;
-          t += G.min; prev = s;
-        });
-        G.tot = null;
-        if (ok && R.lat != null && prev.lat != null) { const d = dist(prev, R); G.tot = { km: km + d[0], end: t + d[1] / 60 }; }
-      }
-
-      // ---------- ottimizzazione: equilibrio tra fasce orarie e chilometri ----------
-      // Costo = tempo totale + 4 x secondi di ritardo + 0,5 x secondi di anticipo + 40 s per km.
-      function solve(D, K, P, st) {
-        const m = P.length, N = function (v) { return v == null ? NaN : v; };
-        const fr = P.map(function (s) { return N(tm(s.from)); }), to = P.map(function (s) { return N(tm(s.to)); }), svc = G.min * 60;
-        function cost(r) {
-          let t = st * 60, p = 0, late = 0, early = 0, km = 0;
-          for (const i of r) {
-            t += D[p][i]; km += K[p][i];
-            const f = fr[i - 1] * 60, e = to[i - 1] * 60;
-            if (t < f) early += f - t;
-            if (t > e) late += t - e;
-            t += svc; p = i;
-          }
-          t += D[p][m + 1]; km += K[p][m + 1];
-          return t - st * 60 + 4 * late + 0.5 * early + 40 * km;
-        }
-        function improve(r) {
-          let b = cost(r), ch = true, n = 0;
-          while (ch && n++ < 50) {
-            ch = false;
-            for (let i = 0; i < m - 1; i++) for (let j = i + 1; j < m; j++) {
-              const c = r.slice(0, i).concat(r.slice(i, j + 1).reverse(), r.slice(j + 1)), v = cost(c);
-              if (v < b - 1e-6) { r = c; b = v; ch = true; }
-            }
-            for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) {
-              if (i === j) continue;
-              const c = r.slice(), x = c.splice(i, 1)[0];
-              c.splice(j, 0, x);
-              const v = cost(c);
-              if (v < b - 1e-6) { r = c; b = v; ch = true; }
-            }
-          }
-          return [r, b];
-        }
-        const idx = []; for (let i = 1; i <= m; i++) idx.push(i);
-        const big = function (v) { return isNaN(v) ? 1e9 : v; };
-        const a = idx.slice().sort(function (x, y) { return big(to[x - 1]) - big(to[y - 1]) || big(fr[x - 1]) - big(fr[y - 1]); });
-        const c = idx.slice().sort(function (x, y) { return big(fr[x - 1]) - big(fr[y - 1]); });
-        const b = []; let left = idx.slice(), p = 0;
-        while (left.length) { const pp = p; left.sort(function (x, y) { return D[pp][x] - D[pp][y]; }); p = left.shift(); b.push(p); }
-        return [a, b, c].map(improve).sort(function (x, y) { return x[1] - y[1]; })[0][0];
-      }
-      async function optimize() {
-        busy("Cerco gli indirizzi…");
-        await geoAll();
-        const R = getRet();
-        if (G.start.lat == null || R.lat == null) { busy(null); toast("Partenza o ritorno senza posizione: usa il GPS o correggi l'indirizzo"); return; }
-        const P = pend().filter(function (s) { return s.lat != null; });
-        const X = pend().filter(function (s) { return s.lat == null; });
-        const dn = G.stops.filter(function (s) { return s.done; });
-        if (!P.length) { busy(null); toast("Nessuna consegna con indirizzo valido da ottimizzare"); return; }
-        busy("Calcolo distanze su strada…");
-        const pts = [G.start].concat(P, [R]);
-        G.approx = !(await fillMatrix(pts));
-        busy("Ottimizzo il giro…");
-        await sleep(30);
-        const D = pts.map(function (a) { return pts.map(function (b) { return dist(a, b)[1]; }); });
-        const K = pts.map(function (a) { return pts.map(function (b) { return dist(a, b)[0]; }); });
-        let st = tm(G.startTime); if (st == null) st = nowMin();
-        const order = solve(D, K, P, st).map(function (i) { return P[i - 1]; });
-        G.stops = order.concat(X, dn);
-        ensureGiro();
-        busy(null); render();
-        toast(X.length ? X.length + " consegne senza posizione sono in fondo: correggi l'indirizzo" : "Giro ottimizzato");
-      }
-
-      // ---------- registrazione consegne e resoconto ----------
-      function markDone(s, esito, motivo, visited) {
-        if (visited === undefined) visited = true;
-        const g = ensureGiro(), d = new Date(), n = d.getHours() * 60 + d.getMinutes(), f = tm(s.from), e = tm(s.to);
-        s.done = true; s.esito = esito; s.motivo = motivo || ""; s.visited = visited; s.doneAt = Date.now(); s.rid = "C" + uid(); s.rm = ymd(d).slice(0, 7);
-        const rit = visited && e != null && n > e ? n - e : 0;
-        const ant = visited && f != null && n < f ? f - n : 0;
-        s.rit = rit;
-        enqueue({ t: "consegna", m: s.rm, r: {
-          id: s.rid, giro: g.id, data: ymd(d), ora: hm(d), furgone: G.ctx.furgone, camion: G.ctx.camion, corriere: G.ctx.corriere,
-          esito: esito, motivo: motivo || "", ordine: s.cod, colli: s.colli, nome: s.nome, indirizzo: s.ind, cap: cap5(s.ind),
-          fascia_da: s.from, fascia_a: s.to, ritardo_min: rit, anticipo_min: ant,
-          lat: s.lat == null ? "" : s.lat, lon: s.lon == null ? "" : s.lon
-        } });
-      }
-      function undoDone(s) {
-        if (s.rid) enqueue({ t: "annulla", m: s.rm, id: s.rid });
-        s.done = false; s.esito = ""; s.motivo = ""; s.visited = false; s.doneAt = null; s.rid = null; s.rit = 0;
-      }
-      function summary() {
-        const D = G.stops.filter(function (s) { return s.done; }), P = pend();
-        const okk = D.filter(function (s) { return s.esito === "consegnata"; }).length;
-        const nc = D.filter(function (s) { return s.esito === "non consegnata"; }).length;
-        const ns = D.filter(function (s) { return s.esito === "non svolta"; }).length + P.length;
-        const vis = D.filter(function (s) { return s.visited && s.lat != null; }).sort(function (a, b) { return a.doneAt - b.doneAt; });
-        let km = null;
-        const R = getRet();
-        if (G.start.lat != null && vis.length) {
-          km = 0; let prev = G.start;
-          vis.forEach(function (s) { km += dist(prev, s)[0]; prev = s; });
-          if (R.lat != null) km += dist(prev, R)[0];
-        }
-        const ini = G.giro ? G.giro.start : Date.now();
-        const dur = Math.max(1, Math.round((Date.now() - ini) / 60000));
-        return { okk: okk, nc: nc, ns: ns, km: km, dur: dur, rit: D.filter(function (s) { return s.rit > 0; }).length, ini: new Date(ini), tot: G.stops.length };
-      }
-      function summaryText(m) {
-        return "Giro del " + ymd(new Date()) + "\n" + G.ctx.camion + " · Furgone " + G.ctx.furgone + " · " + G.ctx.corriere +
-          "\nConsegnate: " + m.okk + " su " + m.tot + "\nNon consegnate: " + m.nc + " · Non svolte: " + m.ns +
-          "\nKm stimati: " + (m.km == null ? "n.d." : m.km.toFixed(1)) + "\nDurata: " + Math.floor(m.dur / 60) + " h " + (m.dur % 60) + " min\nConsegne in ritardo: " + m.rit;
-      }
-      function openClose() {
-        if (!G.stops.length) { toast("Non ci sono consegne da chiudere"); return; }
-        const m = summary();
-        gModal(
-          "<div class=\"modal-title\">Resoconto del giro</div>" +
-          "<div class=\"g-kpi\"><div><b>" + m.okk + "/" + m.tot + "</b><span>consegnate</span></div><div><b>" + (m.km == null ? "n.d." : m.km.toFixed(1)) + "</b><span>km stimati</span></div><div><b>" + Math.floor(m.dur / 60) + "h " + (m.dur % 60) + "m</b><span>durata</span></div><div><b>" + m.rit + "</b><span>in ritardo</span></div></div>" +
-          "<div class=\"g-mt\">" + esc(G.ctx.camion) + " · Furgone " + esc(G.ctx.furgone) + " · " + esc(G.ctx.corriere) + ". I km sono stimati sul percorso reale tra le consegne eseguite, dalla partenza al ritorno.</div>" +
-          (m.nc ? "<div class=\"g-alert am\">" + m.nc + " non consegnate</div>" : "") +
-          (pend().length ? "<div class=\"g-alert rd\">Hai ancora " + pend().length + " consegne da fare: verranno registrate come \"non svolte\".</div>" : "") +
-          "<div class=\"grid-2\" style=\"margin-top:14px;\"><button type=\"button\" class=\"btn btn-ghost\" data-g=\"x\">Torna al giro</button><button type=\"button\" class=\"btn btn-ghost\" data-g=\"share\">Condividi</button></div>" +
-          "<button type=\"button\" class=\"btn btn-success\" style=\"margin-top:10px;\" data-g=\"closeGo\">Invia resoconto e chiudi giro</button>"
-        );
-      }
-      function closeGiro() {
-        pend().forEach(function (s) { markDone(s, "non svolta", "", false); });
-        const m = summary(), g = ensureGiro(), d = new Date();
-        enqueue({ t: "giro", m: ymd(m.ini).slice(0, 7), r: {
-          id: g.id, data: ymd(m.ini), furgone: G.ctx.furgone, camion: G.ctx.camion, corriere: G.ctx.corriere,
-          inizio: hm(m.ini), fine: hm(d), durata_min: m.dur, consegne_ok: m.okk, non_consegnate: m.nc, non_svolte: m.ns,
-          ritardi: m.rit, km_stimati: m.km == null ? "" : m.km.toFixed(1)
-        } });
-        G.closed = true; G.stops = []; G.giro = null; G.tot = null;
-        saveG(); gClose();
-        toast("Giro chiuso e resoconto inviato");
-        if (typeof goToGoodWork === "function") goToGoodWork();
-      }
-
-      // ---------- schermata giro ----------
-      function syncInputs() {
-        if (!G) return;
-        $g("gStTxt").value = G.start.txt;
-        $g("gRtTxt").value = G.ret.txt;
-        $g("gRtSame").checked = G.retSame;
-        $g("gRtWrap").classList.toggle("hidden", G.retSame);
-        $g("gT0").value = G.startTime || "";
-      }
-      function mapsUrl(s) { return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(clean(s.ind) || (s.lat + "," + s.lon)); }
-      function card(s, i) {
-        const gm = { nf: "Indirizzo non trovato: modificalo", amb: "Indirizzo ambiguo o approssimato: controlla", err: "Rete assente: posizione non trovata" }[s.g];
-        const nt = [];
-        if (s.late > 0) nt.push(["rd", "RITARDO: arrivi alle " + fm(s.eta) + ", la fascia chiude alle " + s.to + " (+" + Math.round(s.late) + " min)"]);
-        if (s.early > 0) nt.push(["am", "ANTICIPO: arrivi alle " + fm(s.eta) + ", la fascia apre alle " + s.from + " (" + Math.round(s.early) + " min prima). Decidi tu"]);
-        if (gm) nt.push(["am", gm]);
-        if (s.chk) nt.push(["am", "Da controllare: dati incompleti o letti male"]);
-        const cls = s.late > 0 ? "late" : (s.early > 0 || gm || s.chk) ? "warn" : "";
-        const cn = NOTES[nkey(s)] || [];
-        return "<div class=\"gstop " + cls + "\"><div class=\"g-r1\"><span class=\"g-n\">" + (i + 1) + "</span><span class=\"g-eta\">" + (s.eta != null ? fm(s.eta) : "--:--") + "</span><span class=\"g-fx\">Fascia<br>" + esc(s.from || "--") + " – " + esc(s.to || "--") + "</span></div>" +
-          "<div class=\"g-nm\">" + esc(s.nome || "Senza nome") + "</div><div class=\"g-ad\">" + esc(s.ind) + "</div>" +
-          (s.note ? "<div class=\"g-mt\">Campanello: " + esc(s.note) + "</div>" : "") +
-          "<div class=\"g-mt\">" + esc(s.cod) + (s.colli ? " · colli " + esc(s.colli) : "") + (s.legKm != null ? " · " + s.legKm.toFixed(1) + " km, " + Math.round(s.legMin) + " min di guida" : "") + "</div>" +
-          (cn.length ? "<div class=\"g-col\"><b>Note dei colleghi</b>" + cn.slice(0, 4).map(function (n) { return "<div>" + esc(n.nota) + "<br><small>" + esc(n.corriere) + " · " + esc(String(n.data || "").slice(0, 10)) + "</small></div>"; }).join("") + "</div>" : "") +
-          nt.map(function (n) { return "<div class=\"g-alert " + n[0] + "\">" + esc(n[1]) + "</div>"; }).join("") +
-          "<div class=\"g-bt\"><a class=\"btn btn-primary w\" target=\"_blank\" rel=\"noopener\" href=\"" + esc(mapsUrl(s)) + "\">Apri in Google Maps</a>" +
-          "<button type=\"button\" class=\"btn btn-success h\" data-g=\"done\" data-id=\"" + esc(s.id) + "\">Consegnata</button><button type=\"button\" class=\"btn btn-ghost h\" data-g=\"nodone\" data-id=\"" + esc(s.id) + "\">Non consegnata</button>" +
-          "<button type=\"button\" class=\"btn btn-ghost\" data-g=\"up\" data-id=\"" + esc(s.id) + "\" aria-label=\"Sposta su\">▲</button><button type=\"button\" class=\"btn btn-ghost\" data-g=\"down\" data-id=\"" + esc(s.id) + "\" aria-label=\"Sposta giù\">▼</button><button type=\"button\" class=\"btn btn-warning h\" data-g=\"note\" data-id=\"" + esc(s.id) + "\">📝 Nota</button>" +
-          (s.tel ? "<a class=\"btn btn-ghost h\" href=\"tel:" + esc(s.tel) + "\">Chiama</a>" : "") +
-          "<button type=\"button\" class=\"btn btn-ghost " + (s.tel ? "h" : "w") + "\" data-g=\"edit\" data-id=\"" + esc(s.id) + "\">Modifica</button></div></div>";
-      }
-      function render() {
-        if (!G) return;
-        schedule(); saveG(); updSync();
-        $g("gWho").textContent = G.ctx.corriere || "";
-        $g("gBadge").innerHTML = renderVanBadgeHtml(G.ctx.furgone, G.ctx.camion);
-        const P = pend(), D = G.stops.filter(function (s) { return s.done; }), T = G.tot;
-        const late = P.filter(function (s) { return s.late > 0; }).length;
-        const early = P.filter(function (s) { return s.early > 0; }).length;
-        const nf = P.filter(function (s) { return s.lat == null; }).length;
-        $g("gSum").innerHTML = (P.length || D.length) ?
-          "<div class=\"g-kpi\"><div><b>" + P.length + "</b><span>da fare</span></div><div><b>" + D.length + "</b><span>fatte</span></div>" +
-          (T ? "<div><b>" + T.km.toFixed(1) + "</b><span>km</span></div><div><b>" + fm(T.end) + "</b><span>rientro</span></div>" : "") + "</div>" +
-          (T ? "" : "<div class=\"g-alert\">Imposta partenza e ritorno per vedere km e orari.</div>") +
-          "<div class=\"g-mt\">Stima: " + G.min + " min a consegna</div>" +
-          (late ? "<div class=\"g-alert rd\">" + late + " tappe a rischio ritardo</div>" : "") +
-          (early ? "<div class=\"g-alert am\">" + early + " tappe con arrivo prima della fascia</div>" : "") +
-          (nf ? "<div class=\"g-alert am\">" + nf + " consegne senza posizione: correggi l'indirizzo</div>" : "") +
-          (G.approx ? "<div class=\"g-alert am\">Distanze stimate (server strade non raggiungibile): riprova con rete migliore</div>" : "")
-          : "<h3>Nessuna consegna</h3><p class=\"sub\" style=\"margin:0;\">Scatta una foto del palmare, incolla il testo o aggiungi una consegna a mano.</p>";
-        $g("gList").innerHTML = P.map(card).join("");
-        $g("gDone").innerHTML = D.length ? "<div class=\"card\"><h3>Già registrate</h3>" + D.map(function (s) {
-          return "<div class=\"log-item\"><div><strong>" + esc(s.nome) + "</strong> <span class=\"" + (s.esito === "consegnata" ? "" : "g-red") + "\">" + esc(s.esito) + "</span><div class=\"g-mt\">" + esc(s.ind) + (s.motivo ? " · " + esc(s.motivo) : "") + "</div></div><button type=\"button\" class=\"pill-btn\" data-g=\"undo\" data-id=\"" + esc(s.id) + "\">Ripristina</button></div>";
-        }).join("") + "</div>" : "";
-      }
-
-      // ---------- finestre ----------
-      function gModal(html) {
-        let ov = $g("gOv");
-        if (!ov) {
-          ov = document.createElement("div");
-          ov.id = "gOv"; ov.className = "modal-backdrop";
-          ov.innerHTML = "<div class=\"modal-box g-modal\" id=\"gOvBox\"></div>";
-          document.body.appendChild(ov);
-        }
-        $g("gOvBox").innerHTML = html;
-        ov.classList.remove("hidden");
-      }
-      function gClose() { const ov = $g("gOv"); if (ov) ov.classList.add("hidden"); }
-      function openConfirm() {
-        gModal(
-          "<div class=\"modal-title\">Tempo per consegna</div>" +
-          "<div class=\"modal-text\" style=\"font-size:1.1rem;\">Vuoi che ti calcoli circa <strong>" + G.min + " minuti</strong> a consegna?</div>" +
-          "<button type=\"button\" class=\"btn btn-success\" data-g=\"run\" data-v=\"" + G.min + "\">Sì, calcola con " + G.min + " min</button>" +
-          "<div class=\"field\" style=\"margin-top:14px;\"><label>Oppure scegli un altro valore per questo giro</label><div class=\"g-row\"><input type=\"number\" id=\"gMin\" inputmode=\"numeric\" min=\"1\" max=\"120\" value=\"" + G.min + "\" /><button type=\"button\" class=\"btn btn-primary btn-sm g-fit\" data-g=\"run\" data-v=\"x\">Usa questo</button></div></div>" +
-          "<button type=\"button\" class=\"btn btn-ghost\" style=\"margin-top:10px;\" data-g=\"x\">Annulla</button>"
-        );
-      }
-      function openPaste(t) {
-        gModal(
-          "<div class=\"modal-title\">Incolla testo</div><div class=\"modal-text\">Incolla il testo delle schede (anche più consegne) oppure correggi quello letto dalla foto.</div>" +
-          "<textarea id=\"gPaste\" placeholder=\"[43] #345964 (0/6)&#10;11:00 - 13:00&#10;NOME COGNOME&#10;Via Roma, 1, Livorno (LI), 57125&#10;Campanello: Rossi, #\">" + esc(t || "") + "</textarea>" +
-          "<div style=\"display:flex;gap:10px;justify-content:flex-end;margin-top:12px;\"><button type=\"button\" class=\"btn btn-ghost btn-sm\" data-g=\"x\">Annulla</button><button type=\"button\" class=\"btn btn-primary btn-sm\" data-g=\"import\">Importa</button></div>"
-        );
-      }
-      function openEdit(id) {
-        const s = id ? G.stops.find(function (x) { return x.id === id; }) : newStop();
-        function f(k, l, t) { return "<div class=\"field\"><label>" + l + "</label><input id=\"gf_" + k + "\" type=\"" + (t || "text") + "\" value=\"" + esc(s[k]) + "\" /></div>"; }
-        gModal(
-          "<div class=\"modal-title\">" + (id ? "Modifica consegna" : "Nuova consegna") + "</div>" +
-          "<div class=\"grid-2\">" + f("cod", "Codice ordine") + f("colli", "Colli (es. 0/6)") + f("from", "Fascia da", "time") + f("to", "Fascia a", "time") + "</div>" +
-          f("nome", "Nome e cognome") + f("ind", "Indirizzo completo") + f("tel", "Telefono", "tel") + f("note", "Campanello") +
-          "<div style=\"display:flex;gap:10px;justify-content:flex-end;margin-top:6px;\"><button type=\"button\" class=\"btn btn-ghost btn-sm\" data-g=\"x\">Annulla</button><button type=\"button\" class=\"btn btn-primary btn-sm\" data-g=\"saveEdit\" data-id=\"" + (id ? esc(id) : "") + "\">Salva</button></div>" +
-          (id ? "<button type=\"button\" class=\"btn btn-danger btn-sm\" style=\"margin-top:10px;\" data-g=\"del\" data-id=\"" + esc(id) + "\">Elimina consegna</button>" : "")
-        );
-      }
-      function openNoDone(id) {
-        gModal(
-          "<div class=\"modal-title\">Perché non è stata consegnata?</div>" +
-          "<div style=\"display:flex;flex-direction:column;gap:8px;\">" +
-          ["Cliente assente", "Indirizzo errato o non trovato", "Consegna rifiutata", "Fuori fascia oraria", "Altro"].map(function (m) { return "<button type=\"button\" class=\"btn btn-ghost\" data-g=\"nd\" data-id=\"" + esc(id) + "\" data-v=\"" + m + "\">" + m + "</button>"; }).join("") +
-          "</div><button type=\"button\" class=\"btn btn-ghost btn-sm\" style=\"margin-top:10px;\" data-g=\"x\">Annulla</button>"
-        );
-      }
-      function move(id, d) {
-        const P = pend(), i = P.findIndex(function (s) { return s.id === id; }), j = i + d;
-        if (i < 0 || j < 0 || j >= P.length) return;
-        const a = G.stops.indexOf(P[i]), b = G.stops.indexOf(P[j]);
-        const tmp = G.stops[a]; G.stops[a] = G.stops[b]; G.stops[b] = tmp;
-        render();
-      }
-      async function recalc() {
-        if (G.retSame) { G.ret = { txt: G.start.txt, lat: G.start.lat, lon: G.start.lon }; G.retSame = false; }
-        if (await setStartGps()) { G.startTime = fm(nowMin()); syncInputs(); render(); openConfirm(); }
-      }
-
-      // ---------- ingresso nella schermata ----------
-      function openView() {
-        syncInputs(); render();
-        showOnlyView("viewGiro");
-        window.scrollTo(0, 0);
-        loadNotes(false); flushQ();
-        if (!G.start.txt) setStartGps().then(geoAll); else geoAll();
-      }
-      function enter(ctx) {
-        if (G && G.driverId === ctx.driverId && !G.closed && G.stops.some(function (s) { return !s.done; })) {
-          G.ctx = { furgone: ctx.vanId, camion: ctx.route, corriere: ctx.name };
-          toast("Hai ancora consegne del giro precedente");
-        } else {
-          G = newG(ctx);
-        }
-        saveG();
-        openView();
-      }
-      window.gAskYes = function () {
-        if (!window.GIRO_CTX) { goToGoodWork(); return; }
-        enter(window.GIRO_CTX);
-      };
-      window.gAskNo = function () { goToGoodWork(); };
-      window.goToAskGiro = function () { showOnlyView("viewAskGiro"); };
-      window.gOpen = function () {
-        if (!hasActive()) { toast("Nessun giro consegne aperto"); return; }
-        openView();
-      };
-      window.gUpdateEntry = function () {
-        const on = hasActive();
-        ["btnResumeGiroA", "btnResumeGiroB"].forEach(function (id) { const b = $g(id); if (b) b.classList.toggle("hidden", !on); });
-      };
-
-      // ---------- eventi ----------
-      document.addEventListener("click", async function (e) {
-        const b = e.target.closest("[data-g]");
-        if (!b || !G) return;
-        const a = b.dataset.g, id = b.dataset.id;
-        const s = G.stops.find(function (x) { return x.id === id; });
-        if (a === "x") gClose();
-        else if (a === "exit") { saveG(); if (typeof goToGoodWork === "function") goToGoodWork(); }
-        else if (a === "gps") { await setStartGps(); geoAll(); }
-        else if (a === "now") { G.startTime = fm(nowMin()); syncInputs(); render(); }
-        else if (a === "cam") $g("gFcam").click();
-        else if (a === "gal") $g("gFgal").click();
-        else if (a === "paste") openPaste();
-        else if (a === "new") openEdit();
-        else if (a === "edit") openEdit(id);
-        else if (a === "import") { const n = importText($g("gPaste").value); gClose(); toast(n ? "Aggiunte " + n + " consegne" : "Nessuna consegna riconosciuta: usa A mano"); if (n) geoAll(); }
-        else if (a === "saveEdit") {
-          const v = function (k) { return $g("gf_" + k).value.trim(); };
-          const old = s ? s.ind : null, o = s || newStop();
-          Object.assign(o, { cod: v("cod"), colli: v("colli"), from: v("from"), to: v("to"), nome: v("nome"), ind: v("ind"), tel: v("tel"), note: v("note"), chk: false });
-          if (!s) G.stops.push(o);
-          if (!s || o.ind !== old) { o.lat = null; o.lon = null; o.g = ""; }
-          gClose(); render(); geoAll(); loadNotes(true);
-        }
-        else if (a === "del") { if (confirm("Eliminare questa consegna?")) { G.stops = G.stops.filter(function (x) { return x.id !== id; }); gClose(); render(); } }
-        else if (a === "done" && s) { markDone(s, "consegnata", ""); render(); }
-        else if (a === "nodone") openNoDone(id);
-        else if (a === "nd" && s) { markDone(s, "non consegnata", b.dataset.v); gClose(); render(); }
-        else if (a === "undo" && s) { undoDone(s); render(); }
-        else if (a === "up") move(id, -1);
-        else if (a === "down") move(id, 1);
-        else if (a === "note") openNote(id);
-        else if (a === "chip") { const t = $g("gNoteTxt"); t.value = (t.value ? t.value.replace(/\s*$/, "") + ". " : "") + b.dataset.v; t.focus(); }
-        else if (a === "saveNote") saveNote(id);
-        else if (a === "opt") openConfirm();
-        else if (a === "recalc") recalc();
-        else if (a === "run") {
-          const v = b.dataset.v === "x" ? +$g("gMin").value : +b.dataset.v;
-          if (!(v >= 1 && v <= 120)) { toast("Inserisci un numero di minuti tra 1 e 120"); return; }
-          G.min = v; gClose(); optimize();
-        }
-        else if (a === "close") openClose();
-        else if (a === "closeGo") closeGiro();
-        else if (a === "share") {
-          const t = summaryText(summary());
-          try { if (navigator.share) await navigator.share({ title: "Resoconto giro", text: t }); else { await navigator.clipboard.writeText(t); toast("Resoconto copiato"); } } catch (err) {}
-        }
-        else if (a === "clear") { if (confirm("Svuotare tutto il giro SENZA inviare il resoconto? Le consegne non registrate andranno perse.")) { G.stops = []; G.giro = null; G.tot = null; render(); } }
-      });
-      $g("gStTxt").addEventListener("input", function (e) { if (G) { G.start = { txt: e.target.value, lat: null, lon: null }; saveG(); } });
-      $g("gRtTxt").addEventListener("input", function (e) { if (G) { G.ret = { txt: e.target.value, lat: null, lon: null }; saveG(); } });
-      $g("gStTxt").addEventListener("change", function () { geoAll(); });
-      $g("gRtTxt").addEventListener("change", function () { geoAll(); });
-      $g("gRtSame").addEventListener("change", function (e) { if (G) { G.retSame = e.target.checked; syncInputs(); render(); } });
-      $g("gT0").addEventListener("change", function (e) { if (G) { G.startTime = e.target.value; render(); } });
-      ["gFcam", "gFgal"].forEach(function (id) {
-        $g(id).addEventListener("change", function (e) { const f = Array.prototype.slice.call(e.target.files); e.target.value = ""; if (f.length && G) ocrFiles(f); });
-      });
-
-      // ---------- Gestionale: consegne, zone, camion, note ----------
-      async function adminLoadGiri() {
-        const box = $g("adminGiriBox");
-        if (!box) return;
-        if (typeof supabaseClient === "undefined" || !supabaseClient) { box.innerHTML = "<div style=\"color:var(--muted);font-size:0.9rem;\">Sincronizzazione non attiva: i dati delle consegne non sono disponibili.</div>"; return; }
-        const days = +$g("adminGiriDays").value || 7;
-        box.innerHTML = "<div style=\"color:var(--muted);font-size:0.9rem;\">Carico i dati…</div>";
-        try {
-          const cut = ymd(new Date(Date.now() - (days - 1) * 86400000));
-          const months = [];
-          for (let i = 0; i < days; i += 1) { const m = ymd(new Date(Date.now() - i * 86400000)).slice(0, 7); if (months.indexOf(m) === -1) months.push(m); }
-          let C = [], R = [];
-          for (const m of months) {
-            const r = await rowGet("consegne_" + m);
-            if (r.payload) { C = C.concat(r.payload.deliveries || []); R = R.concat(r.payload.giri || []); }
-          }
-          const nr = await rowGet(NOTE_ROW);
-          const notes = ((nr.payload && nr.payload.notes) || []).slice().sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); }).slice(0, 20);
-          C = C.filter(function (r) { return r.data >= cut && r.esito !== "non svolta"; });
-          R = R.filter(function (r) { return r.data >= cut; });
-          box.innerHTML = renderAdminGiri(C, R, notes);
-        } catch (e) {
-          box.innerHTML = "<div class=\"g-alert rd\">Impossibile leggere i dati: " + esc(formatErr(e)) + "</div>";
-        }
-      }
-      function renderAdminGiri(C, R, notes) {
-        const okk = C.filter(function (r) { return r.esito === "consegnata"; });
-        const rit = C.filter(function (r) { return num(r.ritardo_min) > 0; });
-        const km = R.reduce(function (a, r) { return a + num(r.km_stimati); }, 0);
-        let h = "<div class=\"g-kpi\"><div><b>" + R.length + "</b><span>giri</span></div><div><b>" + okk.length + "</b><span>consegnate</span></div><div><b>" + (C.length - okk.length) + "</b><span>non riuscite</span></div><div><b>" + (C.length ? Math.round(rit.length / C.length * 100) : 0) + "%</b><span>in ritardo</span></div><div><b>" + Math.round(km) + "</b><span>km stimati</span></div><div><b>" + (okk.length ? (km / okk.length).toFixed(1) : "-") + "</b><span>km per consegna</span></div></div>";
-
-        const Z = {};
-        C.forEach(function (r) {
-          const z = r.cap || "Senza CAP", o = Z[z] = Z[z] || { n: 0, ok: 0, rit: 0, rm: 0 };
-          o.n++; if (r.esito === "consegnata") o.ok++;
-          if (num(r.ritardo_min) > 0) { o.rit++; o.rm += num(r.ritardo_min); }
-        });
-        const zs = Object.keys(Z).map(function (k) { return [k, Z[k]]; }).sort(function (a, b) { return b[1].n - a[1].n; });
-        const mx = Math.max.apply(null, [1].concat(zs.map(function (z) { return z[1].n; })));
-        h += "<div class=\"stat-title\">Zone di consegna (per CAP)</div><div class=\"g-table-wrap\"><table class=\"g-table\"><tr><th>CAP</th><th>Consegne</th><th class=\"r\">Riuscite</th><th class=\"r\">Non riuscite</th><th class=\"r\">In ritardo</th><th class=\"r\">Ritardo medio</th></tr>" +
-          (zs.map(function (z) { const o = z[1]; return "<tr><td><strong>" + esc(z[0]) + "</strong></td><td><span class=\"g-bar2\" style=\"width:" + (Math.round(o.n / mx * 80) + 4) + "px\"></span>" + o.n + "</td><td class=\"r\">" + o.ok + "</td><td class=\"r " + (o.n - o.ok ? "g-red" : "") + "\">" + (o.n - o.ok) + "</td><td class=\"r " + (o.rit ? "g-red" : "") + "\">" + o.rit + " (" + Math.round(o.rit / o.n * 100) + "%)</td><td class=\"r\">" + (o.rit ? Math.round(o.rm / o.rit) + " min" : "-") + "</td></tr>"; }).join("") || "<tr><td>Nessun dato</td></tr>") + "</table></div>";
-
-        const F = {};
-        R.forEach(function (r) {
-          const k = (r.camion || "?") + " · #" + (r.furgone || "?"), o = F[k] = F[k] || { g: 0, km: 0, ok: 0, min: 0 };
-          o.g++; o.km += num(r.km_stimati); o.ok += num(r.consegne_ok); o.min += num(r.durata_min);
-        });
-        h += "<div class=\"stat-title\">Camion e furgoni</div><div class=\"g-table-wrap\"><table class=\"g-table\"><tr><th>Camion · Furgone</th><th class=\"r\">Giri</th><th class=\"r\">Consegne</th><th class=\"r\">Km</th><th class=\"r\">Km/consegna</th><th class=\"r\">Ore</th></tr>" +
-          (Object.keys(F).map(function (k) { const o = F[k]; return "<tr><td><strong>" + esc(k) + "</strong></td><td class=\"r\">" + o.g + "</td><td class=\"r\">" + o.ok + "</td><td class=\"r\">" + o.km.toFixed(1) + "</td><td class=\"r\">" + (o.ok ? (o.km / o.ok).toFixed(1) : "-") + "</td><td class=\"r\">" + (o.min / 60).toFixed(1) + "</td></tr>"; }).join("") || "<tr><td>Nessun dato</td></tr>") + "</table></div>";
-
-        h += "<div class=\"stat-title\">Ultimi giri</div><div class=\"g-table-wrap\"><table class=\"g-table\"><tr><th>Data</th><th>Camion</th><th>Furgone</th><th>Corriere</th><th class=\"r\">Consegne</th><th class=\"r\">Non riuscite</th><th class=\"r\">Km</th><th class=\"r\">Durata</th></tr>" +
-          (R.slice().reverse().slice(0, 30).map(function (r) { return "<tr><td>" + esc(r.data) + "</td><td>" + esc(r.camion) + "</td><td>#" + esc(r.furgone) + "</td><td>" + esc(r.corriere) + "</td><td class=\"r\">" + esc(r.consegne_ok) + "</td><td class=\"r\">" + (num(r.non_consegnate) + num(r.non_svolte)) + "</td><td class=\"r\">" + esc(r.km_stimati || "-") + "</td><td class=\"r\">" + Math.floor(num(r.durata_min) / 60) + "h " + (num(r.durata_min) % 60) + "m</td></tr>"; }).join("") || "<tr><td>Nessun giro chiuso nel periodo</td></tr>") + "</table></div>";
-
-        const A = {};
-        C.filter(function (r) { return r.esito !== "consegnata"; }).forEach(function (r) {
-          const k = r.nome + " · " + r.indirizzo, o = A[k] = A[k] || { n: 0, m: {} };
-          o.n++; if (r.motivo) o.m[r.motivo] = 1;
-        });
-        const as = Object.keys(A).map(function (k) { return [k, A[k]]; }).sort(function (a, b) { return b[1].n - a[1].n; }).slice(0, 15);
-        h += "<div class=\"stat-title\">Consegne non riuscite</div>" + (as.map(function (x) { return "<div class=\"stat-row\"><span><strong>" + esc(x[0]) + "</strong></span><span style=\"text-align:right;\">" + x[1].n + " volte" + (Object.keys(x[1].m).length ? " · " + esc(Object.keys(x[1].m).join(", ")) : "") + "</span></div>"; }).join("") || "<div style=\"color:var(--muted);font-size:0.9rem;\">Nessuna nel periodo.</div>");
-
-        h += "<div class=\"stat-title\">Ultime note dei corrieri</div>" + (notes.map(function (n) { return "<div class=\"g-col\"><b>" + esc(n.nome) + " · " + esc(n.indirizzo) + "</b>" + esc(n.nota) + "<br><small>" + esc(n.corriere) + (n.camion ? " · " + esc(n.camion) : "") + " · " + esc(n.data) + "</small></div>"; }).join("") || "<div style=\"color:var(--muted);font-size:0.9rem;\">Nessuna nota.</div>");
-        return h;
-      }
-      window.adminLoadGiri = adminLoadGiri;
-
-      updSync();
-      if (G) { syncInputs(); }
-      setTimeout(function () { flushQ(); loadNotes(false); }, 4000);
-    })();
-
     restoreSession();
     initSupabaseRealtime();
-
-    // promemoria report delle 22 per il Capo (controllo ogni 30 secondi)
-    setInterval(checkReportReminder, 30000);
-
-    // cronometro dell'attesa spese: scorre ogni secondo
-    setInterval(function () {
-      document.querySelectorAll(".wait-timer").forEach(function (el) {
-        const start = Number(el.getAttribute("data-start"));
-        if (start) el.textContent = formatDuration(Date.now() - start);
-      });
-    }, 1000);
 
     // aggiorna i "x min fa" e rinfresca la vista corriere
     setInterval(function () {
       if (!currentUser) return;
+      autoCloseStale();
       if (currentUser.role === "driver" && !document.getElementById("viewDriverApp").classList.contains("hidden")) {
         renderDriverApp();
       }

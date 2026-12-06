@@ -365,9 +365,9 @@
       <span class="scan-status" id="scanStatus">Avvio fotocamera…</span>
     </div>
     <div class="scan-bottom">
-      <div class="scan-live" id="scanLive">Inquadra la scheda della consegna dentro il riquadro e tieni fermo il telefono.</div>
+      <div class="scan-live" id="scanLive">Inquadra la scheda dentro il riquadro e tieni fermo il telefono.</div>
       <div class="grid-2">
-        <button type="button" class="btn btn-primary btn-sm" id="scanReviewBtn" style="width:100%;" onclick="reviewQueue()">Rivedi e aggiungi (0)</button>
+        <button type="button" class="btn btn-primary btn-sm" id="scanReviewBtn" style="width:100%;" onclick="closeScanner()">Fine (0 aggiunte)</button>
         <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="toggleRaw()">Testo letto</button>
       </div>
       <pre class="scan-raw hidden" id="scanRaw"></pre>
@@ -1230,11 +1230,18 @@
     }
 
     // ==========================================
-    // MIRINO: scansione dal vivo
+    // MIRINO: scansione dal vivo (stile Spoke)
+    //  - legge solo se il telefono e' fermo
+    //  - accetta solo quando piu' letture di fila concordano
+    //  - vibra e chiede conferma: Giusta / Correggi / No
+    //  - non rilegge la stessa consegna
     // ==========================================
     let scanStream = null, scanWorker = null, scanOpen = false, scanLoopOn = false;
-    let scanQueue = {};          // chiave ordine -> scheda
-    let tessLoading = null;
+    let scanPaused = false, scanAdded = 0, tessLoading = null;
+    let scanBuf = [];              // ultime letture
+    let scanIgnore = {};           // orderId -> timestamp fino a cui ignorare
+    let prevThumb = null;
+    const VOTE_MIN = 3, BUF_MAX = 8, MOTION_MAX = 14;
 
     function loadTesseract() {
       if (window.Tesseract) return Promise.resolve();
@@ -1248,28 +1255,63 @@
       return tessLoading;
     }
 
-    function queueList() { return Object.keys(scanQueue).map(function (k) { return scanQueue[k]; }); }
-    function updateQueueUi() {
-      const n = queueList().length;
-      document.getElementById("scanReviewBtn").textContent = "Rivedi e aggiungi (" + n + ")";
-      const live = document.getElementById("scanLive");
-      if (!n) { live.innerHTML = "Inquadra la scheda della consegna dentro il riquadro e tieni fermo il telefono."; return; }
-      live.innerHTML = queueList().slice(-3).map(function (c) {
-        const ok = cardIsUsable(c);
-        return (ok ? "✅ " : "⚠️ ") + "<b>[" + escapeHtml(c.stopNo || "?") + "] #" + escapeHtml(c.orderId || "?") + "</b> " +
-          escapeHtml(c.name || "") + "<br>" + escapeHtml(((c.street || "") + " " + (c.civic || "") + " " + (c.city || "")).trim()) +
-          (c.wsMin != null ? " · " + minToStr(c.wsMin) + "–" + minToStr(c.weMin) : "") + (c.phone ? " · " + escapeHtml(formatPhone(c.phone)) : "");
-      }).join("<br>");
+    function updateScanBtn() {
+      document.getElementById("scanReviewBtn").textContent = "Fine (" + scanAdded + " aggiunte)";
+    }
+    function setLive(html) { document.getElementById("scanLive").innerHTML = html; }
+    function toggleRaw() { document.getElementById("scanRaw").classList.toggle("hidden"); }
+
+    // il valore piu' frequente tra le letture
+    function modeOf(arr, fn) {
+      const cnt = {};
+      let best = null, bc = 0;
+      arr.forEach(function (c) {
+        const k = fn(c);
+        if (k === "" || k == null) return;
+        cnt[k] = (cnt[k] || 0) + 1;
+        if (cnt[k] > bc) { bc = cnt[k]; best = k; }
+      });
+      return { v: best, n: bc };
     }
 
-    function toggleRaw() { document.getElementById("scanRaw").classList.toggle("hidden"); }
+    // voto tra i fotogrammi: ritorna {card, ready, progress}
+    function voteCards(buf) {
+      if (buf.length < 2) return { card: null, ready: false, progress: buf.length };
+      const o = modeOf(buf, function (c) { return c.orderId; });
+      if (!o.v) return { card: null, ready: false, progress: 0 };
+      const same = buf.filter(function (c) { return c.orderId === o.v; });
+      const addr = modeOf(same, function (c) { return c.street + "|" + c.civic; });
+      const f = function (fn) { return modeOf(same, fn).v; };
+      const ph = modeOf(same, function (c) { return c.phone; });
+      const win = modeOf(same, function (c) { return c.wsMin != null ? c.wsMin + "-" + c.weMin : ""; });
+      const lab = modeOf(same, function (c) { return c.labelsTotal ? c.labelsDone + "/" + c.labelsTotal : ""; });
+      const bell = modeOf(same, function (c) { return c.doorbell.join(","); });
+      const card = {
+        stopNo: f(function (c) { return c.stopNo; }) || "",
+        orderId: o.v,
+        labelsDone: 0, labelsTotal: 0, isNew: same.some(function (c) { return c.isNew; }),
+        wsMin: null, weMin: null,
+        name: f(function (c) { return c.name; }) || "",
+        street: addr.v ? addr.v.split("|")[0] : "", civic: addr.v ? addr.v.split("|")[1] : "",
+        city: f(function (c) { return c.city; }) || "", prov: f(function (c) { return c.prov; }) || "",
+        cap: f(function (c) { return c.cap; }) || "",
+        doorbell: bell.v ? bell.v.split(",").filter(Boolean) : [],
+        phone: ph.v || ""
+      };
+      if (win.v) { const w = win.v.split("-"); card.wsMin = +w[0]; card.weMin = +w[1]; }
+      if (lab.v) { const l = lab.v.split("/"); card.labelsDone = +l[0]; card.labelsTotal = +l[1]; }
+      const phoneSeen = same.some(function (c) { return c.phone; });
+      const ready = o.n >= VOTE_MIN && addr.n >= VOTE_MIN && (!phoneSeen || ph.n >= 2) && cardIsUsable(card);
+      return { card: card, ready: ready, progress: o.n };
+    }
 
     async function openScanner() {
       if (scanOpen) return;
-      scanQueue = {};
+      scanBuf = []; scanIgnore = {}; scanAdded = 0; scanPaused = false; prevThumb = null;
       document.getElementById("scanner").classList.remove("hidden");
       scanOpen = true;
-      updateQueueUi();
+      updateScanBtn();
+      setLive("Inquadra la scheda dentro il riquadro e tieni fermo il telefono: quando i dati sono sicuri vibra.");
       const st = document.getElementById("scanStatus");
       st.textContent = "Avvio fotocamera…";
       try {
@@ -1298,6 +1340,22 @@
       scanOpen = false;
       if (scanStream) { scanStream.getTracks().forEach(function (t) { t.stop(); }); scanStream = null; }
       document.getElementById("scanner").classList.add("hidden");
+      if (scanAdded > 0) showToast(scanAdded + " consegne aggiunte");
+    }
+
+    // quanto si e' mosso il telefono dall'ultimo fotogramma (0-255)
+    function motionLevel(v) {
+      const cv = document.createElement("canvas");
+      cv.width = 32; cv.height = 32;
+      const ctx = cv.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(v, 0, 0, 32, 32);
+      const d = ctx.getImageData(0, 0, 32, 32).data;
+      const cur = new Array(1024);
+      for (let i = 0; i < 1024; i++) cur[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+      let diff = 0;
+      if (prevThumb) { for (let i = 0; i < 1024; i++) diff += Math.abs(cur[i] - prevThumb[i]); diff /= 1024; }
+      prevThumb = cur;
+      return diff;
     }
 
     function captureGuide() {
@@ -1318,7 +1376,6 @@
       cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
       const ctx = cv.getContext("2d", { willReadFrequently: true });
       ctx.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
-      // scala di grigi + contrasto
       const img = ctx.getImageData(0, 0, cv.width, cv.height), d = img.data;
       let lo = 255, hi = 0;
       for (let i = 0; i < d.length; i += 4) {
@@ -1338,44 +1395,82 @@
       if (scanLoopOn) return;
       scanLoopOn = true;
       const st = document.getElementById("scanStatus");
+      const v = document.getElementById("scanVideo");
       try {
         while (scanOpen && scanWorker) {
+          if (scanPaused) { await sleep(200); continue; }
+          if (!v.videoWidth) { await sleep(200); continue; }
+          // telefono in movimento: non leggo, azzero le letture accumulate
+          const mv = motionLevel(v);
+          if (mv > MOTION_MAX) { scanBuf = []; st.textContent = "Tieni fermo il telefono…"; await sleep(120); continue; }
           const cv = captureGuide();
-          if (!cv) { await sleep(300); continue; }
+          if (!cv) { await sleep(200); continue; }
           let text = "";
-          try { const r = await scanWorker.recognize(cv); text = r.data.text || ""; } catch (e) { await sleep(500); continue; }
-          if (!scanOpen) break;
+          try { const r = await scanWorker.recognize(cv); text = r.data.text || ""; } catch (e) { await sleep(400); continue; }
+          if (!scanOpen || scanPaused) continue;
           document.getElementById("scanRaw").textContent = text;
-          const cards = parseCards(text);
-          let fresh = 0;
-          cards.forEach(function (c) {
-            if (cardScore(c) < 4) return;
-            const key = c.orderId || ("s" + c.stopNo);
-            if (!key || key === "s") return;
-            const was = scanQueue[key];
-            const merged = was ? mergeCards(was, c) : c;
-            if (!was || (!cardIsUsable(was) && cardIsUsable(merged))) fresh++;
-            scanQueue[key] = merged;
+
+          // tengo solo la scheda meglio letta e con dati minimi sensati
+          const cards = parseCards(text).filter(function (c) { return c.orderId && c.street && cardScore(c) >= 5; });
+          cards.sort(function (a, b) { return cardScore(b) - cardScore(a); });
+          const now = Date.now();
+          const c = cards.find(function (x) {
+            return !(scanIgnore[x.orderId] && scanIgnore[x.orderId] > now);
           });
-          if (fresh && navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
-          st.textContent = cards.length ? "Letta " + cards.length + " scheda/e" : "Cerco la scheda…";
-          updateQueueUi();
-          await sleep(150);
+          if (!c) { scanBuf = scanBuf.slice(-2); st.textContent = cards.length ? "Scheda già letta, inquadrane un'altra" : "Cerco la scheda…"; await sleep(100); continue; }
+          scanBuf.push(c);
+          if (scanBuf.length > BUF_MAX) scanBuf.shift();
+          const vt = voteCards(scanBuf);
+          if (!vt.ready) { st.textContent = "Leggo… " + Math.min(vt.progress, VOTE_MIN) + "/" + VOTE_MIN; await sleep(80); continue; }
+
+          // dati sicuri: vibra e chiedo conferma
+          scanPaused = true; scanBuf = [];
+          if (navigator.vibrate) { try { navigator.vibrate(120); } catch (e) {} }
+          st.textContent = "Letta!";
+          confirmScanned(vt.card);
         }
       } finally { scanLoopOn = false; }
     }
 
-    function reviewQueue() {
-      const list = queueList();
-      if (!list.length) { showToast("Ancora nessuna scheda letta"); return; }
-      closeScanner();
-      const html = list.map(function (c, i) { return cardFormHtml(c, i); }).join("");
-      showModal("Controlla i dati (" + list.length + ")", html, [
-        { label: "Scarta", cls: "btn-ghost" },
-        { label: "Scansiona ancora", cls: "btn-ghost", onClick: function () { openScanner(); } },
-        { label: "Aggiungi al giro", cls: "btn-primary", onClick: function () {
-          const out = list.map(function (c, i) { return readCardForm(i, c); }).filter(function (c) { return c.street || c.orderId; });
-          addCards(out); } }
+    function cardSummaryHtml(c) {
+      const row = function (l, v) { return v ? '<div style="margin-bottom:6px;"><span style="color:#94a3b8;font-size:0.72rem;font-weight:700;text-transform:uppercase;">' + l + '</span><br><b style="font-size:1.05rem;">' + escapeHtml(v) + '</b></div>' : ""; };
+      return row("Fermata / Ordine", "[" + c.stopNo + "]  #" + c.orderId + (c.labelsTotal ? "   (" + c.labelsDone + "/" + c.labelsTotal + ")" : "")) +
+        row("Fascia", c.wsMin != null ? minToStr(c.wsMin) + " – " + minToStr(c.weMin) : "") +
+        row("Nome", c.name) +
+        row("Indirizzo", fullAddress(c)) +
+        row("Campanello", (c.doorbell || []).join(", ")) +
+        row("Telefono", c.phone ? formatPhone(c.phone) : "");
+    }
+
+    function resumeScan(ignoreMs, orderId) {
+      if (orderId && ignoreMs) scanIgnore[orderId] = Date.now() + ignoreMs;
+      scanBuf = []; prevThumb = null; scanPaused = false;
+      const st = document.getElementById("scanStatus");
+      if (st) st.textContent = "Pronto: inquadra la prossima";
+    }
+
+    // domanda "è giusta?"
+    function confirmScanned(c) {
+      if (state.stops.some(function (s) { return s.orderId === c.orderId; })) {
+        showModal("Già nel giro", "L'ordine #" + escapeHtml(c.orderId) + " è già nell'elenco.", [
+          { label: "Va bene", cls: "btn-primary", onClick: function () { resumeScan(60000, c.orderId); } },
+          { label: "Aggiorna i dati", cls: "btn-ghost", onClick: function () { addCards([c]); scanAdded++; updateScanBtn(); resumeScan(60000, c.orderId); } }
+        ]);
+        return;
+      }
+      showModal("È questa la consegna?", cardSummaryHtml(c), [
+        { label: "✗ No", cls: "btn-danger", onClick: function () { resumeScan(8000, c.orderId); } },
+        { label: "✎ Correggi", cls: "btn-ghost", onClick: function () { editScanned(c); } },
+        { label: "✓ Giusta", cls: "btn-success", onClick: function () { addCards([c]); scanAdded++; updateScanBtn(); resumeScan(60000, c.orderId); } }
+      ]);
+    }
+
+    function editScanned(c) {
+      showModal("Correggi i dati", cardFormHtml(c, 0), [
+        { label: "Scarta", cls: "btn-ghost", onClick: function () { resumeScan(8000, c.orderId); } },
+        { label: "Salva e continua", cls: "btn-primary", onClick: function () {
+          const r = readCardForm(0, c);
+          addCards([r]); scanAdded++; updateScanBtn(); resumeScan(60000, c.orderId); } }
       ]);
     }
 

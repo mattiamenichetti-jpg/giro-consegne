@@ -2,11 +2,11 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>BaiaCarico Live</title>
+  <title>Giro Consegne</title>
   <link rel="icon" href="data:," />
   <style>
     :root {
@@ -44,6 +44,7 @@
       background: rgba(15, 23, 42, 0.96);
       border-bottom: 1px solid var(--border);
       padding: 12px 16px;
+      padding-top: calc(12px + env(safe-area-inset-top));
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -53,28 +54,9 @@
       z-index: 40;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      font-size: 1.05rem;
-    }
-
-    .brand-dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: var(--success);
-      box-shadow: 0 0 10px var(--success);
-    }
-
-    .topbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
+    .brand-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--success); box-shadow: 0 0 10px var(--success); }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; }
 
     .pill-btn {
       background: var(--surface);
@@ -86,17 +68,16 @@
       font-weight: 700;
       cursor: pointer;
     }
-
     .pill-btn:active { transform: scale(0.97); }
     .pill-btn.danger { border-color: rgba(239,68,68,0.55); color: #fca5a5; }
-    .pill-btn.admin { border-color: rgba(245,158,11,0.65); color: #fcd34d; }
-    .pill-btn.live { border-color: rgba(16,185,129,0.65); color: #6ee7b7; }
+    .pill-btn.primary { border-color: rgba(59,130,246,0.7); color: #93c5fd; }
 
     .container {
       width: 100%;
       max-width: 680px;
       margin: 0 auto;
       padding: 16px;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
       flex: 1;
     }
 
@@ -104,70 +85,28 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px;
-      margin-bottom: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
     }
 
-    h1, h2, h3 {
-      margin: 0 0 8px 0;
-      letter-spacing: -0.02em;
-    }
+    h2, h3 { margin: 0 0 8px 0; letter-spacing: -0.02em; }
+    p.sub { margin: 0 0 14px 0; color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
 
-    p.sub {
-      margin: 0 0 16px 0;
-      color: var(--muted);
-      font-size: 0.92rem;
-      line-height: 1.4;
-    }
-
-    .mode-switch {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      background: var(--bg);
-      padding: 6px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
-      margin-bottom: 18px;
-    }
-
-    .mode-tab {
-      padding: 12px;
-      border: none;
-      border-radius: 10px;
-      font-weight: 800;
-      font-size: 0.92rem;
-      cursor: pointer;
-      background: transparent;
-      color: var(--muted);
-    }
-
-    .mode-tab.active {
-      background: var(--primary);
-      color: #fff;
-    }
-
-    .mode-tab.active.admin-tab {
-      background: var(--warning);
-      color: #0f172a;
-    }
-
-    .field { margin-bottom: 12px; }
-
+    .field { margin-bottom: 10px; }
     .field label {
       display: block;
-      font-size: 0.8rem;
+      font-size: 0.72rem;
       font-weight: 700;
       color: var(--muted);
-      margin-bottom: 6px;
+      margin-bottom: 5px;
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
 
-    input[type="text"], input[type="password"], input[type="number"] {
+    input[type="text"], input[type="time"], input[type="number"], input[type="tel"], select, textarea {
       width: 100%;
-      padding: 13px 14px;
+      padding: 11px 12px;
       border-radius: 12px;
       border: 1px solid var(--border);
       background: var(--bg);
@@ -175,12 +114,11 @@
       font-size: 1rem;
       outline: none;
     }
-
-    input:focus { border-color: var(--primary); }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
 
     .btn {
       width: 100%;
-      padding: 14px 16px;
+      padding: 13px 16px;
       border-radius: 12px;
       border: none;
       font-size: 1rem;
@@ -190,312 +128,181 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
+      text-decoration: none;
     }
-
     .btn:active { transform: scale(0.98); }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-success { background: var(--success); color: #052e16; }
     .btn-warning { background: var(--warning); color: #0f172a; }
     .btn-danger { background: var(--danger); color: #fff; }
-    .btn-ghost {
-      background: var(--surface-2);
-      color: var(--text);
+    .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-sm { padding: 9px 12px; font-size: 0.88rem; width: auto; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+    /* ---------- riepilogo ---------- */
+    .sum-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .sum-chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      background: var(--bg);
       border: 1px solid var(--border);
     }
-    .btn-sm {
-      padding: 9px 12px;
-      font-size: 0.85rem;
-      width: auto;
-    }
+    .sum-chip.warn { border-color: rgba(245,158,11,0.7); color: #fcd34d; }
+    .sum-chip.bad { border-color: rgba(239,68,68,0.7); color: #fca5a5; }
+    .sum-chip.ok { border-color: rgba(16,185,129,0.6); color: #6ee7b7; }
 
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
-    .van-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-
-    .van-card-btn {
-      border: 2px solid rgba(255,255,255,0.2);
-      border-radius: 16px;
-      padding: 22px 14px;
-      font-size: 1.55rem;
-      font-weight: 900;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 6px 16px rgba(0,0,0,0.28);
-    }
-
-    .van-card-btn:active { transform: scale(0.96); }
-
-    .route-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-    }
-
-    .route-btn {
-      background: var(--surface-2);
-      border: 2px solid var(--border);
-      color: var(--text);
-      border-radius: 14px;
-      padding: 20px 12px;
-      font-size: 1.15rem;
-      font-weight: 800;
-      cursor: pointer;
-      text-align: center;
-    }
-
-    .route-btn:hover { border-color: var(--primary); }
-    .route-btn:active { transform: scale(0.97); }
-
-    .van-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-weight: 900;
-      font-size: 0.92rem;
-      border: 1px solid rgba(255,255,255,0.24);
-    }
-
-    .bay-banner {
-      border-radius: 14px;
-      padding: 14px 16px;
-      margin-bottom: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
+    /* ---------- fermate ---------- */
+    .stop {
+      background: var(--surface);
       border: 1px solid var(--border);
+      border-left: 5px solid var(--primary);
+      border-radius: 14px;
+      padding: 13px 14px;
+      margin-bottom: 10px;
     }
+    .stop.next { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), 0 10px 25px rgba(37,99,235,0.18); }
+    .stop.early { border-left-color: var(--warning); }
+    .stop.late { border-left-color: var(--danger); }
+    .stop.ok { border-left-color: var(--success); }
+    .stop.done { opacity: 0.55; border-left-color: var(--success); }
+    .stop.failed { opacity: 0.8; border-left-color: var(--danger); }
 
-    .bay-free {
-      background: rgba(16, 185, 129, 0.14);
-      border-color: rgba(16, 185, 129, 0.45);
-    }
-
-    .bay-full {
-      background: rgba(239, 68, 68, 0.18);
-      border-color: rgba(239, 68, 68, 0.65);
-    }
-
-    .bay-count {
-      font-size: 1.5rem;
-      font-weight: 900;
-    }
-
-    .step-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .step-btn {
-      width: 100%;
-      text-align: left;
-      padding: 18px 16px;
-      border-radius: 16px;
-      border: 2px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .step-btn:active { transform: scale(0.985); }
-
-    .step-btn .step-title {
-      font-size: 1.06rem;
+    .stop-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .stop-no { font-size: 1.25rem; font-weight: 900; }
+    .stop-order { font-size: 0.86rem; font-weight: 800; color: #93c5fd; }
+    .tag {
+      font-size: 0.7rem;
       font-weight: 800;
-      display: block;
-    }
-
-    .step-btn .step-desc {
-      font-size: 0.82rem;
-      color: var(--muted);
-      display: block;
-      margin-top: 3px;
-    }
-
-    .step-tag {
-      font-size: 0.74rem;
-      font-weight: 800;
-      padding: 5px 10px;
+      padding: 3px 9px;
       border-radius: 999px;
-      white-space: nowrap;
       text-transform: uppercase;
     }
-
-    .step-btn.state-ready {
-      border-color: var(--primary);
-      background: rgba(59, 130, 246, 0.18);
-    }
-    .step-btn.state-ready .step-tag {
-      background: var(--primary);
-      color: #fff;
-    }
-
-    .step-btn.state-done {
-      border-color: rgba(16, 185, 129, 0.6);
-      background: rgba(16, 185, 129, 0.12);
-    }
-    .step-btn.state-done .step-tag {
-      background: var(--success);
-      color: #052e16;
-    }
-
-    .step-btn.state-waiting {
-      border-color: var(--warning);
-      background: rgba(245, 158, 11, 0.22);
-    }
-    .step-btn.state-waiting .step-tag {
-      background: var(--warning);
-      color: #0f172a;
-    }
-
-    .step-btn.state-locked {
-      opacity: 0.56;
-      border-style: dashed;
-    }
-    .step-btn.state-locked .step-tag {
-      background: var(--bg);
-      color: var(--muted);
-    }
-
-    .live-item {
+    .tag.new { background: var(--primary); color: #fff; }
+    .tag.seq { background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
+    .labels-btn {
+      margin-left: auto;
       background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      margin-bottom: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
     }
+    .labels-btn.full { border-color: rgba(16,185,129,0.7); color: #6ee7b7; }
 
-    .live-item-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+    .stop-win { margin-top: 6px; font-weight: 800; font-size: 1rem; }
+    .stop-eta { font-size: 0.82rem; font-weight: 700; margin-top: 2px; }
+    .stop-eta.ok { color: #6ee7b7; }
+    .stop-eta.early { color: #fcd34d; }
+    .stop-eta.late { color: #fca5a5; }
+    .stop-name { margin-top: 6px; font-weight: 800; font-size: 1.02rem; }
+    .stop-addr { margin-top: 2px; color: #e2e8f0; font-size: 0.95rem; line-height: 1.35; }
+    .stop-bell { margin-top: 4px; color: #cbd5e1; font-size: 0.88rem; }
+    .stop-note { margin-top: 6px; padding: 7px 10px; border-radius: 10px; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.35); color: #fde68a; font-size: 0.85rem; }
+    .stop-geo { margin-top: 6px; font-size: 0.8rem; color: #fcd34d; font-weight: 700; }
+    .stop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .stop-actions .btn { padding: 11px 10px; font-size: 0.95rem; }
+    .stop-foot { display: flex; gap: 8px; margin-top: 8px; }
+    .stop-foot .btn { flex: 1; padding: 10px; font-size: 0.9rem; }
 
-    .live-status-pill {
+    .section-title {
+      margin: 18px 2px 8px;
       font-size: 0.78rem;
       font-weight: 800;
-      padding: 4px 10px;
-      border-radius: 999px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
     }
+    .empty { color: var(--muted); font-size: 0.95rem; text-align: center; padding: 26px 10px; line-height: 1.5; }
 
-    .st-arrived { background: rgba(59,130,246,0.2); color: #93c5fd; }
-    .st-up { background: rgba(16,185,129,0.2); color: #6ee7b7; }
-    .st-wait { background: rgba(245,158,11,0.25); color: #fcd34d; }
-    .st-loading { background: rgba(168,85,247,0.25); color: #d8b4fe; }
-
-    .log-item {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 0;
-      border-bottom: 1px solid var(--border);
-      font-size: 0.9rem;
-    }
-    .log-item:last-child { border-bottom: none; }
-
-    .log-time {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-weight: 800;
-      color: #93c5fd;
-      white-space: nowrap;
-    }
-
-    .modal-backdrop {
+    /* ---------- barra in basso ---------- */
+    .bottombar {
       position: fixed;
-      inset: 0;
-      background: rgba(2, 6, 23, 0.84);
+      left: 0; right: 0; bottom: 0;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      background: rgba(15, 23, 42, 0.97);
+      border-top: 1px solid var(--border);
       display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
+      gap: 8px;
+      z-index: 35;
+    }
+    .bottombar .btn { flex: 1; padding: 13px 8px; font-size: 0.92rem; }
+
+    /* ---------- scanner ---------- */
+    .scanner { position: fixed; inset: 0; background: #000; z-index: 90; }
+    .scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .scan-guide {
+      position: absolute;
+      left: 4%; right: 4%; top: 15%; height: 48%;
+      border: 2px solid var(--primary);
+      border-radius: 14px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+    .scan-top {
+      position: absolute; left: 0; right: 0; top: 0;
+      padding: calc(12px + env(safe-area-inset-top)) 14px 12px;
+      display: flex; align-items: center; gap: 10px;
+      background: linear-gradient(rgba(0,0,0,0.75), rgba(0,0,0,0));
+    }
+    .scan-status { color: #e2e8f0; font-size: 0.86rem; font-weight: 700; flex: 1; }
+    .scan-bottom {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+      background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.88) 35%);
+    }
+    .scan-live { color: #e2e8f0; font-size: 0.86rem; line-height: 1.45; min-height: 3.2em; margin-bottom: 10px; }
+    .scan-live b { color: #fff; }
+    .scan-raw {
+      margin: 10px 0 0;
+      max-height: 22vh;
+      overflow: auto;
+      white-space: pre-wrap;
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      background: rgba(15,23,42,0.85);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+
+    /* ---------- modale ---------- */
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(2, 6, 23, 0.84);
+      display: flex; align-items: center; justify-content: center;
+      padding: 14px;
       z-index: 100;
     }
-
     .modal-box {
       width: 100%;
-      max-width: 440px;
+      max-width: 520px;
+      max-height: 92vh;
+      overflow-y: auto;
       background: var(--surface);
       border: 2px solid var(--border);
       border-radius: 20px;
-      padding: 22px;
+      padding: 20px;
       box-shadow: 0 25px 50px rgba(0, 0, 0, 0.55);
     }
-
-    .modal-box.modal-error {
-      border-color: var(--danger);
-      background: #1f1218;
-    }
-
-    .modal-title {
-      font-size: 1.22rem;
-      font-weight: 900;
-      margin-bottom: 8px;
-    }
-
+    .modal-box.modal-error { border-color: var(--danger); background: #1f1218; }
+    .modal-title { font-size: 1.2rem; font-weight: 900; margin-bottom: 8px; }
     .modal-error .modal-title { color: #fca5a5; }
+    .modal-text { color: #e2e8f0; font-size: 0.95rem; line-height: 1.45; margin-bottom: 16px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 
-    .modal-text {
-      color: #e2e8f0;
-      font-size: 0.96rem;
-      line-height: 1.45;
-      margin-bottom: 18px;
-    }
-
-    .chip-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .manage-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 11px;
-      border-radius: 10px;
-      font-weight: 800;
-      font-size: 0.88rem;
-      border: 1px solid rgba(255,255,255,0.22);
-    }
-
-    .manage-chip button {
-      background: rgba(0,0,0,0.38);
-      border: none;
-      color: #fff;
-      border-radius: 6px;
-      padding: 2px 7px;
-      font-weight: 900;
-      cursor: pointer;
-    }
+    .ed-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 12px; background: rgba(15,23,42,0.5); }
+    .ed-card h4 { margin: 0 0 8px; font-size: 0.9rem; color: #93c5fd; }
 
     .toast {
       position: fixed;
-      bottom: 20px;
+      bottom: calc(86px + env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
       background: #020617;
@@ -506,2397 +313,1220 @@
       font-weight: 700;
       font-size: 0.9rem;
       z-index: 120;
+      max-width: 92vw;
+      text-align: center;
       box-shadow: 0 10px 25px rgba(0,0,0,0.45);
     }
+
+    .busy {
+      position: fixed; inset: 0; z-index: 130;
+      background: rgba(2, 6, 23, 0.8);
+      display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px;
+      color: #fff; font-weight: 800; text-align: center; padding: 20px;
+    }
+    .spin {
+      width: 38px; height: 38px; border-radius: 50%;
+      border: 4px solid var(--border); border-top-color: var(--primary);
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
 <body>
 
   <header class="topbar">
     <div class="brand">
       <span class="brand-dot"></span>
-      <span>BaiaCarico Live</span>
+      <span>Giro Consegne</span>
     </div>
-    <div class="topbar-actions" id="topbarActions"></div>
+    <div class="topbar-actions">
+      <button type="button" class="pill-btn" onclick="openSettings()">⚙ Imposta</button>
+      <button type="button" class="pill-btn" onclick="openMenu()">⋯</button>
+    </div>
   </header>
 
   <main class="container">
-
-    <div id="syncWarn" class="card hidden" style="border-color:rgba(239,68,68,0.65);background:rgba(239,68,68,0.12);padding:14px 16px;">
-      <strong>⚠ Sincronizzazione non attiva</strong>
-      <div style="font-size:0.86rem;color:#fecaca;margin-top:4px;">Ogni telefono vede solo i propri dati. Inserisci l'URL del progetto Supabase nello script per far comunicare tutti gli account in tempo reale.</div>
-    </div>
-
-    <!-- ACCESSO -->
-    <section id="viewAuth">
-      <div class="card">
-        <div class="mode-switch">
-          <button type="button" class="mode-tab active" id="tabModeDriver" onclick="switchAuthRole('driver')">Corriere</button>
-          <button type="button" class="mode-tab" id="tabModeAdmin" onclick="switchAuthRole('admin')">Gestionale Capo</button>
-        </div>
-
-        <div id="authDriverBox">
-          <h2>Accesso Corrieri</h2>
-          <p class="sub">Accedi con il tuo profilo o registrati per segnare gli orari di carico.</p>
-
-          <div class="grid-2" style="margin-bottom:14px;">
-            <button type="button" class="btn btn-primary btn-sm" style="width:100%;" id="btnShowLogin" onclick="toggleDriverAuthMode('login')">Ho già un profilo</button>
-            <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" id="btnShowRegister" onclick="toggleDriverAuthMode('register')">Nuovo Corriere</button>
-          </div>
-
-          <div id="driverLoginForm">
-            <div class="field">
-              <label>Nome Utente</label>
-              <input type="text" id="loginUser" placeholder="Inserisci nome utente" autocomplete="username" />
-            </div>
-            <div class="field">
-              <label>Password</label>
-              <input type="password" id="loginPass" placeholder="Inserisci password" autocomplete="current-password" />
-            </div>
-            <button type="button" class="btn btn-primary" onclick="handleDriverLogin()">Entra in Turno</button>
-          </div>
-
-          <div id="driverRegisterForm" class="hidden">
-            <div class="field">
-              <label>Nome e Cognome</label>
-              <input type="text" id="regName" placeholder="Nome e cognome" />
-            </div>
-            <div class="field">
-              <label>Scegli Nome Utente</label>
-              <input type="text" id="regUser" placeholder="Scegli nome utente" />
-            </div>
-            <div class="field">
-              <label>Crea Password</label>
-              <input type="password" id="regPass" placeholder="Scegli una password" />
-            </div>
-            <button type="button" class="btn btn-success" onclick="handleDriverRegister()">Crea Profilo ed Entra</button>
-          </div>
-        </div>
-
-        <div id="authAdminBox" class="hidden">
-          <h2>Accesso Gestionale Capo</h2>
-          <p class="sub" id="adminAuthHint">Controllo banchina in tempo reale, sblocco mezzi, gestione furgoni, camion e accessi.</p>
-          <div class="field">
-            <label>PIN Gestionale</label>
-            <input type="password" id="adminPinInput" placeholder="Inserisci PIN" autocomplete="current-password" />
-          </div>
-          <div class="field hidden" id="adminPinConfirmWrap">
-            <label>Conferma PIN</label>
-            <input type="password" id="adminPinConfirm" placeholder="Ripeti il PIN" autocomplete="new-password" />
-          </div>
-          <button type="button" class="btn btn-warning" id="adminLoginBtn" onclick="handleAdminLogin()">Apri Control Room</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- SELEZIONA FURGONE -->
-    <section id="viewSelectVan" class="hidden">
-      <div class="card">
-        <h2 id="welcomeDriverTitle">Ciao!</h2>
-        <p class="sub">Seleziona il <strong>numero del furgone</strong> oppure <strong>Jolly 1</strong> / <strong>Jolly 2</strong> in caso di avaria.</p>
-        <div class="van-grid" id="vanSelectionGrid"></div>
-        <div style="margin-top:14px;">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="openChangeMyPasswordModal()">🔑 Cambia la mia password</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- SELEZIONA CAMION / GIRO -->
-    <section id="viewSelectRoute" class="hidden">
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-          <span id="chosenVanBadge"></span>
-          <button type="button" class="pill-btn" onclick="goToSelectVan()">← Cambia Furgone</button>
-        </div>
-        <h2>Seleziona Giro / Camion</h2>
-        <p class="sub">Scegli la denominazione del giro assegnato per questo carico.</p>
-        <div class="route-grid" id="routeSelectionGrid"></div>
-      </div>
-    </section>
-
-    <!-- PULSANTIERA OPERATIVA CORRIERE -->
-    <section id="viewDriverApp" class="hidden">
-      <div class="card" style="padding:14px 16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <div>
-            <div style="font-size:0.78rem;color:var(--muted);font-weight:700;text-transform:uppercase;">In turno adesso</div>
-            <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
-              <strong id="activeDriverName" style="font-size:1.05rem;"></strong>
-              <span id="activeVanRouteBadge"></span>
-            </div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="pill-btn" onclick="tryChangeVanOrRoute()">Cambia Furgone / Giro</button>
-            <button type="button" class="pill-btn" onclick="openChangeMyPasswordModal()">🔑 Cambia password</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card" style="padding:12px 16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <div>
-            <div style="font-size:0.78rem;color:var(--muted);font-weight:700;text-transform:uppercase;">Posizione GPS</div>
-            <div id="gpsStatusText" style="font-size:0.9rem;margin-top:3px;">⏳ Ricerca posizione…</div>
-          </div>
-          <button type="button" class="pill-btn" onclick="startGps(true)">Attiva GPS</button>
-        </div>
-        <div style="font-size:0.78rem;color:var(--muted);margin-top:6px;">Tieni questa pagina aperta e lo schermo acceso: arrivo, salita e partenza si segnano da soli. I pulsanti restano come riserva.</div>
-      </div>
-
-      <div id="bayStatusBanner" class="bay-banner bay-free">
-        <div>
-          <div style="font-weight:900;font-size:1rem;" id="bayStatusHeadline">BAIA LIBERA — PUOI SALIRE</div>
-          <div style="font-size:0.84rem;color:#cbd5e1;margin-top:2px;" id="bayStatusSub">Posti occupati in banchina</div>
-        </div>
-        <div class="bay-count" id="bayStatusCounter">0 / 2</div>
-      </div>
-
-      <div class="card">
-        <h3>Pulsantiera Carico</h3>
-        <p class="sub">Segui i passaggi in ordine. Ogni clic registra l'orario esatto.</p>
-
-        <div class="step-stack">
-          <button type="button" class="step-btn" id="btnStepArrived" onclick="handleDriverStep('ARRIVED')">
-            <div>
-              <span class="step-title">1. Sono nel punto di carico</span>
-              <span class="step-desc">Si attiva da solo col GPS; puoi premerlo anche a mano (anche a baia piena)</span>
-            </div>
-            <span class="step-tag" id="tagStepArrived">Da fare</span>
-          </button>
-
-          <button type="button" class="step-btn" id="btnStepUp" onclick="handleDriverStep('UP')">
-            <div>
-              <span class="step-title">2. Salgo a caricare</span>
-              <span class="step-desc">Entra in banchina (solo se c'è posto libero)</span>
-            </div>
-            <span class="step-tag" id="tagStepUp">Bloccato</span>
-          </button>
-
-          <button type="button" class="step-btn" id="btnStepWait" onclick="handleDriverStep('WAIT')">
-            <div>
-              <span class="step-title">3A. Le spese non sono ancora pronte</span>
-              <span class="step-desc">Resta attivo finché non ti consegnano la merce</span>
-            </div>
-            <span class="step-tag" id="tagStepWait">Bloccato</span>
-          </button>
-
-          <button type="button" class="step-btn" id="btnStepReady" onclick="handleDriverStep('LOADING')">
-            <div>
-              <span class="step-title">3B. Le spese sono pronte, carico ora</span>
-              <span class="step-desc">Conferma che stai caricando il furgone</span>
-            </div>
-            <span class="step-tag" id="tagStepReady">Bloccato</span>
-          </button>
-
-          <button type="button" class="step-btn" id="btnStepDepart" onclick="handleDriverStep('DEPART')">
-            <div>
-              <span class="step-title">4. Parto adesso</span>
-              <span class="step-desc">Chiude il carico e libera subito il posto in baia</span>
-            </div>
-            <span class="step-tag" id="tagStepDepart">Bloccato</span>
-          </button>
-        </div>
-
-        <div id="undoBox" class="hidden" style="margin-top:14px;">
-          <button type="button" class="btn btn-ghost btn-sm" style="width:100%;border-color:rgba(239,68,68,0.45);color:#fca5a5;" onclick="askUndoLastStep()">
-            Ho cliccato per sbaglio — Annulla ultimo passaggio
-          </button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3 style="margin:0 0 8px 0;">Situazione Baia & Colleghi Live</h3>
-        <p class="sub">Controlla chi è in banchina, chi aspetta le spese e gli orari esatti di ciascun mezzo.</p>
-        <div id="liveBayList"></div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <h3 style="margin:0;">Cronologia Orari</h3>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="pill-btn" onclick="copyReportWhatsApp()">Copia WhatsApp</button>
-            <button type="button" class="pill-btn" onclick="exportReportTxt()">Esporta TXT</button>
-          </div>
-        </div>
-        <div id="historyLogList"></div>
-      </div>
-    </section>
-
-    <!-- GESTIONALE CAPO -->
-    <section id="viewAdminPanel" class="hidden">
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <div>
-            <h2>Control Room Banchina</h2>
-            <p class="sub" style="margin-bottom:0;">Gestione emergenze, sblocco mezzi e capienza massima.</p>
-          </div>
-          <button type="button" class="btn btn-danger btn-sm" onclick="adminClearAllBay()">Libera Tutta la Baia</button>
-        </div>
-
-        <div style="margin-top:16px;padding:14px;background:var(--bg);border-radius:12px;border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;">
-          <div>
-            <strong>Posti Max in Baia</strong>
-            <div style="font-size:0.82rem;color:var(--muted);">Quanti furgoni possono salire contemporaneamente</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px;">
-            <button type="button" class="pill-btn" onclick="changeCapacity(-1)">−</button>
-            <strong id="adminCapacityVal" style="font-size:1.3rem;min-width:24px;text-align:center;">2</strong>
-            <button type="button" class="pill-btn" onclick="changeCapacity(1)">+</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3 style="margin:0 0 8px 0;">Mezzi Attivi & Sblocco Errori</h3>
-        <p class="sub">Sblocca o fai avanzare mezzi bloccati per errore o telefono scarico.</p>
-        <div id="adminActiveList"></div>
-      </div>
-
-      <div class="card">
-        <h3 style="margin:0 0 8px 0;">Furgoni e Giri Scelti (non ancora partiti)</h3>
-        <p class="sub">Se un corriere ha scelto un furgone o un giro e non lo usa più (telefono spento, errore), liberalo da qui.</p>
-        <div id="adminClaimsList"></div>
-      </div>
-
-      <div class="card">
-        <h3>Gestione Furgoni</h3>
-        <p class="sub">Aggiungi numeri di targa o rimuovi mezzi. Ogni nuovo furgone riceve un colore ad alto contrasto.</p>
-        <div style="display:flex;gap:8px;">
-          <input type="text" id="newVanInput" placeholder="Numero furgone (es. 715)" />
-          <button type="button" class="btn btn-primary btn-sm" onclick="adminAddVan()">Aggiungi</button>
-        </div>
-        <div class="chip-list" id="adminVanList"></div>
-      </div>
-
-      <div class="card">
-        <h3>Gestione Camion / Giri</h3>
-        <p class="sub">Aggiungi o rimuovi le denominazioni dei giri (es. Camion 5, Camion 6, Extra).</p>
-        <div style="display:flex;gap:8px;">
-          <input type="text" id="newRouteInput" placeholder="Es. Camion 7" />
-          <button type="button" class="btn btn-primary btn-sm" onclick="adminAddRoute()">Aggiungi</button>
-        </div>
-        <div class="chip-list" id="adminRouteList"></div>
-      </div>
-
-      <div class="card">
-        <h3>Gestione Corrieri & Accessi</h3>
-        <p class="sub">Modifica nomi, credenziali o sospendi/riattiva l'accesso dei corrieri.</p>
-        <div id="adminDriversList"></div>
-      </div>
-
-      <div class="card">
-        <h3>Sicurezza</h3>
-        <p class="sub">Le password dei corrieri e il PIN sono salvati cifrati: nemmeno tu puoi leggerle, ma puoi reimpostarle.</p>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="openChangePinModal()">Cambia PIN Gestionale</button>
-      </div>
-
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <h3 style="margin:0;">Registro Completo Giornata</h3>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="pill-btn" onclick="copyReportWhatsApp()">Copia WhatsApp</button>
-            <button type="button" class="pill-btn danger" onclick="adminClearLogs()">Svuota Registro</button>
-          </div>
-        </div>
-        <div id="adminHistoryList"></div>
-      </div>
-    </section>
-
+    <div id="summaryBox"></div>
+    <div id="listBox"></div>
   </main>
+
+  <div class="bottombar">
+    <button type="button" class="btn btn-primary" onclick="openScanner()">📷 Scansiona</button>
+    <button type="button" class="btn btn-warning" onclick="optimizeRoute()">⚡ Ottimizza</button>
+    <button type="button" class="btn btn-success" onclick="navigateNext()">🧭 Prossima</button>
+  </div>
+
+  <!-- MIRINO / SCANSIONE DAL VIVO -->
+  <div id="scanner" class="scanner hidden">
+    <video id="scanVideo" playsinline muted autoplay></video>
+    <div class="scan-guide" id="scanGuide"></div>
+    <div class="scan-top">
+      <button type="button" class="pill-btn" onclick="closeScanner()">✕ Chiudi</button>
+      <span class="scan-status" id="scanStatus">Avvio fotocamera…</span>
+    </div>
+    <div class="scan-bottom">
+      <div class="scan-live" id="scanLive">Inquadra la scheda della consegna dentro il riquadro e tieni fermo il telefono.</div>
+      <div class="grid-2">
+        <button type="button" class="btn btn-primary btn-sm" id="scanReviewBtn" style="width:100%;" onclick="reviewQueue()">Rivedi e aggiungi (0)</button>
+        <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="toggleRaw()">Testo letto</button>
+      </div>
+      <pre class="scan-raw hidden" id="scanRaw"></pre>
+    </div>
+  </div>
 
   <div id="modalBackdrop" class="modal-backdrop hidden">
     <div id="modalBox" class="modal-box">
       <div class="modal-title" id="modalTitle"></div>
       <div class="modal-text" id="modalBody"></div>
-      <div id="modalActions" style="display:flex;gap:10px;justify-content:flex-end;"></div>
+      <div class="modal-actions" id="modalActions"></div>
     </div>
   </div>
 
+  <div id="busy" class="busy hidden"><div class="spin"></div><div id="busyText">Attendi…</div></div>
   <div id="toast" class="toast hidden"></div>
 
   <script>
     // ==========================================
-    // CONFIGURAZIONE SUPABASE REALTIME
+    // COSTANTI
     // ==========================================
-    const SUPABASE_URL = "https://eozcgkfdjuvvsanvzepq.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_SRUQv4I-ZxmPaw2F9hmNJg_Rj1UJN-0";
-    const SUPABASE_TABLE = "baia_stato";
-    const SUPABASE_ROW_ID = "main";
-    const POLL_MS = 5000;      // controllo di sicurezza se il realtime si interrompe
-    const MAX_LOGS = 500;
+    const STORAGE_KEY = "giro_consegne_v1";
+    const GEO_CACHE_KEY = "giro_consegne_geo_v1";
+    const TESSERACT_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+    const DEFAULT_DEPOT = { lat: 43.673250, lon: 10.474917, label: "Magazzino" };
 
-    // ==========================================
-    // CONFIGURAZIONE GPS (modificabile)
-    // ==========================================
-    const GEO = {
-      wait: { lat: 43.674528, lon: 10.475889, r: 50 },  // punto di attesa (giù), raggio in metri
-      load: { lat: 43.673250, lon: 10.474917, r: 30 },  // punto di carico (su), raggio in metri
-      farMeters: 150,    // distanza da ENTRAMBI i punti oltre la quale si considera "partito"
-      maxAccuracy: 80,   // le posizioni meno precise di così (in metri) vengono ignorate
-      pollMs: 8000       // ogni quanto controllare la posizione mentre la pagina è aperta
-    };
-    const MAX_BAY_MIN = 90;      // minuti massimi in banchina prima della chiusura automatica
-    const MAX_ARRIVED_MIN = 180; // minuti massimi "arrivato" senza salire prima della chiusura automatica
-    const CLIENT_ID = "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-
-    const DISTINCT_PALETTE = [
-      { bg: "#2563eb", text: "#ffffff" },
-      { bg: "#10b981", text: "#042f1e" },
-      { bg: "#9333ea", text: "#ffffff" },
-      { bg: "#f97316", text: "#1c0a00" },
-      { bg: "#ec4899", text: "#ffffff" },
-      { bg: "#06b6d4", text: "#042f38" },
-      { bg: "#eab308", text: "#1f1600" },
-      { bg: "#ef4444", text: "#ffffff" },
-      { bg: "#14b8a6", text: "#042f2e" },
-      { bg: "#6366f1", text: "#ffffff" },
-      { bg: "#84cc16", text: "#142602" },
-      { bg: "#f43f5e", text: "#ffffff" }
-    ];
-
-    const JOLLY_STYLES = {
-      "Jolly 1": { bg: "#facc15", text: "#111827" },
-      "Jolly 2": { bg: "#fb7185", text: "#111827" }
-    };
-
-    const STEP_LABELS = {
-      ARRIVED: "1. Sono nel punto di carico",
-      UP: "2. Salgo a caricare",
-      WAIT: "3A. Le spese non sono ancora pronte",
-      LOADING: "3B. Le spese sono pronte, carico ora",
-      DEPART: "4. Parto adesso (Baia liberata)"
-    };
-
-    const STORAGE_KEY = "baiacarico_live_definitivo_v2";
-    let memoryFallback = null;
-    let supabaseClient = null;
-    let realtimeConnected = false;
-    let syncError = false;
-    let lastSyncErrorText = "";
-
-    function formatErr(e) {
-      if (!e) return "Errore sconosciuto";
-      let t = (e.code ? e.code + ": " : "") + (e.message || String(e));
-      if (e.hint) t += " — " + e.hint;
-      return t;
-    }
-
-    function showSyncError() {
-      openBlockModal(
-        "Errore di sincronizzazione",
-        "Ultimo errore ricevuto da Supabase:<br><br><strong>" + escapeHtml(lastSyncErrorText || "nessun dettaglio (probabile problema di rete)") + "</strong>"
-      );
-    }
-
-    // --- stato di sincronizzazione ---
-    let remoteVersion = null;   // versione dell'ultima riga remota vista (null = riga inesistente)
-    let pending = [];           // modifiche locali non ancora confermate dal server
-    let flushing = false;
-    let deferredRow = null;
-    let retryTimer = null;
+    // Pesi dell'ottimizzazione: la fascia oraria ha la precedenza, poi la distanza
+    const W_LATE = 1000;   // costo di ogni minuto di ritardo oltre la fine fascia
+    const W_EARLY = 4;     // costo di ogni minuto di anticipo rispetto all'inizio fascia
+    const W_KM = 0.8;      // costo di ogni km
+    const ROAD_FACTOR = 1.35;        // stima strada/linea d'aria quando OSRM non risponde
+    const AVG_SPEED_MS = 28 * 1000 / 3600; // 28 km/h in m/s (stima urbana)
 
     // ==========================================
-    // UTILITY
+    // UTILITÀ
     // ==========================================
-    function isSupabaseConfigured() {
-      return (
-        typeof SUPABASE_URL === "string" &&
-        SUPABASE_URL.startsWith("https://") &&
-        !SUPABASE_URL.includes("INSERISCI_QUI") &&
-        typeof SUPABASE_KEY === "string" &&
-        SUPABASE_KEY.trim().length > 10 &&
-        window.supabase &&
-        typeof window.supabase.createClient === "function"
-      );
-    }
-
     function escapeHtml(str) {
       return String(str == null ? "" : str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
-
-    // Usata dentro onclick="..." : prima escape JS, poi escape HTML dell'attributo
-    function escapeJsStr(str) {
-      return escapeHtml(String(str == null ? "" : str).replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
-    }
-
-    // fetch "semplice": converte gli header in un oggetto normale.
-    // Serve nei browser/anteprime che intercettano fetch e non riescono a copiare oggetti Headers
-    // (errore "DataCloneError: Headers object could not be cloned").
-    function plainFetch(url, opts) {
-      opts = opts || {};
-      const h = {};
-      const src = opts.headers;
-      if (src) {
-        if (Array.isArray(src)) src.forEach(function (pair) { h[pair[0]] = pair[1]; });
-        else if (typeof src.forEach === "function") src.forEach(function (v, k) { h[k] = v; });
-        else Object.keys(src).forEach(function (k) { h[k] = src[k]; });
-      }
-      const o = { method: opts.method || "GET", headers: h };
-      if (opts.body !== undefined && opts.body !== null) o.body = opts.body;
-      const target = (typeof url === "string") ? url : (url && url.url ? url.url : String(url));
-      return window.fetch(target, o);
-    }
-
-    // ==========================================
-    // SESSIONE: dopo l'accesso si resta dentro anche se la pagina viene ricaricata
-    // ==========================================
-    const SESSION_KEY = "baiacarico_session_v1";
-    const ADMIN_SESSION_MAX_MS = 12 * 60 * 60 * 1000; // il Capo resta dentro 12 ore
-
-    function saveSession() {
-      if (!currentUser) return;
-      try {
-        window.localStorage.setItem(SESSION_KEY, JSON.stringify({
-          role: currentUser.role,
-          driverId: currentUser.driverId || null,
-          name: currentUser.name,
-          vanId: currentUser.vanId || null,
-          route: currentUser.route || null,
-          ts: Date.now()
-        }));
-      } catch (e) {}
-    }
-
-    function clearSession() {
-      try { window.localStorage.removeItem(SESSION_KEY); } catch (e) {}
-    }
-
-    function restoreSession() {
-      let saved = null;
-      try {
-        const raw = window.localStorage.getItem(SESSION_KEY);
-        saved = raw ? JSON.parse(raw) : null;
-      } catch (e) { saved = null; }
-      if (!saved || typeof saved !== "object") return;
-
-      if (saved.role === "admin") {
-        if (!appState.adminAuth || !saved.ts || Date.now() - saved.ts > ADMIN_SESSION_MAX_MS) { clearSession(); return; }
-        currentUser = { role: "admin", name: "Capo / Coordinatore" };
-        openAdminPanel();
-        return;
-      }
-
-      if (saved.role === "driver" && saved.driverId) {
-        const drv = appState.drivers.find(function (d) { return d.id === saved.driverId; });
-        if (!drv || !drv.active) { clearSession(); return; }
-        currentUser = { role: "driver", driverId: drv.id, name: drv.name, vanId: null, route: null };
-        goToDriverStart();
-        return;
-      }
-      clearSession();
-    }
-
     function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function pad2(n) { return String(n).padStart(2, "0"); }
 
-    function safeReadStorage() {
+    function minToStr(m) {
+      if (m == null || isNaN(m)) return "--:--";
+      const d = ((Math.round(m) % 1440) + 1440) % 1440;
+      return pad2(Math.floor(d / 60)) + ":" + pad2(d % 60);
+    }
+    function strToMin(s) {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || "").trim());
+      if (!m) return null;
+      const h = +m[1], mi = +m[2];
+      if (h > 23 || mi > 59) return null;
+      return h * 60 + mi;
+    }
+    function nowMin() { const d = new Date(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; }
+    function fmtDuration(min) {
+      const h = Math.floor(min / 60), m = Math.round(min % 60);
+      return h > 0 ? h + " h " + pad2(m) + " min" : m + " min";
+    }
+
+    // ==========================================
+    // PARSER DELLA SCHEDA DEL PALMARE
+    //   [76] #369583 (0/3)   NUOVO
+    //   18:00 - 20:00
+    //   VIVIANA SCAROLA
+    //   Via Ilario Zambelli , 40, Livorno (LI), 57127
+    //   Campanello: SCAROLA, #
+    //   +393487833366
+    // ==========================================
+    // Nei token che contengono cifre, l'OCR confonde spesso O/o con 0 e l/I/| con 1
+    function fixDigitsLine(line) {
+      return String(line).split(/(\s+)/).map(function (tok) {
+        return /\d/.test(tok) ? tok.replace(/[Oo]/g, "0").replace(/[lI|]/g, "1") : tok;
+      }).join("");
+    }
+
+    const STREET_RE = /\b(via|viale|v\.le|vle|piazza|p\.zza|p\.za|piazzale|p\.le|corso|c\.so|largo|vicolo|strada|str\.|loc\.|localit[aà]|lungomare|lungarno|borgo|salita|scali|scalo|traversa|vico|contrada|c\.da|fraz\.|frazione|via\s*le)\b/i;
+
+    function isHeaderLine(line) {
+      const f = fixDigitsLine(line);
+      const hasOrder = /\d{5,8}/.test(f);
+      const hasRatio = /[\(\[\{]\s*\d+\s*[\/|]\s*\d+\s*[\)\]\}]/.test(f);
+      const hasStopBr = /^[\s\[\(\{|Il]*\d{1,4}\s*[\]\)\}|Il]/.test(f);
+      return hasOrder && (hasRatio || (hasStopBr && /#/.test(f)));
+    }
+
+    function isAddressLine(line) {
+      return STREET_RE.test(line) || (/\b\d{5}\b/.test(fixDigitsLine(line)) && line.indexOf(",") >= 0);
+    }
+
+    function parseAddress(line) {
+      const t = String(line).replace(/\s+,/g, ",").replace(/\s{2,}/g, " ").trim();
+      const capM = fixDigitsLine(t).match(/\b(\d{5})\b/);
+      const cap = capM ? capM[1] : "";
+      const provM = t.match(/\(\s*([A-Za-z]{2})\s*\)/);
+      const prov = provM ? provM[1].toUpperCase() : "";
+      let parts = t.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+      let street = parts[0] || "";
+      let civic = "";
+      const civRe = /^[\dOo]+\s*[A-Za-z]?(?:\s*[\/-]\s*\w+)?$/;
+      if (parts[1] && civRe.test(parts[1])) {
+        civic = fixDigitsLine(parts[1]);
+        parts = parts.slice(2);
+      } else {
+        parts = parts.slice(1);
+        const m = street.match(/^(.*?)\s+(\d+\s*[A-Za-z]?(?:\/\w+)?)$/);
+        if (m) { street = m[1]; civic = m[2]; }
+      }
+      let city = "";
+      for (let i = 0; i < parts.length; i++) {
+        const c = parts[i].replace(/\(\s*[A-Za-z]{2}\s*\)/, "").replace(/\b\d{5}\b/, "").trim();
+        if (/[A-Za-zÀ-ÿ]{2,}/.test(c)) { city = c; break; }
+      }
+      return { street: street, civic: civic, city: city, prov: prov, cap: cap };
+    }
+
+    function normalizePhone(p) {
+      let d = String(p || "").replace(/[^\d+]/g, "");
+      if (!d) return "";
+      if (d.indexOf("00") === 0) d = "+" + d.slice(2);
+      if (d.charAt(0) !== "+") {
+        if (/^39\d{9,10}$/.test(d)) d = "+" + d;
+        else if (/^3\d{8,9}$/.test(d)) d = "+39" + d;
+      }
+      return d;
+    }
+    function formatPhone(p) {
+      const m = /^\+39(\d{3})(\d{6,7})$/.exec(p || "");
+      return m ? "+39 " + m[1] + " " + m[2] : (p || "");
+    }
+
+    function parseBlock(headerLine, lines) {
+      const hf = fixDigitsLine(headerLine.replace(/^[\s\[\(\{|!Il]+/, ""));
+      const stopM = hf.match(/^(\d{1,4})(?!\d)/);
+      const orderM = hf.match(/#\s*(\d{5,8})/) || hf.match(/(\d{5,8})/);
+      const labM = hf.match(/[\(\[\{]\s*(\d+)\s*[\/|]\s*(\d+)\s*[\)\]\}]?/);
+
+      let win = null, phone = "", doorbell = [];
+      const rest = [];
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i].trim();
+        if (!l) continue;
+        const f = fixDigitsLine(l);
+        if (!win) {
+          const m = f.match(/(\d{1,2})\s*[:.;,]\s*(\d{2})\s*[-–—~_=]+\s*(\d{1,2})\s*[:.;,]\s*(\d{2})/);
+          if (m) {
+            const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
+            if (+m[1] < 24 && +m[3] < 24 && +m[2] < 60 && +m[4] < 60 && b > a) { win = [a, b]; continue; }
+          }
+        }
+        if (/campan/i.test(l)) {
+          const v = l.replace(/^.*?campan\w*\s*[:;.]?\s*/i, "");
+          doorbell = v.split(/[,;]/).map(function (x) { return x.trim(); })
+            .filter(function (x) { return x && !/^[#*\-.\s]+$/.test(x); });
+          continue;
+        }
+        if (!phone && /^[+\d][\d\s().-]{7,}$/.test(f)) {
+          const digits = f.replace(/[^\d+]/g, "");
+          if (digits.replace(/\+/g, "").length >= 9 && digits.replace(/\+/g, "").length <= 13) { phone = normalizePhone(digits); continue; }
+        }
+        if (/^nuov[oa]$/i.test(l)) continue;
+        rest.push(l);
+      }
+      let addrIdx = -1;
+      for (let i = 0; i < rest.length; i++) { if (isAddressLine(rest[i])) { addrIdx = i; break; } }
+      const addr = addrIdx >= 0 ? parseAddress(rest[addrIdx]) : { street: "", civic: "", city: "", prov: "", cap: "" };
+      const nameLines = (addrIdx >= 0 ? rest.slice(0, addrIdx) : rest).filter(function (x) { return /[A-Za-zÀ-ÿ]{2,}/.test(x); });
+      const name = nameLines.join(" ").replace(/\s{2,}/g, " ").trim();
+
+      return {
+        stopNo: stopM ? stopM[1] : "",
+        orderId: orderM ? orderM[1] : "",
+        labelsDone: labM ? +labM[1] : 0,
+        labelsTotal: labM ? +labM[2] : 0,
+        isNew: /nuov/i.test(headerLine),
+        wsMin: win ? win[0] : null,
+        weMin: win ? win[1] : null,
+        name: name,
+        street: addr.street, civic: addr.civic, city: addr.city, prov: addr.prov, cap: addr.cap,
+        doorbell: doorbell,
+        phone: phone
+      };
+    }
+
+    // Testo OCR -> elenco di schede (anche più schede nella stessa inquadratura)
+    function parseCards(text) {
+      const lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+      const heads = [];
+      for (let i = 0; i < lines.length; i++) { if (isHeaderLine(lines[i])) heads.push(i); }
+      const cards = [];
+      for (let h = 0; h < heads.length; h++) {
+        const end = h + 1 < heads.length ? heads[h + 1] : lines.length;
+        cards.push(parseBlock(lines[heads[h]], lines.slice(heads[h] + 1, end)));
+      }
+      return cards;
+    }
+
+    function cardScore(c) {
+      return [c.stopNo, c.orderId, c.wsMin != null, c.name, c.street, c.civic, c.city, c.phone].filter(Boolean).length;
+    }
+    function cardIsUsable(c) { return !!(c.stopNo && c.orderId && c.street && cardScore(c) >= 5); }
+
+    // unisce due letture della stessa scheda: tiene i campi presenti, preferendo la lettura più completa
+    function mergeCards(a, b) {
+      const best = cardScore(b) > cardScore(a) ? b : a;
+      const other = best === a ? b : a;
+      const out = Object.assign({}, best);
+      ["stopNo", "orderId", "name", "street", "civic", "city", "prov", "cap", "phone"].forEach(function (k) {
+        if (!out[k] && other[k]) out[k] = other[k];
+      });
+      if (out.wsMin == null && other.wsMin != null) { out.wsMin = other.wsMin; out.weMin = other.weMin; }
+      if (!out.labelsTotal && other.labelsTotal) { out.labelsTotal = other.labelsTotal; out.labelsDone = other.labelsDone; }
+      if (!out.doorbell.length && other.doorbell.length) out.doorbell = other.doorbell;
+      return out;
+    }
+
+    // ==========================================
+    // STATO E SALVATAGGIO
+    // ==========================================
+    function defaultState() {
+      return {
+        stops: [],
+        settings: {
+          start: "depot",      // depot | gps
+          end: "depot",        // depot | last | custom
+          depot: { lat: DEFAULT_DEPOT.lat, lon: DEFAULT_DEPOT.lon, label: DEFAULT_DEPOT.label },
+          endCustom: null,     // {label, lat, lon}
+          startTime: "",       // HH:MM, vuoto = adesso
+          serviceMin: 3
+        },
+        opt: null,
+        nextId: 1
+      };
+    }
+
+    function normalizeState(s) {
+      const d = defaultState();
+      if (!s || typeof s !== "object") return d;
+      d.stops = Array.isArray(s.stops) ? s.stops.filter(function (x) { return x && x.id != null; }) : [];
+      d.stops.forEach(function (x) {
+        if (!Array.isArray(x.doorbell)) x.doorbell = [];
+        if (!x.status) x.status = "todo";
+        if (!x.geo) x.geo = (x.lat != null && x.lon != null) ? "ok" : "pending";
+      });
+      const st = s.settings || {};
+      d.settings = Object.assign(d.settings, st);
+      d.settings.depot = Object.assign({}, d.settings.depot, st.depot || {});
+      d.opt = s.opt || null;
+      let maxId = 0;
+      d.stops.forEach(function (x) { if (x.id > maxId) maxId = x.id; });
+      d.nextId = Math.max(+s.nextId || 1, maxId + 1);
+      return d;
+    }
+
+    let memoryFallback = null;
+    function loadState() {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
-        return raw ? JSON.parse(raw) : null;
-      } catch (e) {
-        return memoryFallback;
-      }
-    }
-
-    function safeWriteStorage(data) {
-      memoryFallback = data;
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        if (raw) return normalizeState(JSON.parse(raw));
       } catch (e) {}
+      return memoryFallback ? normalizeState(memoryFallback) : defaultState();
+    }
+    function saveState() {
+      memoryFallback = state;
+      try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
     }
 
-    function formatClock(dateObj) {
-      const h = String(dateObj.getHours()).padStart(2, "0");
-      const m = String(dateObj.getMinutes()).padStart(2, "0");
-      const s = String(dateObj.getSeconds()).padStart(2, "0");
-      return h + ":" + m + ":" + s;
-    }
+    let geoCache = {};
+    try { geoCache = JSON.parse(window.localStorage.getItem(GEO_CACHE_KEY) || "{}") || {}; } catch (e) { geoCache = {}; }
+    function saveGeoCache() { try { window.localStorage.setItem(GEO_CACHE_KEY, JSON.stringify(geoCache)); } catch (e) {} }
 
-    function formatShortClock(ts) {
-      if (!ts) return "--:--";
-      const d = new Date(ts);
-      return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-    }
-
-    function minutesAgo(ts) {
-      if (!ts) return "";
-      const diff = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-      return diff === 0 ? "adesso" : diff + " min fa";
-    }
+    let state = loadState();
 
     // ==========================================
-    // SICUREZZA: password e PIN salvati come hash (PBKDF2 + salt)
+    // FERMATE
     // ==========================================
-    function bufToHex(buf) {
-      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+    function fullAddress(s) {
+      const a = [((s.street || "") + (s.civic ? " " + s.civic : "")).trim()];
+      const tail = ((s.cap || "") + " " + (s.city || "") + (s.prov ? " (" + s.prov + ")" : "")).trim();
+      if (tail) a.push(tail);
+      return a.filter(Boolean).join(", ");
     }
 
-    function randomSalt() {
-      const a = new Uint8Array(16);
-      crypto.getRandomValues(a);
-      return bufToHex(a);
-    }
-
-    async function hashSecret(secret, saltHex) {
-      if (!window.crypto || !window.crypto.subtle) throw new Error("no-crypto");
-      const enc = new TextEncoder();
-      const key = await crypto.subtle.importKey("raw", enc.encode(secret), "PBKDF2", false, ["deriveBits"]);
-      const bits = await crypto.subtle.deriveBits(
-        { name: "PBKDF2", salt: enc.encode(saltHex), iterations: 100000, hash: "SHA-256" },
-        key,
-        256
-      );
-      return bufToHex(bits);
-    }
-
-    async function makeCredential(secret) {
-      const salt = randomSalt();
-      return { salt: salt, hash: await hashSecret(secret, salt) };
-    }
-
-    async function verifyCredential(secret, cred) {
-      if (!cred || !cred.salt || !cred.hash) return false;
-      return (await hashSecret(secret, cred.salt)) === cred.hash;
-    }
-
-    function cryptoUnavailableModal() {
-      openBlockModal("Connessione non sicura", "Il browser non permette la cifratura delle password. Apri il sito con l'indirizzo <strong>https://</strong> (quello di Netlify).");
-    }
-
-    // blocco anti tentativi ripetuti (solo su questo dispositivo)
-    let authFails = 0;
-    let authLockUntil = 0;
-
-    function isAuthLocked() {
-      if (Date.now() < authLockUntil) {
-        const sec = Math.ceil((authLockUntil - Date.now()) / 1000);
-        openBlockModal("Troppi tentativi", "Attendi <strong>" + sec + " secondi</strong> prima di riprovare.");
-        return true;
-      }
-      return false;
-    }
-
-    function registerAuthFail() {
-      authFails += 1;
-      if (authFails >= 5) {
-        authFails = 0;
-        authLockUntil = Date.now() + 30000;
-      }
-    }
-
-    // ==========================================
-    // STATO
-    // ==========================================
-    function getDefaultState() {
+    function makeStop(c) {
       return {
-        capacity: 2,
-        vans: [
-          { id: "640", isJolly: false, colorIndex: 0 },
-          { id: "049", isJolly: false, colorIndex: 1 },
-          { id: "048", isJolly: false, colorIndex: 2 },
-          { id: "010", isJolly: false, colorIndex: 3 },
-          { id: "Jolly 1", isJolly: true, colorIndex: 6 },
-          { id: "Jolly 2", isJolly: true, colorIndex: 4 }
-        ],
-        routes: ["Camion 1", "Camion 2", "Camion 3", "Camion 4", "Camion 5", "Camion 6"],
-        drivers: [],
-        activeSessions: [],
-        assignments: [],
-        logs: [],
-        adminAuth: null
+        id: state.nextId++,
+        stopNo: String(c.stopNo || "").trim(),
+        orderId: String(c.orderId || "").trim(),
+        labelsDone: +c.labelsDone || 0,
+        labelsTotal: +c.labelsTotal || 0,
+        isNew: !!c.isNew,
+        wsMin: c.wsMin == null ? null : c.wsMin,
+        weMin: c.weMin == null ? null : c.weMin,
+        name: String(c.name || "").trim(),
+        street: String(c.street || "").trim(),
+        civic: String(c.civic || "").trim(),
+        city: String(c.city || "").trim(),
+        prov: String(c.prov || "").trim().toUpperCase(),
+        cap: String(c.cap || "").trim(),
+        doorbell: Array.isArray(c.doorbell) ? c.doorbell.slice() : [],
+        phone: normalizePhone(c.phone),
+        note: String(c.note || "").trim(),
+        status: "todo",
+        lat: null, lon: null, geo: "pending",
+        addedAt: Date.now(), doneAt: null,
+        rank: null, eta: null
       };
     }
 
-    function normalizeState(raw) {
-      const base = getDefaultState();
-      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
-      return {
-        capacity: typeof raw.capacity === "number" && raw.capacity >= 1 ? raw.capacity : base.capacity,
-        vans: Array.isArray(raw.vans) && raw.vans.length ? raw.vans : base.vans,
-        routes: Array.isArray(raw.routes) && raw.routes.length ? raw.routes : base.routes,
-        drivers: Array.isArray(raw.drivers) ? raw.drivers.filter(function (d) { return d && d.id && d.username; }) : [],
-        activeSessions: Array.isArray(raw.activeSessions)
-          ? raw.activeSessions
-              .filter(function (x) { return x && typeof x === "object" && x.driverId && x.vanId; })
-              .map(function (x) {
-                return Object.assign({}, x, { timestamps: (x.timestamps && typeof x.timestamps === "object") ? x.timestamps : {} });
-              })
-          : [],
-        assignments: Array.isArray(raw.assignments)
-          ? raw.assignments.filter(function (a) { return a && a.driverId && a.vanId; })
-          : [],
-        logs: Array.isArray(raw.logs) ? raw.logs.slice(0, MAX_LOGS) : [],
-        adminAuth: (raw.adminAuth && raw.adminAuth.salt && raw.adminAuth.hash) ? { salt: raw.adminAuth.salt, hash: raw.adminAuth.hash } : null
-      };
-    }
-
-    let appState = normalizeState(safeReadStorage());
-    let currentUser = null;
-    safeWriteStorage(appState);
-
-    function pushLog(st, driverName, vanId, route, label, ts, timeStr) {
-      const id = "log_" + ts + "_" + vanId + "_" + String(label).slice(0, 4);
-      if (st.logs.some(function (l) { return l.id === id; })) return;
-      st.logs.unshift({ id: id, timeStr: timeStr, ts: ts, driverName: driverName, vanId: vanId, route: route, label: label });
-      if (st.logs.length > MAX_LOGS) st.logs.length = MAX_LOGS;
-    }
-
-    // Chi occupa un furgone o un giro (scelto ma non ancora partito). Restituisce il nome o null.
-    function vanTakenBy(st, vanId, exceptDriverId) {
-      const a = st.assignments.find(function (x) { return x.vanId === vanId && x.driverId !== exceptDriverId; });
-      if (a) return a.driverName;
-      const sess = st.activeSessions.find(function (x) { return x.vanId === vanId && x.driverId !== exceptDriverId; });
-      return sess ? sess.driverName : null;
-    }
-
-    function routeTakenBy(st, route, exceptDriverId) {
-      const a = st.assignments.find(function (x) { return x.route === route && x.driverId !== exceptDriverId; });
-      if (a) return a.driverName;
-      const sess = st.activeSessions.find(function (x) { return x.route === route && x.driverId !== exceptDriverId; });
-      return sess ? sess.driverName : null;
-    }
-
-    function bayCount(st) {
-      return st.activeSessions.filter(function (s) { return ["UP", "WAIT", "LOADING"].indexOf(s.step) !== -1; }).length;
-    }
-
-    // ==========================================
-    // SINCRONIZZAZIONE: ogni modifica viene applicata in locale subito
-    // e poi salvata con controllo di versione. Se un altro utente ha salvato
-    // nel frattempo, si riparte dal suo stato e la modifica viene riapplicata
-    // (nessun dato altrui viene sovrascritto).
-    // ==========================================
-    function mutate(fn) {
-      if (fn(appState) === false) return false;
-      safeWriteStorage(appState);
-      if (supabaseClient) {
-        pending.push(fn);
-        flush();
-      }
-      return true;
-    }
-
-    function setSyncError(v) {
-      if (syncError !== v) {
-        syncError = v;
-        renderTopbar();
-      }
-    }
-
-    async function fetchRemoteRow() {
-      try {
-        const res = await supabaseClient
-          .from(SUPABASE_TABLE)
-          .select("payload,version")
-          .eq("id", SUPABASE_ROW_ID)
-          .maybeSingle();
-        if (res.error) { lastSyncErrorText = formatErr(res.error); setSyncError(true); return null; }
-        setSyncError(false);
-        if (!res.data) return { payload: null, version: null };
-        return { payload: res.data.payload, version: Number(res.data.version) };
-      } catch (e) {
-        lastSyncErrorText = formatErr(e);
-        setSyncError(true);
-        return null;
-      }
-    }
-
-    async function casPush(snapshot) {
-      const nowIso = new Date().toISOString();
-      if (remoteVersion === null) {
-        const ins = await supabaseClient
-          .from(SUPABASE_TABLE)
-          .insert({ id: SUPABASE_ROW_ID, payload: snapshot, version: 1, updated_at: nowIso });
-        if (!ins.error) return { ok: true, version: 1 };
-        if (ins.error.code === "23505") return { ok: false };
-        throw ins.error;
-      }
-      const upd = await supabaseClient
-        .from(SUPABASE_TABLE)
-        .update({ payload: snapshot, version: remoteVersion + 1, updated_at: nowIso })
-        .eq("id", SUPABASE_ROW_ID)
-        .eq("version", remoteVersion)
-        .select("version");
-      if (upd.error) throw upd.error;
-      if (upd.data && upd.data.length) return { ok: true, version: Number(upd.data[0].version) };
-      return { ok: false };
-    }
-
-    // Riparte dallo stato remoto e riapplica le modifiche locali ancora in attesa
-    function rebaseOn(row) {
-      remoteVersion = row.version;
-      if (!row.payload || typeof row.payload !== "object" || Object.keys(row.payload).length === 0) return;
-      appState = normalizeState(row.payload);
-      let dropped = 0;
-      pending = pending.filter(function (fn) {
-        if (fn(appState) === false) { dropped += 1; return false; }
-        return true;
+    function pendingList() {
+      const arr = state.stops.filter(function (s) { return s.status === "todo"; });
+      arr.sort(function (a, b) {
+        const ra = a.rank == null ? 1e9 : a.rank, rb = b.rank == null ? 1e9 : b.rank;
+        return ra !== rb ? ra - rb : a.addedAt - b.addedAt;
       });
-      safeWriteStorage(appState);
-      if (dropped > 0) showToast("Un altro utente ha cambiato la situazione: operazione non più valida");
-      refreshCurrentVisibleView();
+      return arr;
     }
 
-    function onRemoteRow(row) {
-      if (flushing) {
-        if (!deferredRow || row.version > deferredRow.version) deferredRow = row;
-        return;
-      }
-      if (remoteVersion !== null && row.version <= remoteVersion) return;
-      rebaseOn(row);
+    function mapsUrl(s) {
+      let dest;
+      if (s.street && s.city) dest = fullAddress(s) + ", Italia";
+      else if (s.lat != null && s.lon != null) dest = s.lat + "," + s.lon;
+      else dest = fullAddress(s) + ", Italia";
+      return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(dest) + "&travelmode=driving";
     }
 
-    async function flush() {
-      if (flushing || !supabaseClient) return;
-      flushing = true;
-      let attempts = 0;
+    // ==========================================
+    // RETE: fetch con timeout
+    // ==========================================
+    async function fetchJson(url, timeoutMs) {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const t = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 12000) : null;
       try {
-        while (pending.length) {
-          const n = pending.length;
-          const snapshot = JSON.parse(JSON.stringify(appState));
-          let res;
-          try {
-            res = await casPush(snapshot);
-          } catch (e) {
-            console.error("Errore salvataggio Supabase:", e && e.message ? e.message : e);
-            lastSyncErrorText = formatErr(e);
-            setSyncError(true);
-            attempts += 1;
-            if (attempts > 6) break;
-            await sleep(1500);
-            continue;
-          }
-          if (res.ok) {
-            remoteVersion = res.version;
-            pending.splice(0, n);
-            setSyncError(false);
-            attempts = 0;
+        const r = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return await r.json();
+      } finally {
+        if (t) clearTimeout(t);
+      }
+    }
+
+    // ==========================================
+    // GEOCODIFICA (Nominatim / OpenStreetMap, gratuito: 1 richiesta al secondo)
+    // ==========================================
+    async function nominatim(params) {
+      const q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
+      const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=it&accept-language=it&" + q;
+      const r = await fetchJson(url, 12000);
+      return r && r[0] ? { lat: +r[0].lat, lon: +r[0].lon } : null;
+    }
+
+    function geoKey(s) { return fullAddress(s).toLowerCase().replace(/\s+/g, " "); }
+
+    async function geocodeText(s) {
+      const attempts = [];
+      const st = ((s.civic ? s.civic + " " : "") + s.street).trim();
+      if (s.street && s.city) {
+        const p = { street: st, city: s.city };
+        if (s.cap) p.postalcode = s.cap;
+        attempts.push(p);
+        attempts.push({ q: s.street + (s.civic ? " " + s.civic : "") + ", " + (s.cap ? s.cap + " " : "") + s.city + ", Italia" });
+        attempts.push({ q: s.street + ", " + s.city + ", Italia" });
+      } else if (s.street) {
+        attempts.push({ q: fullAddress(s) + ", Italia" });
+      }
+      for (let i = 0; i < attempts.length; i++) {
+        const r = await nominatim(attempts[i]);
+        if (r) return r;
+        await sleep(1100);
+      }
+      return null;
+    }
+
+    let geoBusy = false;
+    async function geocodeAll() {
+      if (geoBusy) return;
+      geoBusy = true;
+      try {
+        for (;;) {
+          const s = state.stops.find(function (x) { return x.geo === "pending" && x.status !== "done"; });
+          if (!s) break;
+          const key = geoKey(s);
+          if (geoCache[key]) {
+            s.lat = geoCache[key].lat; s.lon = geoCache[key].lon; s.geo = "ok";
           } else {
-            const latest = await fetchRemoteRow();
-            attempts += 1;
-            if (!latest) { if (attempts > 6) break; await sleep(1500); continue; }
-            rebaseOn(latest);
-            if (attempts > 25) break;
+            let r = null;
+            try { r = await geocodeText(s); }
+            catch (e) { showToast("Posizione indirizzi: rete assente, riprovo più tardi"); break; }
+            if (r) { s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; geoCache[key] = r; saveGeoCache(); }
+            else { s.geo = "fail"; }
+            await sleep(1100);
           }
+          saveState();
+          renderAll();
         }
       } finally {
-        flushing = false;
-      }
-      if (pending.length && !retryTimer) {
-        retryTimer = setTimeout(function () { retryTimer = null; flush(); }, 4000);
-      }
-      if (deferredRow) {
-        const r = deferredRow;
-        deferredRow = null;
-        onRemoteRow(r);
+        geoBusy = false;
       }
     }
 
-    async function pollRemote() {
-      if (!supabaseClient || flushing || document.hidden) return;
-      try {
-        const res = await supabaseClient
-          .from(SUPABASE_TABLE)
-          .select("version")
-          .eq("id", SUPABASE_ROW_ID)
-          .maybeSingle();
-        if (res.error) { lastSyncErrorText = formatErr(res.error); setSyncError(true); return; }
-        setSyncError(false);
-        if (!res.data) return;
-        const v = Number(res.data.version);
-        if (remoteVersion === null || v > remoteVersion) {
-          const row = await fetchRemoteRow();
-          if (row && row.version !== null) onRemoteRow(row);
-        }
-      } catch (e) {
-        lastSyncErrorText = formatErr(e);
-        setSyncError(true);
-      }
+    function getPosition(timeoutMs) {
+      return new Promise(function (resolve, reject) {
+        if (!navigator.geolocation) { reject(new Error("GPS non disponibile")); return; }
+        navigator.geolocation.getCurrentPosition(
+          function (p) { resolve({ lat: p.coords.latitude, lon: p.coords.longitude }); },
+          function (e) { reject(e); },
+          { enableHighAccuracy: true, timeout: timeoutMs || 9000, maximumAge: 20000 }
+        );
+      });
     }
 
-    async function initSupabaseRealtime() {
-      renderTopbar();
-      renderAdminAuthUi();
-      if (!isSupabaseConfigured()) return;
+    // ==========================================
+    // DISTANZE: OSRM (strade vere) o stima in linea d'aria
+    // ==========================================
+    function distM(a, b) {
+      const R = 6371000, t = Math.PI / 180;
+      const dLat = (b.lat - a.lat) * t, dLon = (b.lon - a.lon) * t;
+      const x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(a.lat * t) * Math.cos(b.lat * t) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return 2 * R * Math.asin(Math.sqrt(x));
+    }
 
-      try {
-        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-          global: { fetch: plainFetch }
-        });
-
-        const row = await fetchRemoteRow();
-        if (row && row.version !== null) {
-          rebaseOn(row);
-        } else if (row) {
-          // tabella vuota: carico lo stato locale come stato iniziale
-          pending.push(function () { return true; });
-          flush();
+    function haversineMatrix(points) {
+      const n = points.length, dur = [], dist = [];
+      for (let i = 0; i < n; i++) {
+        dur.push(new Array(n).fill(0)); dist.push(new Array(n).fill(0));
+        for (let j = 0; j < n; j++) {
+          if (i === j) continue;
+          const d = distM(points[i], points[j]) * ROAD_FACTOR;
+          dist[i][j] = d; dur[i][j] = d / AVG_SPEED_MS;
         }
+      }
+      return { dur: dur, dist: dist, source: "stimate" };
+    }
 
-        supabaseClient
-          .channel("baiacarico-" + CLIENT_ID)
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: SUPABASE_TABLE, filter: "id=eq." + SUPABASE_ROW_ID },
-            function (change) {
-              const r = change && change.new;
-              if (r && r.payload && typeof r.payload === "object" && r.version !== undefined) {
-                onRemoteRow({ payload: r.payload, version: Number(r.version) });
-              }
+    async function osrmMatrix(points, onProgress) {
+      const n = points.length, B = 40;
+      const dur = [], dist = [];
+      for (let i = 0; i < n; i++) { dur.push(new Array(n).fill(null)); dist.push(new Array(n).fill(null)); }
+      const blocks = Math.ceil(n / B) * Math.ceil(n / B);
+      let done = 0;
+      for (let i0 = 0; i0 < n; i0 += B) {
+        for (let j0 = 0; j0 < n; j0 += B) {
+          const rows = points.slice(i0, i0 + B), cols = points.slice(j0, j0 + B);
+          const coords = rows.concat(cols).map(function (p) { return p.lon.toFixed(6) + "," + p.lat.toFixed(6); }).join(";");
+          const src = rows.map(function (_, k) { return k; }).join(";");
+          const dst = cols.map(function (_, k) { return rows.length + k; }).join(";");
+          const url = "https://router.project-osrm.org/table/v1/driving/" + coords +
+            "?sources=" + src + "&destinations=" + dst + "&annotations=duration,distance";
+          const data = await fetchJson(url, 20000);
+          if (!data || data.code !== "Ok" || !data.durations || !data.distances) throw new Error("OSRM non valido");
+          for (let r = 0; r < rows.length; r++) {
+            for (let c = 0; c < cols.length; c++) {
+              dur[i0 + r][j0 + c] = data.durations[r][c];
+              dist[i0 + r][j0 + c] = data.distances[r][c];
             }
-          )
-          .subscribe(function (status) {
-            realtimeConnected = status === "SUBSCRIBED";
-            if (realtimeConnected) pollRemote();
-            renderTopbar();
-          });
-
-        setInterval(pollRemote, POLL_MS);
-        document.addEventListener("visibilitychange", function () { if (!document.hidden) pollRemote(); });
-        window.addEventListener("online", function () { flush(); pollRemote(); });
-      } catch (err) {
-        console.error("Errore inizializzazione Supabase:", err);
-        setSyncError(true);
+          }
+          done++;
+          if (onProgress) onProgress(done, blocks);
+          if (done < blocks) await sleep(700);
+        }
       }
+      // celle non raggiungibili: stima in linea d'aria
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          if (i === j) { dur[i][j] = 0; dist[i][j] = 0; continue; }
+          if (dur[i][j] == null || dist[i][j] == null) {
+            const d = distM(points[i], points[j]) * ROAD_FACTOR;
+            dist[i][j] = d; dur[i][j] = d / AVG_SPEED_MS;
+          }
+        }
+      }
+      return { dur: dur, dist: dist, source: "stradali" };
     }
 
-    function refreshCurrentVisibleView() {
-      renderAdminAuthUi();
-      if (!currentUser) return;
-      if (currentUser.role === "driver") {
-        const drv = appState.drivers.find(function (d) { return d.id === currentUser.driverId; });
-        if (!drv) {
-          logoutUser();
-          openBlockModal("Accesso rimosso", "Il tuo accesso è stato eliminato dal Gestionale Capo. Per rientrare devi registrarti di nuovo.");
-          return;
-        }
-        if (!drv.active) {
-          logoutUser();
-          openBlockModal("Accesso Sospeso", "Il tuo accesso corriere è stato sospeso dal Gestionale Capo.");
-          return;
-        }
-        const isHidden = function (id) { return document.getElementById(id).classList.contains("hidden"); };
-        const onVan = !isHidden("viewSelectVan");
-        const onRoute = !isHidden("viewSelectRoute");
-        const onApp = !isHidden("viewDriverApp");
-        const sess = getMyActiveSession();
-        const asg = appState.assignments.find(function (a) { return a.driverId === currentUser.driverId; });
-
-        if (sess) {
-          currentUser.vanId = sess.vanId;
-          currentUser.route = sess.route;
-          if (onApp) renderDriverApp();
-          else if (onVan || onRoute) goToDriverStart();
-        } else if (onApp) {
-          if (!asg || !asg.route) {
-            showToast("Furgone o giro non più assegnati: riscegli");
-            goToDriverStart();
-          } else {
-            currentUser.vanId = asg.vanId;
-            currentUser.route = asg.route;
-            renderDriverApp();
-          }
-        } else if (onRoute) {
-          if (!asg || asg.vanId !== currentUser.vanId) {
-            showToast("Il furgone non è più assegnato a te: riscegli");
-            goToSelectVan();
-          } else {
-            renderRouteScreen();
-          }
-        } else if (onVan) {
-          goToSelectVan();
-        }
-      } else if (currentUser.role === "admin") {
-        if (!document.getElementById("viewAdminPanel").classList.contains("hidden")) {
-          renderAdminPanel();
-        }
-      }
+    async function buildMatrix(points, onProgress) {
+      if (points.length < 2) return haversineMatrix(points);
+      try { return await osrmMatrix(points, onProgress); }
+      catch (e) { return haversineMatrix(points); }
     }
 
     // ==========================================
-    // UI DI BASE
+    // OTTIMIZZAZIONE: un furgone, fasce orarie + chilometri
+    //   P = { n, dur, dist, ws[], we[], svc, startMin, hasEnd }
+    //   indici matrice: 0 = partenza, 1..n = consegne, n+1 = chiusura giro
     // ==========================================
-    function getVanStyle(vanId) {
-      if (JOLLY_STYLES[vanId]) return JOLLY_STYLES[vanId];
-      const found = appState.vans.find(function (v) { return v.id === vanId; });
-      const idx = found ? (found.colorIndex % DISTINCT_PALETTE.length) : 0;
-      return DISTINCT_PALETTE[idx];
+    function simulate(seq, P, detail) {
+      let prev = 0, t = P.startMin, late = 0, early = 0, dist = 0, drive = 0;
+      const arr = detail ? [] : null;
+      for (let i = 0; i < seq.length; i++) {
+        const k = seq[i], j = k + 1;
+        const d = P.dur[prev][j] / 60;
+        t += d; drive += d; dist += P.dist[prev][j];
+        const ws = P.ws[k], we = P.we[k];
+        const a = t;
+        let lateBy = 0, earlyBy = 0;
+        if (we != null && t > we) { lateBy = t - we; late += lateBy; }
+        if (ws != null && t < ws) { earlyBy = ws - t; early += earlyBy; t = ws; }
+        if (detail) arr.push({ k: k, arr: a, lateBy: lateBy, earlyBy: earlyBy });
+        t += P.svc;
+        prev = j;
+      }
+      if (P.hasEnd) {
+        const j = P.n + 1;
+        t += P.dur[prev][j] / 60; drive += P.dur[prev][j] / 60; dist += P.dist[prev][j];
+      }
+      const cost = W_LATE * late + W_EARLY * early + drive + W_KM * dist / 1000;
+      return detail ? { cost: cost, late: late, early: early, dist: dist, drive: drive, endT: t, arr: arr } : cost;
     }
 
-    function renderVanBadgeHtml(vanId, routeText) {
-      const st = getVanStyle(vanId);
-      const label = String(vanId).startsWith("Jolly") ? escapeHtml(vanId) : "#" + escapeHtml(vanId);
-      const extra = routeText ? " • " + escapeHtml(routeText) : "";
-      return '<span class="van-badge" style="background:' + st.bg + ';color:' + st.text + ';">' + label + extra + '</span>';
+    function localSearch(seq, P, deadline) {
+      let best = simulate(seq, P);
+      let improved = true;
+      while (improved && Date.now() < deadline) {
+        improved = false;
+        // sposta un gruppo di 1-3 consegne in un'altra posizione
+        for (let len = 1; len <= 3 && !improved; len++) {
+          for (let i = 0; i + len <= seq.length && !improved; i++) {
+            const seg = seq.slice(i, i + len);
+            const rest = seq.slice(0, i).concat(seq.slice(i + len));
+            for (let j = 0; j <= rest.length; j++) {
+              if (j === i) continue;
+              const cand = rest.slice(0, j).concat(seg, rest.slice(j));
+              const c = simulate(cand, P);
+              if (c < best - 1e-9) { seq = cand; best = c; improved = true; break; }
+            }
+          }
+          if (Date.now() > deadline) break;
+        }
+        if (improved) continue;
+        // inverte un tratto (2-opt)
+        for (let i = 0; i < seq.length - 1 && !improved; i++) {
+          for (let j = i + 1; j < seq.length; j++) {
+            const cand = seq.slice(0, i).concat(seq.slice(i, j + 1).reverse(), seq.slice(j + 1));
+            const c = simulate(cand, P);
+            if (c < best - 1e-9) { seq = cand; best = c; improved = true; break; }
+          }
+        }
+        if (improved) continue;
+        // scambia due consegne
+        for (let i = 0; i < seq.length - 1 && !improved; i++) {
+          for (let j = i + 1; j < seq.length; j++) {
+            const cand = seq.slice();
+            const tmp = cand[i]; cand[i] = cand[j]; cand[j] = tmp;
+            const c = simulate(cand, P);
+            if (c < best - 1e-9) { seq = cand; best = c; improved = true; break; }
+          }
+        }
+      }
+      return { seq: seq, cost: best };
     }
 
+    function perturb(seq) {
+      const s = seq.slice();
+      if (s.length < 4) return s;
+      for (let r = 0; r < 2; r++) {
+        const i = Math.floor(Math.random() * s.length);
+        const len = 1 + Math.floor(Math.random() * Math.min(4, s.length - 1));
+        const seg = s.splice(i, len);
+        const j = Math.floor(Math.random() * (s.length + 1));
+        Array.prototype.splice.apply(s, [j, 0].concat(seg));
+      }
+      return s;
+    }
+
+    function solveRoute(P, budgetMs) {
+      const n = P.n;
+      if (n === 0) return [];
+      const idx = [];
+      for (let i = 0; i < n; i++) idx.push(i);
+
+      // partenza 1: per fine fascia (chi scade prima va prima)
+      const key = function (k) { return P.we[k] != null ? P.we[k] : (P.ws[k] != null ? P.ws[k] + 120 : 1e6); };
+      const a = idx.slice().sort(function (x, y) { return key(x) - key(y) || (P.ws[x] || 0) - (P.ws[y] || 0); });
+      // partenza 2: vicino più vicino
+      const b = [];
+      const left = idx.slice();
+      let cur = 0;
+      while (left.length) {
+        let bi = 0, bd = Infinity;
+        for (let i = 0; i < left.length; i++) {
+          const d = P.dur[cur][left[i] + 1];
+          if (d < bd) { bd = d; bi = i; }
+        }
+        const k = left.splice(bi, 1)[0];
+        b.push(k); cur = k + 1;
+      }
+
+      const deadline = Date.now() + budgetMs;
+      let best = localSearch(simulate(a, P) <= simulate(b, P) ? a : b, P, deadline);
+      let noGain = 0;
+      const maxNoGain = n <= 12 ? 25 : 80;
+      while (Date.now() < deadline && noGain < maxNoGain && n >= 4) {
+        const cand = localSearch(perturb(best.seq), P, deadline);
+        if (cand.cost < best.cost - 1e-9) { best = cand; noGain = 0; } else { noGain++; }
+      }
+      return best.seq;
+    }
+
+    // ==========================================
+    // INTERFACCIA: avvisi, finestre
+    // ==========================================
+    let toastTimer = null;
     function showToast(msg) {
       const t = document.getElementById("toast");
-      t.textContent = msg;
-      t.classList.remove("hidden");
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(function () { t.classList.add("hidden"); }, 2500);
+      t.textContent = msg; t.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.classList.add("hidden"); }, 2800);
     }
+    function showBusy(msg) { document.getElementById("busyText").textContent = msg || "Attendi…"; document.getElementById("busy").classList.remove("hidden"); }
+    function hideBusy() { document.getElementById("busy").classList.add("hidden"); }
 
-    function openBlockModal(title, message) {
-      const backdrop = document.getElementById("modalBackdrop");
-      const box = document.getElementById("modalBox");
-      box.className = "modal-box modal-error";
-      document.getElementById("modalTitle").textContent = "⛔ " + title;
-      document.getElementById("modalBody").innerHTML = message;
-      document.getElementById("modalActions").innerHTML =
-        '<button type="button" class="btn btn-danger" onclick="closeModal()">Ho capito, torno indietro</button>';
-      backdrop.classList.remove("hidden");
-    }
-
-    function openConfirmModal(title, message, confirmText, onConfirm) {
-      const backdrop = document.getElementById("modalBackdrop");
-      const box = document.getElementById("modalBox");
-      box.className = "modal-box";
+    function showModal(title, bodyHtml, actions, isError) {
       document.getElementById("modalTitle").textContent = title;
-      document.getElementById("modalBody").innerHTML = message;
-      document.getElementById("modalActions").innerHTML =
-        '<button type="button" class="btn btn-ghost btn-sm" onclick="closeModal()">No, lascia così</button>' +
-        '<button type="button" class="btn btn-danger btn-sm" id="modalConfirmYes">' + escapeHtml(confirmText) + '</button>';
-      document.getElementById("modalConfirmYes").onclick = function () {
-        closeModal();
-        onConfirm();
-      };
-      backdrop.classList.remove("hidden");
-    }
-
-    function closeModal() {
-      document.getElementById("modalBackdrop").classList.add("hidden");
-    }
-
-    function showOnlyView(viewId) {
-      if (viewId === "viewDriverApp") startGps(false); else stopGps();
-      if (currentUser) saveSession();
-      ["viewAuth", "viewSelectVan", "viewSelectRoute", "viewDriverApp", "viewAdminPanel"].forEach(function (id) {
-        document.getElementById(id).classList.toggle("hidden", id !== viewId);
+      document.getElementById("modalBody").innerHTML = bodyHtml;
+      document.getElementById("modalBox").className = "modal-box" + (isError ? " modal-error" : "");
+      const box = document.getElementById("modalActions");
+      box.innerHTML = "";
+      (actions || [{ label: "OK", cls: "btn-primary" }]).forEach(function (a) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-sm " + (a.cls || "btn-ghost");
+        b.textContent = a.label;
+        b.onclick = function () {
+          if (a.keepOpen) { if (a.onClick) a.onClick(); return; }
+          closeModal();
+          if (a.onClick) a.onClick();
+        };
+        box.appendChild(b);
       });
-      renderTopbar();
+      document.getElementById("modalBackdrop").classList.remove("hidden");
+    }
+    function closeModal() { document.getElementById("modalBackdrop").classList.add("hidden"); }
+
+    // ==========================================
+    // ELENCO FERMATE
+    // ==========================================
+    function windowText(s) {
+      return s.wsMin != null ? minToStr(s.wsMin) + " – " + minToStr(s.weMin) : "Senza fascia";
     }
 
-    function renderTopbar() {
-      const bar = document.getElementById("topbarActions");
-      const configured = isSupabaseConfigured();
-      let syncTag;
-      if (!configured) syncTag = '<span class="pill-btn danger">Solo locale ⚠</span>';
-      else if (syncError) syncTag = '<button type="button" class="pill-btn danger" onclick="showSyncError()">Offline ⓘ</button>';
-      else if (realtimeConnected) syncTag = '<span class="pill-btn live">Live ●</span>';
-      else syncTag = '<span class="pill-btn">Sync ' + (POLL_MS / 1000) + 's</span>';
+    function stopClass(s) {
+      if (s.status === "done") return "done";
+      if (s.status === "failed") return "failed";
+      if (s.eta == null) return "";
+      if (s.lateBy > 0.5) return "late";
+      if (s.earlyBy > 0.5) return "early";
+      return "ok";
+    }
 
-      const warn = document.getElementById("syncWarn");
-      if (warn) warn.classList.toggle("hidden", configured);
+    function etaHtml(s) {
+      if (s.status !== "todo" || s.eta == null) return "";
+      if (s.lateBy > 0.5) return '<div class="stop-eta late">Arrivo previsto ' + minToStr(s.eta) + ' · in ritardo di ' + Math.round(s.lateBy) + ' min</div>';
+      if (s.earlyBy > 0.5) return '<div class="stop-eta early">Arrivo previsto ' + minToStr(s.eta) + ' · fascia dalle ' + minToStr(s.wsMin) + ', attesa ' + Math.round(s.earlyBy) + ' min</div>';
+      return '<div class="stop-eta ok">Arrivo previsto ' + minToStr(s.eta) + '</div>';
+    }
 
-      if (!currentUser) {
-        bar.innerHTML = syncTag;
-        return;
+    function stopHtml(s, idx, isNext) {
+      const cls = ["stop", stopClass(s), isNext ? "next" : ""].join(" ");
+      const full = s.labelsTotal > 0 && s.labelsDone >= s.labelsTotal;
+      const bell = s.doorbell.length ? '<div class="stop-bell">🔔 Campanello: ' + escapeHtml(s.doorbell.join(", ")) + '</div>' : "";
+      const geo = s.geo === "fail" ? '<div class="stop-geo">⚠ Indirizzo non trovato sulla mappa: controllalo (✎)</div>' :
+        (s.geo === "pending" && s.status === "todo" ? '<div class="stop-geo">Cerco la posizione…</div>' : "");
+      const phone = s.phone
+        ? '<a class="btn btn-ghost" href="tel:' + escapeHtml(s.phone) + '">📞 ' + escapeHtml(formatPhone(s.phone)) + '</a>'
+        : '<button type="button" class="btn btn-ghost" disabled>📞 Nessun numero</button>';
+      let h = '<div class="' + cls + '">';
+      h += '<div class="stop-top">';
+      if (s.status === "todo" && s.rank != null) h += '<span class="tag seq">' + (idx + 1) + '°</span>';
+      h += '<span class="stop-no">[' + escapeHtml(s.stopNo || "?") + ']</span>';
+      h += '<span class="stop-order">#' + escapeHtml(s.orderId || "?") + '</span>';
+      if (s.isNew) h += '<span class="tag new">Nuovo</span>';
+      if (s.labelsTotal > 0) {
+        h += '<button type="button" class="labels-btn' + (full ? " full" : "") + '" onclick="bumpLabels(' + s.id + ')">' + s.labelsDone + '/' + s.labelsTotal + ' etichette</button>';
       }
-      if (currentUser.role === "admin") {
-        bar.innerHTML =
-          syncTag +
-          '<span class="pill-btn admin">Modalità Capo</span>' +
-          '<button type="button" class="pill-btn danger" onclick="logoutUser()">Esci</button>';
+      h += '</div>';
+      h += '<div class="stop-win">🕒 ' + escapeHtml(windowText(s)) + '</div>';
+      h += etaHtml(s);
+      h += '<div class="stop-name">' + escapeHtml(s.name || "(senza nome)") + '</div>';
+      h += '<div class="stop-addr">' + escapeHtml(fullAddress(s)) + '</div>';
+      h += bell;
+      if (s.note) h += '<div class="stop-note">📝 ' + escapeHtml(s.note) + '</div>';
+      h += geo;
+      if (s.status === "todo") {
+        h += '<div class="stop-actions"><a class="btn btn-primary" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener">🧭 Naviga</a>' + phone + '</div>';
+        h += '<div class="stop-foot">' +
+          '<button type="button" class="btn btn-success" onclick="setStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
+          '<button type="button" class="btn btn-ghost" onclick="setStatus(' + s.id + ',\'failed\')">✗ Non consegnata</button>' +
+          '<button type="button" class="btn btn-ghost" style="flex:0 0 52px;" onclick="editStop(' + s.id + ')">✎</button></div>';
       } else {
-        bar.innerHTML =
-          syncTag +
-          '<button type="button" class="pill-btn admin" onclick="switchToAdminFromDriver()">Gestionale</button>' +
-          '<button type="button" class="pill-btn danger" onclick="logoutUser()">Esci</button>';
+        h += '<div class="stop-foot"><button type="button" class="btn btn-ghost" onclick="setStatus(' + s.id + ',\'todo\')">↩ Rimetti da fare</button>' +
+          '<button type="button" class="btn btn-ghost" style="flex:0 0 52px;" onclick="editStop(' + s.id + ')">✎</button></div>';
       }
+      h += '</div>';
+      return h;
     }
 
-    function switchAuthRole(role) {
-      const isDriver = role === "driver";
-      document.getElementById("tabModeDriver").classList.toggle("active", isDriver);
-      document.getElementById("tabModeAdmin").classList.toggle("active", !isDriver);
-      document.getElementById("tabModeAdmin").classList.toggle("admin-tab", !isDriver);
-      document.getElementById("authDriverBox").classList.toggle("hidden", !isDriver);
-      document.getElementById("authAdminBox").classList.toggle("hidden", isDriver);
+    function renderSummary() {
+      const todo = state.stops.filter(function (s) { return s.status === "todo"; });
+      const done = state.stops.filter(function (s) { return s.status === "done"; });
+      const failed = state.stops.filter(function (s) { return s.status === "failed"; });
+      const lateN = todo.filter(function (s) { return s.lateBy > 0.5; }).length;
+      const noGeo = todo.filter(function (s) { return s.geo === "fail"; }).length;
+      let h = '<div class="card"><h2>Giro di oggi</h2>';
+      h += '<div class="sum-row">';
+      h += '<span class="sum-chip">Da fare ' + todo.length + '</span>';
+      h += '<span class="sum-chip ok">Consegnate ' + done.length + '</span>';
+      if (failed.length) h += '<span class="sum-chip bad">Non consegnate ' + failed.length + '</span>';
+      if (lateN) h += '<span class="sum-chip bad">In ritardo ' + lateN + '</span>';
+      if (noGeo) h += '<span class="sum-chip warn">Senza posizione ' + noGeo + '</span>';
+      h += '</div>';
+      if (state.opt) {
+        h += '<div class="sum-row"><span class="sum-chip">' + (state.opt.km).toFixed(1) + ' km</span>' +
+          '<span class="sum-chip">Guida ' + fmtDuration(state.opt.driveMin) + '</span>' +
+          '<span class="sum-chip">Fine giro ~' + minToStr(state.opt.endT) + '</span>' +
+          '<span class="sum-chip">Distanze ' + escapeHtml(state.opt.source) + '</span></div>';
+      } else if (todo.length > 1) {
+        h += '<p class="sub" style="margin:10px 0 0;">Premi ⚡ Ottimizza per ordinare il giro: prima le fasce orarie, poi i chilometri.</p>';
+      }
+      h += '</div>';
+      document.getElementById("summaryBox").innerHTML = h;
     }
 
-    function toggleDriverAuthMode(mode) {
-      const isLogin = mode === "login";
-      document.getElementById("driverLoginForm").classList.toggle("hidden", !isLogin);
-      document.getElementById("driverRegisterForm").classList.toggle("hidden", isLogin);
-      document.getElementById("btnShowLogin").className = isLogin ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm";
-      document.getElementById("btnShowRegister").className = !isLogin ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm";
-    }
-
-    function renderAdminAuthUi() {
-      const needsSetup = !appState.adminAuth;
-      const wrap = document.getElementById("adminPinConfirmWrap");
-      if (wrap) wrap.classList.toggle("hidden", !needsSetup);
-      const hint = document.getElementById("adminAuthHint");
-      if (hint) {
-        hint.textContent = needsSetup
-          ? "Primo accesso: crea il PIN del Gestionale (almeno 6 caratteri) e conservalo. Solo chi lo conosce potrà aprire il Control Room."
-          : "Controllo banchina in tempo reale, sblocco mezzi, gestione furgoni, camion e accessi.";
-      }
-      const btn = document.getElementById("adminLoginBtn");
-      if (btn) btn.textContent = needsSetup ? "Crea PIN e apri Control Room" : "Apri Control Room";
-    }
-
-    // ==========================================
-    // ACCESSI
-    // ==========================================
-    async function handleDriverLogin() {
-      if (isAuthLocked()) return;
-      const u = document.getElementById("loginUser").value.trim().toLowerCase();
-      const p = document.getElementById("loginPass").value.trim();
-      if (!u || !p) {
-        openBlockModal("Dati mancanti", "Inserisci sia il nome utente che la password.");
-        return;
-      }
-      const drv = appState.drivers.find(function (d) { return d.username.toLowerCase() === u; });
-      let valid = false;
-      try {
-        if (drv && drv.cred) valid = await verifyCredential(p, drv.cred);
-        else if (drv && typeof drv.password === "string") valid = drv.password === p; // profili vecchi
-      } catch (e) {
-        cryptoUnavailableModal();
-        return;
-      }
-      if (!drv || !valid) {
-        registerAuthFail();
-        openBlockModal("Accesso non riuscito", "Nome utente o password non corretti, oppure profilo non registrato.");
-        return;
-      }
-      if (!drv.active) {
-        openBlockModal("Accesso Sospeso", "Il tuo profilo è stato disabilitato dal Gestionale Capo.");
-        return;
-      }
-      authFails = 0;
-      if (!drv.cred) {
-        // aggiorno un profilo vecchio: la password in chiaro viene sostituita da un hash
-        try {
-          const cred = await makeCredential(p);
-          mutate(function (st) {
-            const d = st.drivers.find(function (x) { return x.id === drv.id; });
-            if (!d) return false;
-            d.cred = cred;
-            delete d.password;
-          });
-        } catch (e) {}
-      }
-      enterDriverSession(drv);
-    }
-
-    async function handleDriverRegister() {
-      const name = document.getElementById("regName").value.trim();
-      const u = document.getElementById("regUser").value.trim().toLowerCase();
-      const p = document.getElementById("regPass").value.trim();
-      if (!name || !u || !p) {
-        openBlockModal("Compila tutti i campi", "Inserisci nome, username e password.");
-        return;
-      }
-      if (p.length < 4) {
-        openBlockModal("Password troppo corta", "Usa almeno 4 caratteri.");
-        return;
-      }
-      let cred;
-      try {
-        cred = await makeCredential(p);
-      } catch (e) {
-        cryptoUnavailableModal();
-        return;
-      }
-      const newDrv = { id: "drv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), name: name, username: u, cred: cred, active: true };
-      const ok = mutate(function (st) {
-        if (st.drivers.some(function (d) { return d.username.toLowerCase() === u; })) return false;
-        st.drivers.push(newDrv);
-      });
-      if (!ok) {
-        openBlockModal("Nome utente già usato", "Scegli un altro nome utente.");
-        return;
-      }
-      enterDriverSession(newDrv);
-    }
-
-    function enterDriverSession(drv) {
-      currentUser = { role: "driver", driverId: drv.id, name: drv.name, vanId: null, route: null };
-      goToDriverStart();
-    }
-
-    // Porta il corriere alla schermata giusta in base a ciò che ha già scelto
-    function goToDriverStart() {
-      const sess = getMyActiveSession();
-      const asg = appState.assignments.find(function (a) { return a.driverId === currentUser.driverId; });
-      currentUser.vanId = sess ? sess.vanId : (asg ? asg.vanId : null);
-      currentUser.route = sess ? sess.route : (asg ? asg.route : null);
-      if (currentUser.vanId && currentUser.route) openDriverApp();
-      else if (currentUser.vanId) { renderRouteScreen(); showOnlyView("viewSelectRoute"); }
-      else goToSelectVan();
-    }
-
-    async function handleAdminLogin() {
-      if (isAuthLocked()) return;
-      const pin = document.getElementById("adminPinInput").value.trim();
-      try {
-        if (!appState.adminAuth) {
-          const conf = document.getElementById("adminPinConfirm").value.trim();
-          if (pin.length < 6) {
-            openBlockModal("PIN troppo corto", "Il PIN deve avere almeno 6 caratteri.");
-            return;
-          }
-          if (pin !== conf) {
-            openBlockModal("PIN diversi", "Il PIN e la conferma non coincidono.");
-            return;
-          }
-          const cred = await makeCredential(pin);
-          const ok = mutate(function (st) {
-            if (st.adminAuth) return false;
-            st.adminAuth = cred;
-          });
-          if (!ok) {
-            renderAdminAuthUi();
-            openBlockModal("PIN già creato", "Qualcuno ha già impostato il PIN. Inseriscilo per accedere.");
-            return;
-          }
-        } else {
-          const valid = await verifyCredential(pin, appState.adminAuth);
-          if (!valid) {
-            registerAuthFail();
-            openBlockModal("PIN Errato", "Il PIN del Gestionale Capo non è corretto.");
-            return;
-          }
-        }
-      } catch (e) {
-        cryptoUnavailableModal();
-        return;
-      }
-      authFails = 0;
-      document.getElementById("adminPinInput").value = "";
-      document.getElementById("adminPinConfirm").value = "";
-      currentUser = { role: "admin", name: "Capo / Coordinatore" };
-      openAdminPanel();
-    }
-
-    function switchToAdminFromDriver() {
-      if (!appState.adminAuth) {
-        openBlockModal("PIN non ancora creato", "Esci e crea il PIN dalla scheda <strong>Gestionale Capo</strong>.");
-        return;
-      }
-      const backdrop = document.getElementById("modalBackdrop");
-      const box = document.getElementById("modalBox");
-      box.className = "modal-box";
-      document.getElementById("modalTitle").textContent = "PIN Gestionale Capo";
-      document.getElementById("modalBody").innerHTML =
-        '<p style="margin:0 0 10px 0;color:#cbd5e1;font-size:0.9rem;">Inserisci il PIN per aprire la Control Room.</p>' +
-        '<input type="password" id="switchAdminPinInput" placeholder="PIN" />';
-      document.getElementById("modalActions").innerHTML =
-        '<button type="button" class="btn btn-ghost btn-sm" onclick="closeModal()">Annulla</button>' +
-        '<button type="button" class="btn btn-warning btn-sm" onclick="confirmSwitchToAdmin()">Conferma</button>';
-      backdrop.classList.remove("hidden");
-    }
-
-    async function confirmSwitchToAdmin() {
-      if (Date.now() < authLockUntil) { closeModal(); isAuthLocked(); return; }
-      const input = document.getElementById("switchAdminPinInput");
-      const pin = input ? input.value.trim() : "";
-      let valid = false;
-      try {
-        valid = await verifyCredential(pin, appState.adminAuth);
-      } catch (e) {
-        closeModal();
-        cryptoUnavailableModal();
-        return;
-      }
-      closeModal();
-      if (!valid) {
-        registerAuthFail();
-        openBlockModal("PIN Errato", "Il PIN inserito non è corretto.");
-        return;
-      }
-      authFails = 0;
-      currentUser = { role: "admin", name: "Capo / Coordinatore" };
-      openAdminPanel();
-    }
-
-    function logoutUser() {
-      if (currentUser && currentUser.role === "driver") {
-        const id = currentUser.driverId;
-        const idle = appState.assignments.some(function (a) { return a.driverId === id; }) &&
-                     !appState.activeSessions.some(function (x) { return x.driverId === id; });
-        if (idle) {
-          mutate(function (st) {
-            st.assignments = st.assignments.filter(function (a) { return a.driverId !== id; });
-          });
-        }
-      }
-      currentUser = null;
-      clearSession();
-      ["loginUser", "loginPass", "regName", "regUser", "regPass", "adminPinInput", "adminPinConfirm"].forEach(function (id) {
-        const el = document.getElementById(id);
-        if (el) el.value = "";
-      });
-      showOnlyView("viewAuth");
-    }
-
-    // ==========================================
-    // SCELTA FURGONE / GIRO
-    // ==========================================
-    function goToSelectVan() {
-      document.getElementById("welcomeDriverTitle").textContent = "Ciao " + currentUser.name + "!";
-      const grid = document.getElementById("vanSelectionGrid");
-      grid.innerHTML = appState.vans.map(function (v) {
-        const st = getVanStyle(v.id);
-        const holder = vanTakenBy(appState, v.id, currentUser.driverId);
-        if (holder) {
-          return (
-            '<button type="button" class="van-card-btn" disabled style="background:' + st.bg + ';color:' + st.text + ';opacity:0.3;filter:grayscale(0.8);cursor:not-allowed;">' +
-            '<span>' + escapeHtml(v.id) + '</span>' +
-            '<small style="display:block;font-size:0.68rem;font-weight:700;margin-top:2px;">🔒 In uso: ' + escapeHtml(holder) + '</small>' +
-            '</button>'
-          );
-        }
-        return (
-          '<button type="button" class="van-card-btn" style="background:' + st.bg + ';color:' + st.text + ';" onclick="selectVan(\'' + escapeJsStr(v.id) + '\')">' +
-          '<span>' + escapeHtml(v.id) + '</span>' +
-          '</button>'
-        );
-      }).join("");
-      showOnlyView("viewSelectVan");
-    }
-
-    function selectVan(vanId) {
-      const me = { id: currentUser.driverId, name: currentUser.name };
-      const holder = vanTakenBy(appState, vanId, me.id);
-      if (holder) {
-        openBlockModal("Furgone già in uso", "Il furgone <strong>" + escapeHtml(vanId) + "</strong> è già stato scelto da <strong>" + escapeHtml(holder) + "</strong>. Scegline un altro.");
-        goToSelectVan();
-        return;
-      }
-      const ok = mutate(function (st) {
-        if (vanTakenBy(st, vanId, me.id)) return false;
-        st.assignments = st.assignments.filter(function (a) { return a.driverId !== me.id; });
-        st.assignments.push({ driverId: me.id, driverName: me.name, vanId: vanId, route: null });
-      });
-      if (!ok) {
-        openBlockModal("Furgone appena preso", "Un altro corriere ha scelto questo furgone un attimo prima di te. Scegline un altro.");
-        goToSelectVan();
-        return;
-      }
-      currentUser.vanId = vanId;
-      currentUser.route = null;
-      renderRouteScreen();
-      showOnlyView("viewSelectRoute");
-    }
-
-    function renderRouteScreen() {
-      document.getElementById("chosenVanBadge").innerHTML = renderVanBadgeHtml(currentUser.vanId);
-      const grid = document.getElementById("routeSelectionGrid");
-      grid.innerHTML = appState.routes.map(function (r) {
-        const holder = routeTakenBy(appState, r, currentUser.driverId);
-        if (holder) {
-          return (
-            '<button type="button" class="route-btn" disabled style="opacity:0.3;filter:grayscale(0.8);cursor:not-allowed;">' +
-            escapeHtml(r) +
-            '<br><small style="font-size:0.7rem;">🔒 In uso: ' + escapeHtml(holder) + '</small>' +
-            '</button>'
-          );
-        }
-        return '<button type="button" class="route-btn" onclick="selectRoute(\'' + escapeJsStr(r) + '\')">' + escapeHtml(r) + '</button>';
-      }).join("");
-    }
-
-    function selectRoute(routeName) {
-      const me = { id: currentUser.driverId, vanId: currentUser.vanId };
-      const holder = routeTakenBy(appState, routeName, me.id);
-      if (holder) {
-        openBlockModal("Giro già in uso", "<strong>" + escapeHtml(routeName) + "</strong> è già stato scelto da <strong>" + escapeHtml(holder) + "</strong>. Scegli un altro giro.");
-        renderRouteScreen();
-        return;
-      }
-      const ok = mutate(function (st) {
-        const a = st.assignments.find(function (x) { return x.driverId === me.id && x.vanId === me.vanId; });
-        if (!a) return false;
-        if (routeTakenBy(st, routeName, me.id)) return false;
-        a.route = routeName;
-      });
-      if (!ok) {
-        const stillMine = appState.assignments.some(function (x) { return x.driverId === me.id && x.vanId === me.vanId; });
-        openBlockModal("Scelta non riuscita", stillMine
-          ? "Un altro corriere ha scelto questo giro un attimo prima di te. Scegline un altro."
-          : "Il furgone non risulta più assegnato a te. Riscegli il furgone.");
-        if (stillMine) renderRouteScreen(); else goToSelectVan();
-        return;
-      }
-      currentUser.route = routeName;
-      openDriverApp();
-    }
-
-    function tryChangeVanOrRoute() {
-      if (getMyActiveSession()) {
-        openBlockModal(
-          "Carico già avviato!",
-          "Hai già iniziato i passaggi con questo mezzo. Completa prima <strong>4. Parto adesso</strong> oppure annulla l'ultimo passaggio."
-        );
-        return;
-      }
-      goToSelectVan();
-    }
-
-    function getMyActiveSession() {
-      if (!currentUser || currentUser.role !== "driver") return null;
-      return appState.activeSessions.find(function (s) { return s.driverId === currentUser.driverId; }) || null;
-    }
-
-    function getBayOccupiedCount() {
-      return bayCount(appState);
-    }
-
-    // ==========================================
-    // APP CORRIERE
-    // ==========================================
-    function openDriverApp() {
-      showOnlyView("viewDriverApp");
-      renderDriverApp();
-    }
-
-    function renderDriverApp() {
-      if (!currentUser || currentUser.role !== "driver") return;
-      document.getElementById("activeDriverName").textContent = currentUser.name;
-      document.getElementById("activeVanRouteBadge").innerHTML = renderVanBadgeHtml(currentUser.vanId, currentUser.route);
-
-      const occupied = getBayOccupiedCount();
-      const cap = appState.capacity;
-      const isFull = occupied >= cap;
-
-      const banner = document.getElementById("bayStatusBanner");
-      banner.className = isFull ? "bay-banner bay-full" : "bay-banner bay-free";
-      document.getElementById("bayStatusHeadline").textContent = isFull
-        ? "BAIA PIENA — ATTENDI AL PUNTO DI CARICO"
-        : "BAIA DISPONIBILE — POSTO LIBERO";
-      document.getElementById("bayStatusSub").textContent = isFull
-        ? "Nessun altro furgone può salire finché non parte qualcuno"
-        : "Puoi segnare l'arrivo e poi salire a caricare";
-      document.getElementById("bayStatusCounter").textContent = occupied + " / " + cap;
-
-      const sess = getMyActiveSession();
-      const step = sess ? sess.step : "NONE";
-      updateStepButtonsUI(step, sess, isFull);
-      document.getElementById("undoBox").classList.toggle("hidden", !sess);
-
-      renderLiveBayList();
-      renderHistoryList("historyLogList");
-    }
-
-    function updateStepButtonsUI(step, sess, isFull) {
-      const bArr = document.getElementById("btnStepArrived");
-      const bUp = document.getElementById("btnStepUp");
-      const bWait = document.getElementById("btnStepWait");
-      const bReady = document.getElementById("btnStepReady");
-      const bDep = document.getElementById("btnStepDepart");
-
-      [bArr, bUp, bWait, bReady, bDep].forEach(function (b) { b.className = "step-btn state-locked"; });
-      document.getElementById("tagStepArrived").textContent = "Bloccato";
-      document.getElementById("tagStepUp").textContent = "Bloccato";
-      document.getElementById("tagStepWait").textContent = "Bloccato";
-      document.getElementById("tagStepReady").textContent = "Bloccato";
-      document.getElementById("tagStepDepart").textContent = "Bloccato";
-
-      if (step === "NONE") {
-        bArr.className = "step-btn state-ready";
-        document.getElementById("tagStepArrived").textContent = "Tocca ora";
-      } else if (step === "ARRIVED") {
-        bArr.className = "step-btn state-done";
-        document.getElementById("tagStepArrived").textContent = "✓ " + formatShortClock(sess.timestamps.ARRIVED);
-        bUp.className = isFull ? "step-btn state-locked" : "step-btn state-ready";
-        document.getElementById("tagStepUp").textContent = isFull ? "Baia Piena" : "Tocca ora";
-      } else if (step === "UP") {
-        bArr.className = "step-btn state-done";
-        document.getElementById("tagStepArrived").textContent = "✓ " + formatShortClock(sess.timestamps.ARRIVED);
-        bUp.className = "step-btn state-done";
-        document.getElementById("tagStepUp").textContent = "✓ " + formatShortClock(sess.timestamps.UP);
-        bWait.className = "step-btn state-ready";
-        document.getElementById("tagStepWait").textContent = "Opzione A";
-        bReady.className = "step-btn state-ready";
-        document.getElementById("tagStepReady").textContent = "Opzione B";
-        bDep.className = "step-btn state-ready";
-        document.getElementById("tagStepDepart").textContent = "Tocca per uscire";
-      } else if (step === "WAIT") {
-        bArr.className = "step-btn state-done";
-        document.getElementById("tagStepArrived").textContent = "✓ " + formatShortClock(sess.timestamps.ARRIVED);
-        bUp.className = "step-btn state-done";
-        document.getElementById("tagStepUp").textContent = "✓ " + formatShortClock(sess.timestamps.UP);
-        bWait.className = "step-btn state-waiting";
-        document.getElementById("tagStepWait").textContent = "In attesa (" + minutesAgo(sess.timestamps.WAIT) + ")";
-        bReady.className = "step-btn state-ready";
-        document.getElementById("tagStepReady").textContent = "Sblocca ora";
-        bDep.className = "step-btn state-ready";
-        document.getElementById("tagStepDepart").textContent = "Tocca per uscire";
-      } else if (step === "LOADING") {
-        bArr.className = "step-btn state-done";
-        document.getElementById("tagStepArrived").textContent = "✓ " + formatShortClock(sess.timestamps.ARRIVED);
-        bUp.className = "step-btn state-done";
-        document.getElementById("tagStepUp").textContent = "✓ " + formatShortClock(sess.timestamps.UP);
-        if (sess.timestamps.WAIT) {
-          bWait.className = "step-btn state-done";
-          document.getElementById("tagStepWait").textContent = "✓ " + formatShortClock(sess.timestamps.WAIT);
-        }
-        bReady.className = "step-btn state-done";
-        document.getElementById("tagStepReady").textContent = "✓ " + formatShortClock(sess.timestamps.LOADING);
-        bDep.className = "step-btn state-ready";
-        document.getElementById("tagStepDepart").textContent = "Tocca per uscire";
-      }
-    }
-
-    function handleDriverStep(targetStep) {
-      const sess = getMyActiveSession();
-      const currentStep = sess ? sess.step : "NONE";
-      const occupied = getBayOccupiedCount();
-      const isFull = occupied >= appState.capacity;
-
-      if (
-        (targetStep === "ARRIVED" && currentStep !== "NONE") ||
-        (targetStep === "UP" && ["UP", "WAIT", "LOADING"].indexOf(currentStep) !== -1) ||
-        (targetStep === "WAIT" && ["WAIT", "LOADING"].indexOf(currentStep) !== -1) ||
-        (targetStep === "LOADING" && currentStep === "LOADING")
-      ) {
-        openBlockModal("Passaggio già registrato", "Hai già confermato questo passaggio. Usa <strong>Annulla ultimo passaggio</strong> se hai sbagliato.");
-        return;
-      }
-
-      if (targetStep === "UP" && currentStep === "NONE") {
-        openBlockModal("Passaggio mancante!", "Devi prima cliccare <strong>1. Sono nel punto di carico</strong>.");
-        return;
-      }
-
-      if (targetStep === "UP" && currentStep === "ARRIVED" && isFull) {
-        openBlockModal("Baia già occupata!", "Ci sono già <strong>" + occupied + " furgoni su " + appState.capacity + "</strong> in baia. Attendi che si liberi un posto.");
-        return;
-      }
-
-      if ((targetStep === "WAIT" || targetStep === "LOADING") && (currentStep === "NONE" || currentStep === "ARRIVED")) {
-        openBlockModal("Non sei ancora salito in baia!", "Completa prima <strong>1. Sono nel punto di carico</strong> e <strong>2. Salgo a caricare</strong>.");
-        return;
-      }
-
-      if (targetStep === "DEPART" && ["UP", "WAIT", "LOADING"].indexOf(currentStep) === -1) {
-        openBlockModal("Non sei ancora salito!", "Puoi segnare la partenza solo dopo aver fatto <strong>2. Salgo a caricare</strong>.");
-        return;
-      }
-
-      const now = Date.now();
-      const timeStr = formatClock(new Date(now));
-      const me = { driverId: currentUser.driverId, name: currentUser.name, vanId: currentUser.vanId, route: currentUser.route };
-
-      const ok = mutate(function (st) {
-        const s = st.activeSessions.find(function (x) { return x.driverId === me.driverId; });
-        const cur = s ? s.step : "NONE";
-
-        if (targetStep === "ARRIVED") {
-          if (cur !== "NONE") return false;
-          const mine = st.assignments.find(function (x) { return x.driverId === me.driverId && x.vanId === me.vanId && x.route === me.route; });
-          if (!mine) return false;
-          if (vanTakenBy(st, me.vanId, me.driverId) || routeTakenBy(st, me.route, me.driverId)) return false;
-          st.activeSessions.push({
-            driverId: me.driverId,
-            driverName: me.name,
-            vanId: me.vanId,
-            route: me.route,
-            step: "ARRIVED",
-            timestamps: { ARRIVED: now },
-            lastUpdate: now
-          });
-        } else if (targetStep === "UP") {
-          if (cur !== "ARRIVED" || bayCount(st) >= st.capacity) return false;
-          s.step = "UP";
-          s.timestamps.UP = now;
-          s.lastUpdate = now;
-        } else if (targetStep === "WAIT") {
-          if (cur !== "UP") return false;
-          s.step = "WAIT";
-          s.timestamps.WAIT = now;
-          s.lastUpdate = now;
-        } else if (targetStep === "LOADING") {
-          if (cur !== "UP" && cur !== "WAIT") return false;
-          s.step = "LOADING";
-          s.timestamps.LOADING = now;
-          s.lastUpdate = now;
-        } else if (targetStep === "DEPART") {
-          if (["UP", "WAIT", "LOADING"].indexOf(cur) === -1) return false;
-          st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== me.driverId; });
-          st.assignments = st.assignments.filter(function (x) { return x.driverId !== me.driverId; });
-        } else {
-          return false;
-        }
-        pushLog(st, me.name, me.vanId, me.route, STEP_LABELS[targetStep], now, timeStr);
-      });
-
-      if (!ok) {
-        const stillMine = appState.assignments.some(function (x) { return x.driverId === me.driverId && x.vanId === me.vanId && x.route === me.route; }) || !!getMyActiveSession();
-        if (!stillMine) {
-          openBlockModal("Furgone o giro non più tuoi", "Il furgone o il giro risultano ora assegnati ad altri o liberati dal Capo. Riscegli furgone e giro.");
-          goToDriverStart();
-        } else {
-          openBlockModal("Situazione cambiata", "Un altro utente ha appena modificato la baia (posto occupato). Controlla lo stato e riprova.");
-          renderDriverApp();
-        }
-        return;
-      }
-
-      if (targetStep === "DEPART") {
-        currentUser.vanId = null;
-        currentUser.route = null;
-        showToast("Partenza registrata: " + timeStr + ". Furgone e giro liberi per gli altri.");
-        goToSelectVan();
-        return;
-      }
-
-      renderDriverApp();
-      showToast("Orario salvato: " + timeStr);
-    }
-
-    function askUndoLastStep() {
-      const sess0 = getMyActiveSession();
-      if (!sess0) return;
-      const driverId = currentUser.driverId;
-      openConfirmModal(
-        "Annullare l'ultimo passaggio?",
-        'Vuoi annullare <strong>"' + escapeHtml(STEP_LABELS[sess0.step] || "") + '"</strong> e rimuovere l\'orario dalla cronologia?',
-        "Sì, annulla",
-        function () {
-          autoSuppressUntil = Date.now() + 10 * 60 * 1000; // il GPS non rifà subito lo stesso passaggio
-          const ok = mutate(function (st) {
-            const s = st.activeSessions.find(function (x) { return x.driverId === driverId; });
-            if (!s) return false;
-            const ts = s.timestamps[s.step];
-            const label = STEP_LABELS[s.step];
-            const idx = st.logs.findIndex(function (l) {
-              return l.ts === ts && l.driverName === s.driverName && l.vanId === s.vanId && String(l.label).indexOf(label) === 0;
-            });
-            if (idx !== -1) st.logs.splice(idx, 1);
-
-            if (s.step === "ARRIVED") {
-              st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== driverId; });
-            } else if (s.step === "UP") {
-              delete s.timestamps.UP;
-              s.step = "ARRIVED";
-            } else if (s.step === "WAIT") {
-              delete s.timestamps.WAIT;
-              s.step = "UP";
-            } else if (s.step === "LOADING") {
-              delete s.timestamps.LOADING;
-              s.step = s.timestamps.WAIT ? "WAIT" : "UP";
-            }
-          });
-          renderDriverApp();
-          showToast(ok ? "Ultimo passaggio annullato" : "Niente da annullare");
-        }
-      );
-    }
-
-    function getStepBadgeInfo(step) {
-      if (step === "ARRIVED") return { text: "Al punto di carico", cls: "st-arrived" };
-      if (step === "UP") return { text: "Su in baia", cls: "st-up" };
-      if (step === "WAIT") return { text: "In baia — Spese NON pronte", cls: "st-wait" };
-      if (step === "LOADING") return { text: "In baia — Sta caricando", cls: "st-loading" };
-      return { text: step, cls: "st-arrived" };
-    }
-
-    function renderLiveBayList() {
-      const container = document.getElementById("liveBayList");
-      if (appState.activeSessions.length === 0) {
-        container.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Nessun mezzo attivo al momento.</div>';
-        return;
-      }
-
-      container.innerHTML = appState.activeSessions.map(function (s) {
-        const info = getStepBadgeInfo(s.step);
-        const times = [];
-        if (s.timestamps.ARRIVED) times.push("Arrivo: <strong>" + formatShortClock(s.timestamps.ARRIVED) + "</strong>");
-        if (s.timestamps.UP) times.push("Salito: <strong>" + formatShortClock(s.timestamps.UP) + "</strong> (" + minutesAgo(s.timestamps.UP) + ")");
-        if (s.timestamps.WAIT) times.push("Attesa spese: <strong>" + formatShortClock(s.timestamps.WAIT) + "</strong>");
-        if (s.timestamps.LOADING) times.push("Carico: <strong>" + formatShortClock(s.timestamps.LOADING) + "</strong>");
-
-        return (
-          '<div class="live-item">' +
-          '<div class="live-item-top">' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-          renderVanBadgeHtml(s.vanId, s.route) +
-          '<strong>' + escapeHtml(s.driverName) + '</strong>' +
-          '</div>' +
-          '<span class="live-status-pill ' + info.cls + '">' + escapeHtml(info.text) + '</span>' +
-          '</div>' +
-          '<div style="font-size:0.82rem;color:#cbd5e1;">' + times.join(" • ") + '</div>' +
-          '</div>'
-        );
-      }).join("");
-    }
-
-    function renderHistoryList(targetElementId) {
-      const el = document.getElementById(targetElementId);
-      if (!el) return;
-      if (appState.logs.length === 0) {
-        el.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Nessun orario registrato.</div>';
-        return;
-      }
-      const limit = targetElementId === "adminHistoryList" ? appState.logs.length : 40;
-      el.innerHTML = appState.logs.slice(0, limit).map(function (l) {
-        return (
-          '<div class="log-item">' +
-          '<div>' +
-          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">' +
-          renderVanBadgeHtml(l.vanId, l.route) +
-          '<strong>' + escapeHtml(l.driverName) + '</strong>' +
-          '</div>' +
-          '<div style="color:#e2e8f0;">' + escapeHtml(l.label) + '</div>' +
-          '</div>' +
-          '<span class="log-time">' + escapeHtml(l.timeStr) + '</span>' +
-          '</div>'
-        );
-      }).join("");
-    }
-
-    function buildTextReport() {
-      const lines = ["📋 *REPORT BAIA CARICO LIVE*"];
-      appState.logs.slice().reverse().forEach(function (l) {
-        const vanTag = String(l.vanId).startsWith("Jolly") ? l.vanId : "#" + l.vanId;
-        lines.push("• [" + l.timeStr + "] " + vanTag + " (" + l.route + ") - " + l.driverName + ": " + l.label);
-      });
-      return lines.join("\n");
-    }
-
-    function copyReportWhatsApp() {
-      const txt = buildTextReport();
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(txt).then(function () { showToast("Report copiato!"); }).catch(function () { showToast("Copia non riuscita: usa Esporta TXT"); });
+    function renderAll() {
+      renderSummary();
+      const box = document.getElementById("listBox");
+      const todo = pendingList();
+      let h = "";
+      if (!state.stops.length) {
+        h = '<div class="card empty">Nessuna consegna.<br>Premi <b>📷 Scansiona</b> e inquadra la scheda del palmare, oppure aggiungila a mano da <b>⋯</b>.</div>';
       } else {
-        showToast("Copia non disponibile: usa Esporta TXT");
+        if (todo.length) {
+          h += '<div class="section-title">Da consegnare</div>';
+          todo.forEach(function (s, i) { h += stopHtml(s, i, i === 0); });
+        }
+        const closed = state.stops.filter(function (s) { return s.status !== "todo"; }).sort(function (a, b) { return (b.doneAt || 0) - (a.doneAt || 0); });
+        if (closed.length) {
+          h += '<div class="section-title">Chiuse</div>';
+          closed.forEach(function (s, i) { h += stopHtml(s, i, false); });
+        }
       }
+      box.innerHTML = h;
     }
 
-    function exportReportTxt() {
-      const txt = buildTextReport().replace(/\*/g, "");
-      const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "report_baia.txt";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    function findStop(id) { return state.stops.find(function (s) { return s.id === id; }); }
+
+    function setStatus(id, status) {
+      const s = findStop(id); if (!s) return;
+      s.status = status;
+      s.doneAt = status === "todo" ? null : Date.now();
+      if (status !== "todo") { s.eta = null; s.lateBy = 0; s.earlyBy = 0; }
+      saveState(); renderAll();
+    }
+
+    function bumpLabels(id) {
+      const s = findStop(id); if (!s) return;
+      s.labelsDone = s.labelsDone >= s.labelsTotal ? 0 : s.labelsDone + 1;
+      saveState(); renderAll();
+    }
+
+    function navigateNext() {
+      const n = pendingList()[0];
+      if (!n) { showToast("Nessuna consegna da fare"); return; }
+      window.open(mapsUrl(n), "_blank");
     }
 
     // ==========================================
-    // GPS: arrivo, salita e partenza automatici
+    // SCHEDA: modifica / controllo dati
     // ==========================================
-    let gpsTimer = null;
-    let gpsActive = false;
-    let gpsDenied = false;
-    let gpsLastZone = null;
-    let gpsZoneCount = 0;
-    let gpsPrevFixTs = 0;
-    let gpsResumedAt = 0;
-    let autoSuppressUntil = 0;
-    let wakeLock = null;
-
-    function distM(lat1, lon1, lat2, lon2) {
-      const R = 6371000;
-      const t = Math.PI / 180;
-      const dLat = (lat2 - lat1) * t;
-      const dLon = (lon2 - lon1) * t;
-      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(lat1 * t) * Math.cos(lat2 * t) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-      return 2 * R * Math.asin(Math.sqrt(a));
+    function cardFormHtml(c, i) {
+      const v = function (x) { return escapeHtml(x == null ? "" : x); };
+      return '<div class="ed-card"><h4>Consegna ' + (i + 1) + '</h4>' +
+        '<div class="grid-3"><div class="field"><label>N° fermata</label><input type="text" id="f' + i + '_stopNo" value="' + v(c.stopNo) + '" inputmode="numeric"></div>' +
+        '<div class="field"><label>Ordine #</label><input type="text" id="f' + i + '_orderId" value="' + v(c.orderId) + '" inputmode="numeric"></div>' +
+        '<div class="field"><label>Etichette</label><div class="grid-2"><input type="number" id="f' + i + '_ld" value="' + v(c.labelsDone) + '" min="0"><input type="number" id="f' + i + '_lt" value="' + v(c.labelsTotal) + '" min="0"></div></div></div>' +
+        '<div class="grid-2"><div class="field"><label>Fascia dalle</label><input type="time" id="f' + i + '_ws" value="' + (c.wsMin != null ? minToStr(c.wsMin) : "") + '"></div>' +
+        '<div class="field"><label>alle</label><input type="time" id="f' + i + '_we" value="' + (c.weMin != null ? minToStr(c.weMin) : "") + '"></div></div>' +
+        '<div class="field"><label>Nome</label><input type="text" id="f' + i + '_name" value="' + v(c.name) + '"></div>' +
+        '<div class="grid-2"><div class="field"><label>Via</label><input type="text" id="f' + i + '_street" value="' + v(c.street) + '"></div>' +
+        '<div class="field"><label>Civico</label><input type="text" id="f' + i + '_civic" value="' + v(c.civic) + '"></div></div>' +
+        '<div class="grid-3"><div class="field"><label>CAP</label><input type="text" id="f' + i + '_cap" value="' + v(c.cap) + '" inputmode="numeric"></div>' +
+        '<div class="field"><label>Città</label><input type="text" id="f' + i + '_city" value="' + v(c.city) + '"></div>' +
+        '<div class="field"><label>Prov.</label><input type="text" id="f' + i + '_prov" value="' + v(c.prov) + '" maxlength="2"></div></div>' +
+        '<div class="field"><label>Campanello</label><input type="text" id="f' + i + '_bell" value="' + v((c.doorbell || []).join(", ")) + '"></div>' +
+        '<div class="field"><label>Telefono</label><input type="tel" id="f' + i + '_phone" value="' + v(c.phone) + '"></div>' +
+        '<div class="field"><label>Note</label><input type="text" id="f' + i + '_note" value="' + v(c.note) + '"></div></div>';
     }
 
-    function classifyZone(dWait, dLoad) {
-      if (dLoad <= GEO.load.r) return "LOAD";
-      if (dWait <= GEO.wait.r) return "WAIT";
-      if (dWait > GEO.farMeters && dLoad > GEO.farMeters) return "FAR";
-      return "MID";
+    function readCardForm(i, base) {
+      const g = function (k) { const e = document.getElementById("f" + i + "_" + k); return e ? e.value.trim() : ""; };
+      const c = Object.assign({}, base || {});
+      c.stopNo = g("stopNo").replace(/\D/g, "");
+      c.orderId = g("orderId").replace(/\D/g, "");
+      c.labelsDone = +g("ld") || 0;
+      c.labelsTotal = +g("lt") || 0;
+      const ws = strToMin(g("ws")), we = strToMin(g("we"));
+      c.wsMin = ws; c.weMin = (ws != null && we != null) ? we : null;
+      if (ws == null) c.weMin = null;
+      c.name = g("name"); c.street = g("street"); c.civic = g("civic");
+      c.cap = g("cap").replace(/\D/g, ""); c.city = g("city"); c.prov = g("prov");
+      c.doorbell = g("bell").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+      c.phone = normalizePhone(g("phone"));
+      c.note = g("note");
+      return c;
     }
 
-    function setGpsStatus(html) {
-      const el = document.getElementById("gpsStatusText");
-      if (el) el.innerHTML = html;
+    function applyCardToStop(s, c) {
+      ["stopNo", "orderId", "labelsDone", "labelsTotal", "wsMin", "weMin", "name", "street", "civic", "city", "prov", "cap", "doorbell", "phone", "note"].forEach(function (k) { s[k] = c[k]; });
+      if (c.isNew) s.isNew = true;
     }
 
-    async function requestWake() {
-      try {
-        if (navigator.wakeLock && !wakeLock) {
-          wakeLock = await navigator.wakeLock.request("screen");
-          wakeLock.addEventListener("release", function () { wakeLock = null; });
-        }
-      } catch (e) { wakeLock = null; }
+    function addressChanged(s, c) {
+      return s.street !== c.street || s.civic !== c.civic || s.city !== c.city || s.cap !== c.cap;
     }
 
-    function releaseWake() {
-      try { if (wakeLock) wakeLock.release(); } catch (e) {}
-      wakeLock = null;
+    function editStop(id) {
+      const s = findStop(id); if (!s) return;
+      showModal("Modifica consegna", cardFormHtml(s, 0), [
+        { label: "Elimina", cls: "btn-danger", onClick: function () {
+          state.stops = state.stops.filter(function (x) { return x.id !== id; }); state.opt = null; saveState(); renderAll(); } },
+        { label: "Annulla", cls: "btn-ghost" },
+        { label: "Salva", cls: "btn-primary", onClick: function () {
+          const c = readCardForm(0, s);
+          const changed = addressChanged(s, c);
+          applyCardToStop(s, c);
+          if (changed) { s.geo = "pending"; s.lat = null; s.lon = null; s.rank = null; s.eta = null; state.opt = null; }
+          saveState(); renderAll(); if (changed) geocodeAll(); } }
+      ]);
     }
 
-    function startGps(userTap) {
-      if (gpsActive && !userTap) return;
-      if (!navigator.geolocation) {
-        setGpsStatus("⚪ GPS non disponibile su questo telefono: usa i pulsanti");
-        return;
-      }
-      if (userTap) gpsDenied = false;
-      gpsActive = true;
-      setGpsStatus("⏳ Ricerca posizione…");
-      gpsTick();
-      setTimeout(gpsTick, 2500);
-      clearInterval(gpsTimer);
-      gpsTimer = setInterval(gpsTick, GEO.pollMs);
-      requestWake();
+    function addManual() {
+      const c = { stopNo: "", orderId: "", labelsDone: 0, labelsTotal: 0, wsMin: null, weMin: null, name: "", street: "", civic: "", city: "", prov: "", cap: "", doorbell: [], phone: "", note: "" };
+      showModal("Nuova consegna", cardFormHtml(c, 0), [
+        { label: "Annulla", cls: "btn-ghost" },
+        { label: "Aggiungi", cls: "btn-primary", onClick: function () {
+          const r = readCardForm(0, c);
+          if (!r.street) { showToast("Serve almeno la via"); return; }
+          addCards([r]); } }
+      ]);
     }
 
-    function stopGps() {
-      gpsActive = false;
-      clearInterval(gpsTimer);
-      gpsTimer = null;
-      gpsLastZone = null;
-      gpsZoneCount = 0;
-      releaseWake();
-    }
-
-    function gpsTick() {
-      if (!gpsActive || gpsDenied || document.hidden) return;
-      navigator.geolocation.getCurrentPosition(onGpsFix, onGpsError, { enableHighAccuracy: true, maximumAge: 4000, timeout: 15000 });
-    }
-
-    function onGpsError(err) {
-      if (err && err.code === 1) {
-        gpsDenied = true;
-        setGpsStatus("🔴 Posizione non consentita. Attivala nelle impostazioni del browser e tocca Attiva GPS, oppure usa i pulsanti.");
-      } else {
-        setGpsStatus("🟡 Posizione non disponibile al momento");
-      }
-    }
-
-    function onGpsFix(pos) {
-      handleFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, Date.now());
-    }
-
-    function handleFix(lat, lon, acc, now) {
-      const dW = distM(lat, lon, GEO.wait.lat, GEO.wait.lon);
-      const dL = distM(lat, lon, GEO.load.lat, GEO.load.lon);
-      // dopo una pausa (telefono bloccato / pagina in secondo piano) gli orari rilevati sono "stimati"
-      if (!gpsPrevFixTs || now - gpsPrevFixTs > 90000) gpsResumedAt = now;
-      gpsPrevFixTs = now;
-
-      if (acc > GEO.maxAccuracy) {
-        setGpsStatus("🟡 Segnale GPS debole (±" + Math.round(acc) + " m)");
-        return;
-      }
-      const zone = classifyZone(dW, dL);
-      const names = {
-        LOAD: "🟢 In zona carico",
-        WAIT: "🟢 In zona attesa",
-        MID: "⚪ Tra le zone",
-        FAR: "⚪ Lontano dal magazzino"
-      };
-      setGpsStatus(
-        names[zone] +
-        '<span style="color:var(--muted);font-size:0.78rem;"> · ±' + Math.round(acc) + " m · attesa " + Math.round(dW) + " m · carico " + Math.round(dL) + " m</span>"
-      );
-
-      if (zone === gpsLastZone) gpsZoneCount += 1;
-      else { gpsLastZone = zone; gpsZoneCount = 1; }
-      const need = zone === "FAR" ? 3 : 2; // la partenza richiede più conferme
-      if (gpsZoneCount >= need) applyZone(zone, now - gpsResumedAt < 60000);
-    }
-
-    function autoStep(target, estimated) {
-      const now = Date.now();
-      const timeStr = formatClock(new Date(now));
-      const me = { driverId: currentUser.driverId, name: currentUser.name, vanId: currentUser.vanId, route: currentUser.route };
-      const suffix = estimated ? " — orario stimato alla riapertura" : " — automatico GPS";
-      return mutate(function (st) {
-        const s = st.activeSessions.find(function (x) { return x.driverId === me.driverId; });
-        const cur = s ? s.step : "NONE";
-        if (target === "ARRIVED") {
-          if (cur !== "NONE") return false;
-          const mine = st.assignments.find(function (x) { return x.driverId === me.driverId && x.vanId === me.vanId && x.route === me.route; });
-          if (!mine) return false;
-          if (vanTakenBy(st, me.vanId, me.driverId) || routeTakenBy(st, me.route, me.driverId)) return false;
-          st.activeSessions.push({
-            driverId: me.driverId, driverName: me.name, vanId: me.vanId, route: me.route,
-            step: "ARRIVED", timestamps: { ARRIVED: now }, lastUpdate: now
-          });
-          pushLog(st, me.name, me.vanId, me.route, STEP_LABELS.ARRIVED + suffix, now, timeStr);
-        } else if (target === "UP") {
-          if (cur !== "ARRIVED" || bayCount(st) >= st.capacity) return false;
-          s.step = "UP";
-          s.timestamps.UP = now;
-          s.lastUpdate = now;
-          pushLog(st, me.name, me.vanId, me.route, STEP_LABELS.UP + suffix, now, timeStr);
-        } else if (target === "DEPART") {
-          if (["UP", "WAIT", "LOADING"].indexOf(cur) === -1) return false;
-          st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== me.driverId; });
-          st.assignments = st.assignments.filter(function (x) { return x.driverId !== me.driverId; });
-          pushLog(st, me.name, me.vanId, me.route, STEP_LABELS.DEPART + suffix, now, timeStr);
-        } else if (target === "LEAVE") {
-          if (cur !== "ARRIVED") return false;
-          st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== me.driverId; });
-          st.assignments = st.assignments.filter(function (x) { return x.driverId !== me.driverId; });
-          pushLog(st, me.name, me.vanId, me.route, "Uscito dalla zona senza salire" + suffix, now, timeStr);
-        } else {
-          return false;
-        }
+    // aggiunge schede al giro, aggiornando quelle con lo stesso ordine
+    function addCards(cards) {
+      let added = 0, updated = 0;
+      cards.forEach(function (c) {
+        const ex = c.orderId ? state.stops.find(function (s) { return s.orderId === c.orderId; }) : null;
+        if (ex) {
+          const changed = addressChanged(ex, c);
+          applyCardToStop(ex, c);
+          if (changed) { ex.geo = "pending"; ex.lat = null; ex.lon = null; }
+          updated++;
+        } else { state.stops.push(makeStop(c)); added++; }
       });
+      state.opt = null;
+      saveState(); renderAll();
+      showToast(added + " aggiunte" + (updated ? ", " + updated + " aggiornate" : ""));
+      geocodeAll();
     }
 
-    function applyZone(zone, estimated) {
-      if (!currentUser || currentUser.role !== "driver" || Date.now() < autoSuppressUntil) return;
-      if (!currentUser.vanId || !currentUser.route) return;
-      const sess = getMyActiveSession();
-      let step = sess ? sess.step : "NONE";
+    // ==========================================
+    // MIRINO: scansione dal vivo
+    // ==========================================
+    let scanStream = null, scanWorker = null, scanOpen = false, scanLoopOn = false;
+    let scanQueue = {};          // chiave ordine -> scheda
+    let tessLoading = null;
 
-      if (zone === "WAIT" || zone === "LOAD") {
-        let changed = false;
-        if (step === "NONE" && autoStep("ARRIVED", estimated)) {
-          showToast("📍 Arrivo rilevato: sei al punto di carico");
-          step = "ARRIVED";
-          changed = true;
-        }
-        if (zone === "LOAD" && step === "ARRIVED") {
-          if (autoStep("UP", estimated)) {
-            showToast("⬆️ Salita rilevata: baia occupata");
-            changed = true;
-          } else if (getBayOccupiedCount() >= appState.capacity) {
-            setGpsStatus("🔴 Sei in zona carico ma la baia è piena: attendi che si liberi un posto");
-          }
-        }
-        if (changed) renderDriverApp();
-      } else if (zone === "FAR") {
-        let left = false;
-        if (step === "ARRIVED") left = autoStep("LEAVE", estimated);
-        else if (["UP", "WAIT", "LOADING"].indexOf(step) !== -1) left = autoStep("DEPART", estimated);
-        if (left) {
-          currentUser.vanId = null;
-          currentUser.route = null;
-          showToast("🚚 Partenza rilevata: furgone e giro liberati");
-          goToSelectVan();
-        }
-      }
+    function loadTesseract() {
+      if (window.Tesseract) return Promise.resolve();
+      if (tessLoading) return tessLoading;
+      tessLoading = new Promise(function (resolve, reject) {
+        const s = document.createElement("script");
+        s.src = TESSERACT_URL; s.onload = resolve;
+        s.onerror = function () { tessLoading = null; reject(new Error("Impossibile caricare il lettore (serve internet)")); };
+        document.head.appendChild(s);
+      });
+      return tessLoading;
     }
 
-    // Chiude da solo i mezzi rimasti in baia oltre il tempo massimo (es. telefono in tasca dopo la partenza)
-    function autoCloseStale() {
-      const now = Date.now();
-      function lastTs(s) {
-        let last = Number(s.lastUpdate) || 0;
-        Object.keys(s.timestamps || {}).forEach(function (k) { last = Math.max(last, Number(s.timestamps[k]) || 0); });
-        return last;
-      }
-      function isStale(s) {
-        const last = lastTs(s);
-        const limit = (s.step === "ARRIVED" ? MAX_ARRIVED_MIN : MAX_BAY_MIN) * 60000;
-        return last > 0 && now - last > limit;
-      }
-      if (!appState.activeSessions.some(isStale)) return;
-      const timeStr = formatClock(new Date(now));
-      const changed = mutate(function (st) {
-        let any = false;
-        st.activeSessions.filter(isStale).forEach(function (s) {
-          const mins = s.step === "ARRIVED" ? MAX_ARRIVED_MIN : MAX_BAY_MIN;
-          pushLog(st, s.driverName, s.vanId, s.route, "4. Chiuso automaticamente (oltre " + mins + " min senza aggiornamenti)", now, timeStr);
-          st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== s.driverId; });
-          st.assignments = st.assignments.filter(function (x) { return x.driverId !== s.driverId; });
-          any = true;
+    function queueList() { return Object.keys(scanQueue).map(function (k) { return scanQueue[k]; }); }
+    function updateQueueUi() {
+      const n = queueList().length;
+      document.getElementById("scanReviewBtn").textContent = "Rivedi e aggiungi (" + n + ")";
+      const live = document.getElementById("scanLive");
+      if (!n) { live.innerHTML = "Inquadra la scheda della consegna dentro il riquadro e tieni fermo il telefono."; return; }
+      live.innerHTML = queueList().slice(-3).map(function (c) {
+        const ok = cardIsUsable(c);
+        return (ok ? "✅ " : "⚠️ ") + "<b>[" + escapeHtml(c.stopNo || "?") + "] #" + escapeHtml(c.orderId || "?") + "</b> " +
+          escapeHtml(c.name || "") + "<br>" + escapeHtml(((c.street || "") + " " + (c.civic || "") + " " + (c.city || "")).trim()) +
+          (c.wsMin != null ? " · " + minToStr(c.wsMin) + "–" + minToStr(c.weMin) : "") + (c.phone ? " · " + escapeHtml(formatPhone(c.phone)) : "");
+      }).join("<br>");
+    }
+
+    function toggleRaw() { document.getElementById("scanRaw").classList.toggle("hidden"); }
+
+    async function openScanner() {
+      if (scanOpen) return;
+      scanQueue = {};
+      document.getElementById("scanner").classList.remove("hidden");
+      scanOpen = true;
+      updateQueueUi();
+      const st = document.getElementById("scanStatus");
+      st.textContent = "Avvio fotocamera…";
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Fotocamera non disponibile: apri la pagina con https");
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false
         });
-        if (!any) return false;
-      });
-      if (changed) refreshCurrentVisibleView();
-    }
-
-    document.addEventListener("visibilitychange", function () {
-      if (!document.hidden && gpsActive) {
-        gpsTick();
-        setTimeout(gpsTick, 2500);
-        requestWake();
-      }
-    });
-
-    // ==========================================
-    // PASSWORD DEL CORRIERE (la cambia quando vuole)
-    // ==========================================
-    function openChangeMyPasswordModal() {
-      if (!currentUser || currentUser.role !== "driver") return;
-      const backdrop = document.getElementById("modalBackdrop");
-      const box = document.getElementById("modalBox");
-      box.className = "modal-box";
-      document.getElementById("modalTitle").textContent = "Cambia la tua password";
-      document.getElementById("modalBody").innerHTML =
-        '<div class="field"><label>Password attuale</label><input type="password" id="myOldPass" autocomplete="current-password" /></div>' +
-        '<div class="field"><label>Nuova password (min. 4 caratteri)</label><input type="password" id="myNewPass" autocomplete="new-password" /></div>' +
-        '<div class="field"><label>Ripeti la nuova password</label><input type="password" id="myNewPass2" autocomplete="new-password" /></div>';
-      document.getElementById("modalActions").innerHTML =
-        '<button type="button" class="btn btn-ghost btn-sm" onclick="closeModal()">Annulla</button>' +
-        '<button type="button" class="btn btn-primary btn-sm" onclick="saveMyNewPassword()">Salva</button>';
-      backdrop.classList.remove("hidden");
-    }
-
-    async function saveMyNewPassword() {
-      if (!currentUser || currentUser.role !== "driver") return;
-      if (Date.now() < authLockUntil) { closeModal(); isAuthLocked(); return; }
-      const oldP = document.getElementById("myOldPass").value.trim();
-      const newP = document.getElementById("myNewPass").value.trim();
-      const newP2 = document.getElementById("myNewPass2").value.trim();
-      const driverId = currentUser.driverId;
-      closeModal();
-
-      if (!oldP || !newP || !newP2) { openBlockModal("Compila tutti i campi", "Inserisci la password attuale e quella nuova due volte."); return; }
-      if (newP.length < 4) { openBlockModal("Password troppo corta", "La nuova password deve avere almeno 4 caratteri."); return; }
-      if (newP !== newP2) { openBlockModal("Password diverse", "La nuova password e la ripetizione non coincidono."); return; }
-      if (newP === oldP) { openBlockModal("Password uguale", "La nuova password deve essere diversa da quella attuale."); return; }
-
-      const drv = appState.drivers.find(function (d) { return d.id === driverId; });
-      if (!drv) { openBlockModal("Profilo non trovato", "Il tuo profilo non risulta più registrato."); return; }
-
-      let valid = false;
-      let cred = null;
-      try {
-        if (drv.cred) valid = await verifyCredential(oldP, drv.cred);
-        else if (typeof drv.password === "string") valid = drv.password === oldP;
-        if (valid) cred = await makeCredential(newP);
+        const v = document.getElementById("scanVideo");
+        v.srcObject = scanStream;
+        await v.play().catch(function () {});
+        st.textContent = "Carico il lettore…";
+        await loadTesseract();
+        if (!scanWorker) scanWorker = await Tesseract.createWorker("ita");
+        try { await scanWorker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" }); } catch (e) {}
+        if (!scanOpen) return;
+        st.textContent = "Pronto: inquadra la scheda";
+        scanLoop();
       } catch (e) {
-        cryptoUnavailableModal();
-        return;
+        closeScanner();
+        showModal("Scansione non disponibile", escapeHtml(e && e.message ? e.message : String(e)) +
+          "<br><br>Controlla che il browser abbia il permesso per la fotocamera e che ci sia internet. Intanto puoi aggiungere la consegna a mano da ⋯.", null, true);
       }
-      if (!valid) {
-        registerAuthFail();
-        openBlockModal("Password attuale errata", "La password attuale che hai scritto non è corretta.");
-        return;
+    }
+
+    function closeScanner() {
+      scanOpen = false;
+      if (scanStream) { scanStream.getTracks().forEach(function (t) { t.stop(); }); scanStream = null; }
+      document.getElementById("scanner").classList.add("hidden");
+    }
+
+    function captureGuide() {
+      const v = document.getElementById("scanVideo");
+      const vw = v.videoWidth, vh = v.videoHeight;
+      if (!vw || !vh) return null;
+      const box = document.getElementById("scanner").getBoundingClientRect();
+      const g = document.getElementById("scanGuide").getBoundingClientRect();
+      const scale = Math.max(box.width / vw, box.height / vh);
+      const offX = (vw * scale - box.width) / 2, offY = (vh * scale - box.height) / 2;
+      let sx = (g.left - box.left + offX) / scale, sy = (g.top - box.top + offY) / scale;
+      let sw = g.width / scale, sh = g.height / scale;
+      sx = Math.max(0, sx); sy = Math.max(0, sy);
+      sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
+      const outW = Math.min(1500, Math.round(sw * 1.5));
+      const k = outW / sw;
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+      const ctx = cv.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      // scala di grigi + contrasto
+      const img = ctx.getImageData(0, 0, cv.width, cv.height), d = img.data;
+      let lo = 255, hi = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const y = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+        d[i] = y; if (y < lo) lo = y; if (y > hi) hi = y;
       }
-      authFails = 0;
-      const ok = mutate(function (st) {
-        const d = st.drivers.find(function (x) { return x.id === driverId; });
-        if (!d) return false;
-        d.cred = cred;
-        delete d.password;
-      });
-      if (!ok) { openBlockModal("Profilo non trovato", "Il tuo profilo non risulta più registrato."); return; }
-      showToast("Password aggiornata");
-    }
-
-    // ==========================================
-    // GESTIONALE CAPO
-    // ==========================================
-    function openAdminPanel() {
-      showOnlyView("viewAdminPanel");
-      renderAdminPanel();
-    }
-
-    function renderAdminPanel() {
-      document.getElementById("adminCapacityVal").textContent = appState.capacity;
-
-      const activeBox = document.getElementById("adminActiveList");
-      if (appState.activeSessions.length === 0) {
-        activeBox.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Nessun mezzo attivo in questo momento.</div>';
-      } else {
-        activeBox.innerHTML = appState.activeSessions.map(function (s) {
-          const info = getStepBadgeInfo(s.step);
-          return (
-            '<div class="live-item">' +
-            '<div class="live-item-top">' +
-            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-            renderVanBadgeHtml(s.vanId, s.route) +
-            '<strong>' + escapeHtml(s.driverName) + '</strong>' +
-            '</div>' +
-            '<span class="live-status-pill ' + info.cls + '">' + escapeHtml(info.text) + '</span>' +
-            '</div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">' +
-            '<button type="button" class="pill-btn" onclick="adminStepSession(\'' + escapeJsStr(s.driverId) + '\', -1)">← Step Indietro</button>' +
-            '<button type="button" class="pill-btn" onclick="adminStepSession(\'' + escapeJsStr(s.driverId) + '\', 1)">Forza Avanti →</button>' +
-            '<button type="button" class="pill-btn danger" onclick="adminForceRelease(\'' + escapeJsStr(s.driverId) + '\')">Libera / Chiudi Giro</button>' +
-            '</div>' +
-            '</div>'
-          );
-        }).join("");
+      const span = Math.max(40, hi - lo);
+      for (let i = 0; i < d.length; i += 4) {
+        const y = Math.max(0, Math.min(255, ((d[i] - lo) * 255 / span) | 0));
+        d[i] = d[i + 1] = d[i + 2] = y;
       }
-
-      const claimsBox = document.getElementById("adminClaimsList");
-      const idleClaims = appState.assignments.filter(function (a) {
-        return !appState.activeSessions.some(function (x) { return x.driverId === a.driverId; });
-      });
-      if (idleClaims.length === 0) {
-        claimsBox.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Nessun furgone o giro prenotato.</div>';
-      } else {
-        claimsBox.innerHTML = idleClaims.map(function (a) {
-          return (
-            '<div class="live-item">' +
-            '<div class="live-item-top">' +
-            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-            renderVanBadgeHtml(a.vanId, a.route) +
-            '<strong>' + escapeHtml(a.driverName) + '</strong>' +
-            '</div>' +
-            '<button type="button" class="pill-btn danger" onclick="adminReleaseClaim(\'' + escapeJsStr(a.driverId) + '\')">Libera</button>' +
-            '</div>' +
-            '</div>'
-          );
-        }).join("");
-      }
-
-      document.getElementById("adminVanList").innerHTML = appState.vans.map(function (v) {
-        const st = getVanStyle(v.id);
-        const label = v.isJolly ? escapeHtml(v.id) : "#" + escapeHtml(v.id);
-        return (
-          '<span class="manage-chip" style="background:' + st.bg + ';color:' + st.text + ';">' +
-          label +
-          '<button type="button" onclick="adminRemoveVan(\'' + escapeJsStr(v.id) + '\')">✕</button>' +
-          '</span>'
-        );
-      }).join("");
-
-      document.getElementById("adminRouteList").innerHTML = appState.routes.map(function (r) {
-        return (
-          '<span class="manage-chip" style="background:var(--surface-2);color:var(--text);">' +
-          escapeHtml(r) +
-          '<button type="button" onclick="adminRemoveRoute(\'' + escapeJsStr(r) + '\')">✕</button>' +
-          '</span>'
-        );
-      }).join("");
-
-      const drvBox = document.getElementById("adminDriversList");
-      if (appState.drivers.length === 0) {
-        drvBox.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Nessun corriere registrato al momento.</div>';
-      } else {
-        drvBox.innerHTML = appState.drivers.map(function (d) {
-          return (
-            '<div class="live-item">' +
-            '<div class="live-item-top">' +
-            '<div>' +
-            '<strong>' + escapeHtml(d.name) + '</strong> ' +
-            '<span style="color:var(--muted);font-size:0.84rem;">(@' + escapeHtml(d.username) + ')</span>' +
-            '</div>' +
-            '<span class="live-status-pill ' + (d.active ? "st-up" : "st-wait") + '">' + (d.active ? "Attivo" : "Sospeso") + '</span>' +
-            '</div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">' +
-            '<button type="button" class="pill-btn" onclick="adminEditDriver(\'' + escapeJsStr(d.id) + '\')">Modifica / Reset Password</button>' +
-            '<button type="button" class="pill-btn ' + (d.active ? "danger" : "") + '" onclick="adminToggleDriver(\'' + escapeJsStr(d.id) + '\')">' +
-            (d.active ? "Sospendi Accesso" : "Riattiva Accesso") +
-            '</button>' +
-            '<button type="button" class="pill-btn danger" onclick="adminDeleteDriver(\'' + escapeJsStr(d.id) + '\')">Elimina Accesso</button>' +
-            '</div>' +
-            '</div>'
-          );
-        }).join("");
-      }
-
-      renderHistoryList("adminHistoryList");
+      ctx.putImageData(img, 0, 0);
+      return cv;
     }
 
-    function changeCapacity(delta) {
-      mutate(function (st) {
-        st.capacity = Math.max(1, Math.min(10, st.capacity + delta));
-      });
-      renderAdminPanel();
-      showToast("Capienza baia: " + appState.capacity);
-    }
-
-    function adminForceRelease(driverId) {
-      const now = Date.now();
-      const timeStr = formatClock(new Date(now));
-      const ok = mutate(function (st) {
-        const s = st.activeSessions.find(function (x) { return x.driverId === driverId; });
-        if (!s) return false;
-        pushLog(st, s.driverName, s.vanId, s.route, "4. Sbloccato / Partenza forzata dal Capo", now, timeStr);
-        st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== driverId; });
-        st.assignments = st.assignments.filter(function (x) { return x.driverId !== driverId; });
-      });
-      renderAdminPanel();
-      if (ok) showToast("Mezzo liberato");
-    }
-
-    function adminReleaseClaim(driverId) {
-      mutate(function (st) {
-        if (st.activeSessions.some(function (x) { return x.driverId === driverId; })) return false;
-        st.assignments = st.assignments.filter(function (x) { return x.driverId !== driverId; });
-      });
-      renderAdminPanel();
-      showToast("Furgone e giro liberati");
-    }
-
-    function adminClearAllBay() {
-      openConfirmModal(
-        "Liberare tutta la baia?",
-        "Tutti i mezzi attualmente in coda o in banchina verranno chiusi.",
-        "Sì, libera tutto",
-        function () {
-          const now = Date.now();
-          const timeStr = formatClock(new Date(now));
-          mutate(function (st) {
-            st.activeSessions.forEach(function (s) {
-              pushLog(st, s.driverName, s.vanId, s.route, "4. Reset baia dal Gestionale Capo", now, timeStr);
-            });
-            st.activeSessions = [];
-            st.assignments = [];
+    async function scanLoop() {
+      if (scanLoopOn) return;
+      scanLoopOn = true;
+      const st = document.getElementById("scanStatus");
+      try {
+        while (scanOpen && scanWorker) {
+          const cv = captureGuide();
+          if (!cv) { await sleep(300); continue; }
+          let text = "";
+          try { const r = await scanWorker.recognize(cv); text = r.data.text || ""; } catch (e) { await sleep(500); continue; }
+          if (!scanOpen) break;
+          document.getElementById("scanRaw").textContent = text;
+          const cards = parseCards(text);
+          let fresh = 0;
+          cards.forEach(function (c) {
+            if (cardScore(c) < 4) return;
+            const key = c.orderId || ("s" + c.stopNo);
+            if (!key || key === "s") return;
+            const was = scanQueue[key];
+            const merged = was ? mergeCards(was, c) : c;
+            if (!was || (!cardIsUsable(was) && cardIsUsable(merged))) fresh++;
+            scanQueue[key] = merged;
           });
-          renderAdminPanel();
-          showToast("Baia liberata");
+          if (fresh && navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+          st.textContent = cards.length ? "Letta " + cards.length + " scheda/e" : "Cerco la scheda…";
+          updateQueueUi();
+          await sleep(150);
         }
-      );
+      } finally { scanLoopOn = false; }
     }
 
-    function adminStepSession(driverId, dir) {
-      const order = ["ARRIVED", "UP", "WAIT", "LOADING"];
-      const now = Date.now();
-      const timeStr = formatClock(new Date(now));
-      const ok = mutate(function (st) {
-        const s = st.activeSessions.find(function (x) { return x.driverId === driverId; });
-        if (!s) return false;
-        const idx = order.indexOf(s.step);
-        if (dir === 1) {
-          if (s.step === "LOADING") {
-            pushLog(st, s.driverName, s.vanId, s.route, "4. Sbloccato / Partenza forzata dal Capo", now, timeStr);
-            st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== driverId; });
-            st.assignments = st.assignments.filter(function (x) { return x.driverId !== driverId; });
-            return;
-          }
-          const next = order[Math.min(order.length - 1, idx + 1)];
-          s.step = next;
-          s.timestamps[next] = now;
-          pushLog(st, s.driverName, s.vanId, s.route, "Avanzato dal Capo → " + next, now, timeStr);
-        } else {
-          if (idx <= 0) {
-            st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== driverId; });
-          } else {
-            delete s.timestamps[s.step];
-            let prev = order[idx - 1];
-            if (prev === "WAIT" && !s.timestamps.WAIT) prev = "UP";
-            s.step = prev;
-          }
-          pushLog(st, s.driverName, s.vanId, s.route, "Riportato indietro di 1 step dal Capo", now, timeStr);
+    function reviewQueue() {
+      const list = queueList();
+      if (!list.length) { showToast("Ancora nessuna scheda letta"); return; }
+      closeScanner();
+      const html = list.map(function (c, i) { return cardFormHtml(c, i); }).join("");
+      showModal("Controlla i dati (" + list.length + ")", html, [
+        { label: "Scarta", cls: "btn-ghost" },
+        { label: "Scansiona ancora", cls: "btn-ghost", onClick: function () { openScanner(); } },
+        { label: "Aggiungi al giro", cls: "btn-primary", onClick: function () {
+          const out = list.map(function (c, i) { return readCardForm(i, c); }).filter(function (c) { return c.street || c.orderId; });
+          addCards(out); } }
+      ]);
+    }
+
+    // ==========================================
+    // OTTIMIZZA IL GIRO
+    // ==========================================
+    async function optimizeRoute() {
+      const todo = state.stops.filter(function (s) { return s.status === "todo"; });
+      if (todo.length < 2) { showToast("Servono almeno 2 consegne da fare"); return; }
+      showBusy("Cerco le posizioni degli indirizzi…");
+      try {
+        await geocodeAll();
+        const ok = todo.filter(function (s) { return s.geo === "ok" && s.lat != null; });
+        const bad = todo.filter(function (s) { return !(s.geo === "ok" && s.lat != null); });
+        if (ok.length < 2) { hideBusy(); showModal("Giro non ottimizzabile", "Servono almeno 2 indirizzi trovati sulla mappa. Controlla gli indirizzi con ✎.", null, true); return; }
+
+        const set = state.settings;
+        let start = { lat: set.depot.lat, lon: set.depot.lon };
+        if (set.start === "gps") {
+          document.getElementById("busyText").textContent = "Cerco la tua posizione…";
+          try { start = await getPosition(9000); } catch (e) { showToast("GPS non disponibile: parto dal magazzino"); }
         }
-      });
-      renderAdminPanel();
-      if (ok) showToast("Stato aggiornato");
+        let endPt = null;
+        if (set.end === "depot") endPt = { lat: set.depot.lat, lon: set.depot.lon };
+        else if (set.end === "custom" && set.endCustom && set.endCustom.lat != null) endPt = { lat: set.endCustom.lat, lon: set.endCustom.lon };
+
+        const points = [start].concat(ok.map(function (s) { return { lat: s.lat, lon: s.lon }; }));
+        if (endPt) points.push(endPt);
+        document.getElementById("busyText").textContent = "Calcolo le distanze…";
+        const M = await buildMatrix(points, function (d, t) { document.getElementById("busyText").textContent = "Calcolo le distanze… " + d + "/" + t; });
+
+        const startMin = strToMin(set.startTime) != null ? strToMin(set.startTime) : nowMin();
+        const P = {
+          n: ok.length, dur: M.dur, dist: M.dist,
+          ws: ok.map(function (s) { return s.wsMin; }), we: ok.map(function (s) { return s.weMin; }),
+          svc: +set.serviceMin || 0, startMin: startMin, hasEnd: !!endPt
+        };
+        document.getElementById("busyText").textContent = "Ottimizzo il giro…";
+        await sleep(30);
+        const seq = solveRoute(P, 2500);
+        const sim = simulate(seq, P, true);
+
+        sim.arr.forEach(function (a, i) {
+          const s = ok[a.k];
+          s.rank = i + 1; s.eta = a.arr; s.lateBy = a.lateBy; s.earlyBy = a.earlyBy;
+        });
+        bad.forEach(function (s, i) { s.rank = ok.length + 1 + i; s.eta = null; s.lateBy = 0; s.earlyBy = 0; });
+        state.opt = { km: sim.dist / 1000, driveMin: sim.drive, endT: sim.endT, source: M.source, at: Date.now() };
+        saveState(); renderAll(); hideBusy();
+
+        const late = ok.filter(function (s) { return s.lateBy > 0.5; }).length;
+        let msg = "Giro ordinato: " + (sim.dist / 1000).toFixed(1) + " km, fine ~" + minToStr(sim.endT) + ".";
+        if (late) msg += " ⚠ " + late + " consegna/e non rispettano la fascia: valuta se partire prima.";
+        if (bad.length) msg += " " + bad.length + " senza posizione in fondo alla lista.";
+        showToast(msg);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (e) {
+        hideBusy();
+        showModal("Errore ottimizzazione", escapeHtml(e && e.message ? e.message : String(e)), null, true);
+      }
     }
 
-    function adminAddVan() {
-      const input = document.getElementById("newVanInput");
-      const raw = input.value.trim().replace(/\D/g, "");
-      if (!raw) {
-        openBlockModal("Inserisci solo numeri", "Scrivi il numero della targa (es. 715) senza lettere.");
-        return;
-      }
-      const ok = mutate(function (st) {
-        if (st.vans.some(function (v) { return v.id === raw; })) return false;
-        const usedIndices = st.vans.map(function (v) { return v.colorIndex % DISTINCT_PALETTE.length; });
-        let chosenIdx = st.vans.length % DISTINCT_PALETTE.length;
-        for (let i = 0; i < DISTINCT_PALETTE.length; i++) {
-          if (usedIndices.indexOf(i) === -1) { chosenIdx = i; break; }
+    // ==========================================
+    // IMPOSTAZIONI E MENU
+    // ==========================================
+    function openSettings() {
+      const s = state.settings;
+      const sel = function (v, cur) { return v === cur ? " selected" : ""; };
+      const html =
+        '<div class="field"><label>Partenza</label><select id="setStart"><option value="depot"' + sel("depot", s.start) + '>Dal magazzino</option><option value="gps"' + sel("gps", s.start) + '>Dalla mia posizione (GPS)</option></select></div>' +
+        '<div class="field"><label>Dove chiudo il giro</label><select id="setEnd"><option value="depot"' + sel("depot", s.end) + '>Torno al magazzino</option><option value="last"' + sel("last", s.end) + '>Finisco all\'ultima consegna</option><option value="custom"' + sel("custom", s.end) + '>In un altro indirizzo</option></select></div>' +
+        '<div class="field"><label>Indirizzo di chiusura (se "altro indirizzo")</label><input type="text" id="setEndAddr" value="' + escapeHtml(s.endCustom ? s.endCustom.label : "") + '" placeholder="Via, civico, città"></div>' +
+        '<div class="grid-2"><div class="field"><label>Orario di partenza</label><input type="time" id="setTime" value="' + escapeHtml(s.startTime || "") + '"></div>' +
+        '<div class="field"><label>Minuti per consegna</label><input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '"></div></div>' +
+        '<div class="field"><label>Magazzino: ' + escapeHtml(s.depot.lat.toFixed(5)) + ', ' + escapeHtml(s.depot.lon.toFixed(5)) + '</label>' +
+        '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button></div>' +
+        '<p class="sub">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza, poi conta la distanza.</p>';
+      showModal("Impostazioni giro", html, [
+        { label: "Annulla", cls: "btn-ghost" },
+        { label: "Salva", cls: "btn-primary", onClick: saveSettings }
+      ]);
+    }
+
+    async function setDepotHere() {
+      try {
+        const p = await getPosition(9000);
+        state.settings.depot = { lat: p.lat, lon: p.lon, label: "Magazzino" };
+        saveState(); showToast("Magazzino impostato qui");
+      } catch (e) { showToast("Posizione non disponibile"); }
+    }
+
+    async function saveSettings() {
+      const g = function (id) { return document.getElementById(id); };
+      const s = state.settings;
+      s.start = g("setStart").value; s.end = g("setEnd").value;
+      s.startTime = g("setTime").value || ""; s.serviceMin = Math.max(0, Math.min(30, +g("setSvc").value || 0));
+      const addr = g("setEndAddr").value.trim();
+      if (s.end === "custom") {
+        if (!addr) { s.end = "depot"; showToast("Indirizzo di chiusura mancante: uso il magazzino"); }
+        else if (!s.endCustom || s.endCustom.label !== addr) {
+          showBusy("Cerco l'indirizzo di chiusura…");
+          try {
+            const r = await nominatim({ q: addr + ", Italia" });
+            if (r) s.endCustom = { label: addr, lat: r.lat, lon: r.lon };
+            else { s.end = "depot"; showToast("Indirizzo non trovato: uso il magazzino"); }
+          } catch (e) { s.end = "depot"; showToast("Rete assente: uso il magazzino"); }
+          hideBusy();
         }
-        st.vans.push({ id: raw, isJolly: false, colorIndex: chosenIdx });
+      }
+      state.opt = null; saveState(); renderAll();
+    }
+
+    function csvEscape(v) { const t = String(v == null ? "" : v); return /[",;\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
+    function exportText() {
+      const rows = [["Ordine", "Fermata", "Fascia", "Nome", "Indirizzo", "Campanello", "Telefono", "Etichette", "Stato", "Arrivo"]];
+      state.stops.forEach(function (s) {
+        rows.push([s.orderId, s.stopNo, windowText(s), s.name, fullAddress(s), s.doorbell.join(" / "), s.phone,
+          s.labelsDone + "/" + s.labelsTotal, s.status, s.eta != null ? minToStr(s.eta) : ""]);
       });
-      if (!ok) {
-        openBlockModal("Furgone già presente", "Il furgone #" + escapeHtml(raw) + " esiste già.");
-        return;
-      }
-      input.value = "";
-      renderAdminPanel();
-      showToast("Furgone #" + raw + " aggiunto");
+      return rows.map(function (r) { return r.map(csvEscape).join(";"); }).join("\n");
+    }
+    function copyExport() {
+      const t = exportText();
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { showToast("Giro copiato"); }, function () { showToast("Copia non riuscita"); });
+      else showToast("Copia non supportata");
     }
 
-    function adminRemoveVan(vanId) {
-      if (appState.vans.length <= 1) {
-        openBlockModal("Azione non consentita", "Deve rimanere almeno un furgone.");
-        return;
-      }
-      if (appState.activeSessions.some(function (s) { return s.vanId === vanId; }) || appState.assignments.some(function (a) { return a.vanId === vanId; })) {
-        openBlockModal("Furgone in uso", "Il furgone è attualmente in baia. Libera prima il mezzo.");
-        return;
-      }
-      mutate(function (st) {
-        if (st.vans.length <= 1) return false;
-        st.vans = st.vans.filter(function (v) { return v.id !== vanId; });
-      });
-      renderAdminPanel();
-      showToast("Furgone rimosso");
+    function openMenu() {
+      showModal("Menu", '<div style="display:grid;gap:8px;">' +
+        '<button type="button" class="btn btn-ghost" onclick="closeModal();addManual()">✍ Aggiungi consegna a mano</button>' +
+        '<button type="button" class="btn btn-ghost" onclick="closeModal();copyExport()">📋 Copia il giro (per Excel)</button>' +
+        '<button type="button" class="btn btn-ghost" onclick="closeModal();clearClosed()">🧹 Togli le consegne chiuse</button>' +
+        '<button type="button" class="btn btn-danger" onclick="closeModal();clearAll()">🗑 Nuovo giro (cancella tutto)</button></div>',
+        [{ label: "Chiudi", cls: "btn-ghost" }]);
+    }
+    function clearClosed() {
+      state.stops = state.stops.filter(function (s) { return s.status === "todo"; });
+      saveState(); renderAll();
+    }
+    function clearAll() {
+      showModal("Nuovo giro", "Cancello tutte le consegne di questo giro. Vuoi continuare?", [
+        { label: "No", cls: "btn-ghost" },
+        { label: "Sì, cancella", cls: "btn-danger", onClick: function () { state.stops = []; state.opt = null; saveState(); renderAll(); } }
+      ], true);
     }
 
-    function adminAddRoute() {
-      const input = document.getElementById("newRouteInput");
-      const val = input.value.trim();
-      if (!val) return;
-      const ok = mutate(function (st) {
-        if (st.routes.indexOf(val) !== -1) return false;
-        st.routes.push(val);
-      });
-      if (!ok) {
-        openBlockModal("Giro già esistente", '"' + escapeHtml(val) + '" è già presente.');
-        return;
-      }
-      input.value = "";
-      renderAdminPanel();
-      showToast(val + " aggiunto");
-    }
-
-    function adminRemoveRoute(routeName) {
-      if (appState.routes.length <= 1) {
-        openBlockModal("Azione non consentita", "Deve rimanere almeno un giro.");
-        return;
-      }
-      if (appState.activeSessions.some(function (s) { return s.route === routeName; }) || appState.assignments.some(function (a) { return a.route === routeName; })) {
-        openBlockModal("Giro in uso", "Questo giro è attualmente in uso da un mezzo in baia.");
-        return;
-      }
-      mutate(function (st) {
-        if (st.routes.length <= 1) return false;
-        st.routes = st.routes.filter(function (r) { return r !== routeName; });
-      });
-      renderAdminPanel();
-      showToast("Giro rimosso");
-    }
-
-    function adminToggleDriver(driverId) {
-      let nowActive = null;
-      mutate(function (st) {
-        const d = st.drivers.find(function (x) { return x.id === driverId; });
-        if (!d) return false;
-        d.active = !d.active;
-        nowActive = d.active;
-      });
-      renderAdminPanel();
-      if (nowActive !== null) showToast(nowActive ? "Accesso riattivato" : "Accesso sospeso");
-    }
-
-    function adminDeleteDriver(driverId) {
-      const d = appState.drivers.find(function (x) { return x.id === driverId; });
-      if (!d) return;
-      openConfirmModal(
-        "Eliminare l'accesso?",
-        "Vuoi eliminare l'accesso di <strong>" + escapeHtml(d.name) + "</strong> (@" + escapeHtml(d.username) + ")? " +
-        "Non potrà più entrare, e l'eventuale furgone o giro che ha scelto verrà liberato. Gli orari già registrati restano nel registro. " +
-        "Per rientrare dovrà registrarsi di nuovo.",
-        "Sì, elimina",
-        function () { doDeleteDriver(driverId); }
-      );
-    }
-
-    function doDeleteDriver(driverId) {
-      const now = Date.now();
-      const timeStr = formatClock(new Date(now));
-      const ok = mutate(function (st) {
-        const d = st.drivers.find(function (x) { return x.id === driverId; });
-        if (!d) return false;
-        const s = st.activeSessions.find(function (x) { return x.driverId === driverId; });
-        if (s) pushLog(st, s.driverName, s.vanId, s.route, "4. Accesso eliminato dal Capo (mezzo liberato)", now, timeStr);
-        st.drivers = st.drivers.filter(function (x) { return x.id !== driverId; });
-        st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== driverId; });
-        st.assignments = st.assignments.filter(function (x) { return x.driverId !== driverId; });
-      });
-      renderAdminPanel();
-      if (ok) showToast("Accesso eliminato");
-    }
-
-    function adminEditDriver(driverId) {
-      const d = appState.drivers.find(function (x) { return x.id === driverId; });
-      if (!d) return;
-      const backdrop = document.getElementById("modalBackdrop");
-      const box = document.getElementById("modalBox");
-      box.className = "modal-box";
-      document.getElementById("modalTitle").textContent = "Modifica Corriere";
-      document.getElementById("modalBody").innerHTML =
-        '<div class="field"><label>Nome</label><input type="text" id="editDrvName" value="' + escapeHtml(d.name) + '" /></div>' +
-        '<div class="field"><label>Username</label><input type="text" id="editDrvUser" value="' + escapeHtml(d.username) + '" /></div>' +
-        '<div class="field"><label>Nuova password (lascia vuoto per non cambiarla)</label><input type="password" id="editDrvPass" placeholder="Nuova password" autocomplete="new-password" /></div>';
-      document.getElementById("modalActions").innerHTML =
-        '<button type="button" class="btn btn-ghost btn-sm" onclick="closeModal()">Annulla</button>' +
-        '<button type="button" class="btn btn-primary btn-sm" onclick="saveEditedDriver(\'' + escapeJsStr(d.id) + '\')">Salva</button>';
-      backdrop.classList.remove("hidden");
-    }
-
-    async function saveEditedDriver(driverId) {
-      const n = document.getElementById("editDrvName").value.trim();
-      const u = document.getElementById("editDrvUser").value.trim().toLowerCase();
-      const p = document.getElementById("editDrvPass").value.trim();
-      if (!n || !u) {
-        closeModal();
-        openBlockModal("Compila tutti i campi", "Nome e username non possono essere vuoti.");
-        return;
-      }
-      if (p && p.length < 4) {
-        closeModal();
-        openBlockModal("Password troppo corta", "Usa almeno 4 caratteri.");
-        return;
-      }
-      let cred = null;
-      if (p) {
-        try { cred = await makeCredential(p); } catch (e) { closeModal(); cryptoUnavailableModal(); return; }
-      }
-      let dup = false;
-      const ok = mutate(function (st) {
-        const d = st.drivers.find(function (x) { return x.id === driverId; });
-        if (!d) return false;
-        if (st.drivers.some(function (x) { return x.id !== d.id && x.username.toLowerCase() === u; })) { dup = true; return false; }
-        d.name = n;
-        d.username = u;
-        if (cred) { d.cred = cred; delete d.password; }
-      });
-      closeModal();
-      if (!ok) {
-        openBlockModal(dup ? "Nome utente già usato" : "Corriere non trovato", dup ? "Esiste già un altro corriere con questo nome utente." : "Il profilo non esiste più.");
-        return;
-      }
-      renderAdminPanel();
-      showToast("Dati corriere aggiornati");
-    }
-
-    function openChangePinModal() {
-      const backdrop = document.getElementById("modalBackdrop");
-      const box = document.getElementById("modalBox");
-      box.className = "modal-box";
-      document.getElementById("modalTitle").textContent = "Cambia PIN Gestionale";
-      document.getElementById("modalBody").innerHTML =
-        '<div class="field"><label>Nuovo PIN (min. 6 caratteri)</label><input type="password" id="newPinA" autocomplete="new-password" /></div>' +
-        '<div class="field"><label>Conferma nuovo PIN</label><input type="password" id="newPinB" autocomplete="new-password" /></div>';
-      document.getElementById("modalActions").innerHTML =
-        '<button type="button" class="btn btn-ghost btn-sm" onclick="closeModal()">Annulla</button>' +
-        '<button type="button" class="btn btn-warning btn-sm" onclick="saveNewAdminPin()">Salva PIN</button>';
-      backdrop.classList.remove("hidden");
-    }
-
-    async function saveNewAdminPin() {
-      const a = document.getElementById("newPinA").value.trim();
-      const b = document.getElementById("newPinB").value.trim();
-      closeModal();
-      if (a.length < 6) { openBlockModal("PIN troppo corto", "Il PIN deve avere almeno 6 caratteri."); return; }
-      if (a !== b) { openBlockModal("PIN diversi", "Il PIN e la conferma non coincidono."); return; }
-      let cred;
-      try { cred = await makeCredential(a); } catch (e) { cryptoUnavailableModal(); return; }
-      mutate(function (st) { st.adminAuth = cred; });
-      showToast("PIN aggiornato");
-    }
-
-    function adminClearLogs() {
-      openConfirmModal(
-        "Svuotare il registro?",
-        "Tutte le timbrature salvate verranno cancellate.",
-        "Sì, svuota",
-        function () {
-          mutate(function (st) { st.logs = []; });
-          renderAdminPanel();
-          showToast("Registro svuotato");
-        }
-      );
-    }
-
-    restoreSession();
-    initSupabaseRealtime();
-
-    // aggiorna i "x min fa" e rinfresca la vista corriere
-    setInterval(function () {
-      if (!currentUser) return;
-      autoCloseStale();
-      if (currentUser.role === "driver" && !document.getElementById("viewDriverApp").classList.contains("hidden")) {
-        renderDriverApp();
-      }
-    }, 30000);
-    </script>
+    // ==========================================
+    // AVVIO
+    // ==========================================
+    renderAll();
+    if (state.stops.some(function (s) { return s.geo === "pending" && s.status === "todo"; })) geocodeAll();
+  </script>
 </body>
 </html>

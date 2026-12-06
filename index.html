@@ -365,7 +365,7 @@
       <span class="scan-status" id="scanStatus">Avvio fotocamera…</span>
     </div>
     <div class="scan-bottom">
-      <div class="scan-live" id="scanLive">Inquadra la scheda dentro il riquadro e tieni fermo il telefono.</div>
+      <div class="scan-live" id="scanLive">Tocca lo schermo sulla scheda per leggerla.</div>
       <div class="grid-2">
         <button type="button" class="btn btn-primary btn-sm" id="scanReviewBtn" style="width:100%;" onclick="closeScanner()">Fine (0 aggiunte)</button>
         <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="toggleRaw()">Testo letto</button>
@@ -1241,7 +1241,27 @@
     let scanBuf = [];              // ultime letture
     let scanIgnore = {};           // orderId -> timestamp fino a cui ignorare
     let prevThumb = null;
-    const VOTE_MIN = 3, BUF_MAX = 8, MOTION_MAX = 14;
+    const VOTE_MIN = 2, BUF_MAX = 6;
+    let tapReq = null;
+
+    // scheda con tutti i dati sensati: una sola lettura basta
+    function cardStrict(c) {
+      return /^\d{1,4}$/.test(c.stopNo) && /^\d{5,8}$/.test(c.orderId) && c.wsMin != null && !!c.street &&
+        /^\d+/.test(c.civic || "") && /^\d{5}$/.test(c.cap) && !!c.city && !!c.name &&
+        (!c.phone || /^\+?\d{9,13}$/.test(c.phone));
+    }
+
+    // prepara il lettore in anticipo, appena la pagina e' ferma
+    async function warmUp() {
+      try {
+        await loadTesseract();
+        if (!scanWorker) {
+          scanWorker = await Tesseract.createWorker("ita");
+          try { await scanWorker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" }); } catch (e) {}
+        }
+      } catch (e) {}
+    }
+    setTimeout(warmUp, 1200);
 
     function loadTesseract() {
       if (window.Tesseract) return Promise.resolve();
@@ -1307,11 +1327,11 @@
 
     async function openScanner() {
       if (scanOpen) return;
-      scanBuf = []; scanIgnore = {}; scanAdded = 0; scanPaused = false; prevThumb = null;
+      scanBuf = []; scanIgnore = {}; scanAdded = 0; scanPaused = false; prevThumb = null; tapReq = null;
       document.getElementById("scanner").classList.remove("hidden");
       scanOpen = true;
       updateScanBtn();
-      setLive("Inquadra la scheda dentro il riquadro e tieni fermo il telefono: quando i dati sono sicuri vibra.");
+      setLive("<b>Tocca lo schermo sulla scheda</b> per leggerla subito. Se la tieni nel riquadro, la legge anche da sola.");
       const st = document.getElementById("scanStatus");
       st.textContent = "Avvio fotocamera…";
       try {
@@ -1322,12 +1342,11 @@
         const v = document.getElementById("scanVideo");
         v.srcObject = scanStream;
         await v.play().catch(function () {});
-        st.textContent = "Carico il lettore…";
-        await loadTesseract();
-        if (!scanWorker) scanWorker = await Tesseract.createWorker("ita");
-        try { await scanWorker.setParameters({ tessedit_pageseg_mode: "6", preserve_interword_spaces: "1" }); } catch (e) {}
+        if (!scanWorker) { st.textContent = "Carico il lettore…"; await warmUp(); }
+        if (!scanWorker) throw new Error("Impossibile caricare il lettore (serve internet)");
         if (!scanOpen) return;
-        st.textContent = "Pronto: inquadra la scheda";
+        bindTap();
+        st.textContent = "Pronto: tocca la scheda";
         scanLoop();
       } catch (e) {
         closeScanner();
@@ -1343,34 +1362,20 @@
       if (scanAdded > 0) showToast(scanAdded + " consegne aggiunte");
     }
 
-    // quanto si e' mosso il telefono dall'ultimo fotogramma (0-255)
-    function motionLevel(v) {
-      const cv = document.createElement("canvas");
-      cv.width = 32; cv.height = 32;
-      const ctx = cv.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(v, 0, 0, 32, 32);
-      const d = ctx.getImageData(0, 0, 32, 32).data;
-      const cur = new Array(1024);
-      for (let i = 0; i < 1024; i++) cur[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
-      let diff = 0;
-      if (prevThumb) { for (let i = 0; i < 1024; i++) diff += Math.abs(cur[i] - prevThumb[i]); diff /= 1024; }
-      prevThumb = cur;
-      return diff;
-    }
-
-    function captureGuide() {
+    // ritaglia una zona dello schermo (coordinate della pagina) dal video e la prepara per la lettura
+    function captureRect(r) {
       const v = document.getElementById("scanVideo");
       const vw = v.videoWidth, vh = v.videoHeight;
       if (!vw || !vh) return null;
       const box = document.getElementById("scanner").getBoundingClientRect();
-      const g = document.getElementById("scanGuide").getBoundingClientRect();
       const scale = Math.max(box.width / vw, box.height / vh);
       const offX = (vw * scale - box.width) / 2, offY = (vh * scale - box.height) / 2;
-      let sx = (g.left - box.left + offX) / scale, sy = (g.top - box.top + offY) / scale;
-      let sw = g.width / scale, sh = g.height / scale;
+      let sx = (r.left - box.left + offX) / scale, sy = (r.top - box.top + offY) / scale;
+      let sw = r.width / scale, sh = r.height / scale;
       sx = Math.max(0, sx); sy = Math.max(0, sy);
       sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
-      const outW = Math.min(1500, Math.round(sw * 1.5));
+      if (sw < 50 || sh < 50) return null;
+      const outW = Math.min(1100, Math.round(sw));
       const k = outW / sw;
       const cv = document.createElement("canvas");
       cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
@@ -1391,6 +1396,31 @@
       return cv;
     }
 
+    // zona attorno al punto toccato: quasi tutta la larghezza, meta' altezza
+    function tapRect(x, y) {
+      const box = document.getElementById("scanner").getBoundingClientRect();
+      const w = box.width * 0.96, h = Math.min(box.height * 0.55, box.height);
+      let left = box.left + (box.width - w) / 2;
+      let top = Math.max(box.top, Math.min(y - h / 2, box.bottom - h));
+      return { left: left, top: top, width: w, height: h };
+    }
+
+    let tapBound = false;
+    function bindTap() {
+      if (tapBound) return;
+      tapBound = true;
+      document.getElementById("scanner").addEventListener("click", function (e) {
+        if (!scanOpen || scanPaused) return;
+        if (e.target.closest("button") || e.target.closest(".scan-bottom") || e.target.closest(".scan-top")) return;
+        tapReq = { x: e.clientX, y: e.clientY };
+        const ring = document.createElement("div");
+        ring.style.cssText = "position:fixed;z-index:95;pointer-events:none;width:64px;height:64px;border:3px solid #3b82f6;border-radius:50%;left:" + (e.clientX - 32) + "px;top:" + (e.clientY - 32) + "px;";
+        document.body.appendChild(ring);
+        setTimeout(function () { ring.remove(); }, 500);
+        document.getElementById("scanStatus").textContent = "Leggo…";
+      });
+    }
+
     async function scanLoop() {
       if (scanLoopOn) return;
       scanLoopOn = true;
@@ -1398,35 +1428,52 @@
       const v = document.getElementById("scanVideo");
       try {
         while (scanOpen && scanWorker) {
-          if (scanPaused) { await sleep(200); continue; }
-          if (!v.videoWidth) { await sleep(200); continue; }
-          // telefono in movimento: non leggo, azzero le letture accumulate
-          const mv = motionLevel(v);
-          if (mv > MOTION_MAX) { scanBuf = []; st.textContent = "Tieni fermo il telefono…"; await sleep(120); continue; }
-          const cv = captureGuide();
-          if (!cv) { await sleep(200); continue; }
+          if (scanPaused || !v.videoWidth) { await sleep(120); continue; }
+          const tap = tapReq; tapReq = null;
+          let rect;
+          if (tap) rect = tapRect(tap.x, tap.y);
+          else rect = document.getElementById("scanGuide").getBoundingClientRect();
+          const cv = captureRect(rect);
+          if (!cv) { await sleep(150); continue; }
+          const t0 = performance.now();
           let text = "";
-          try { const r = await scanWorker.recognize(cv); text = r.data.text || ""; } catch (e) { await sleep(400); continue; }
+          try { const r = await scanWorker.recognize(cv); text = r.data.text || ""; } catch (e) { await sleep(300); continue; }
           if (!scanOpen || scanPaused) continue;
+          const secs = ((performance.now() - t0) / 1000).toFixed(1);
           document.getElementById("scanRaw").textContent = text;
 
-          // tengo solo la scheda meglio letta e con dati minimi sensati
-          const cards = parseCards(text).filter(function (c) { return c.orderId && c.street && cardScore(c) >= 5; });
-          cards.sort(function (a, b) { return cardScore(b) - cardScore(a); });
+          if (tap) {
+            // lettura richiesta col tocco: prendo la migliore e la mostro subito
+            const found = parseCards(text).filter(function (c) { return cardScore(c) >= 3; })
+              .sort(function (a, b) { return cardScore(b) - cardScore(a); });
+            if (!found.length) { st.textContent = "Non leggo, avvicinati e tocca di nuovo"; if (navigator.vibrate) { try { navigator.vibrate([40, 40, 40]); } catch (e) {} } continue; }
+            scanPaused = true; scanBuf = [];
+            if (navigator.vibrate) { try { navigator.vibrate(120); } catch (e) {} }
+            st.textContent = "Letta in " + secs + " s";
+            confirmScanned(found[0]);
+            continue;
+          }
+
+          // lettura automatica: una sola lettura se i dati sono tutti sensati, altrimenti 2 concordi
           const now = Date.now();
-          const c = cards.find(function (x) {
-            return !(scanIgnore[x.orderId] && scanIgnore[x.orderId] > now);
-          });
-          if (!c) { scanBuf = scanBuf.slice(-2); st.textContent = cards.length ? "Scheda già letta, inquadrane un'altra" : "Cerco la scheda…"; await sleep(100); continue; }
+          const cards = parseCards(text).filter(function (c) { return c.orderId && c.street && cardScore(c) >= 5 && !(scanIgnore[c.orderId] && scanIgnore[c.orderId] > now); })
+            .sort(function (a, b) { return cardScore(b) - cardScore(a); });
+          const c = cards[0];
+          if (!c) { st.textContent = "Tocca la scheda per leggerla"; continue; }
+          if (cardStrict(c)) {
+            scanPaused = true; scanBuf = [];
+            if (navigator.vibrate) { try { navigator.vibrate(120); } catch (e) {} }
+            st.textContent = "Letta in " + secs + " s";
+            confirmScanned(c);
+            continue;
+          }
           scanBuf.push(c);
           if (scanBuf.length > BUF_MAX) scanBuf.shift();
           const vt = voteCards(scanBuf);
-          if (!vt.ready) { st.textContent = "Leggo… " + Math.min(vt.progress, VOTE_MIN) + "/" + VOTE_MIN; await sleep(80); continue; }
-
-          // dati sicuri: vibra e chiedo conferma
+          if (!vt.ready) { st.textContent = "Leggo… tocca la scheda per forzare"; continue; }
           scanPaused = true; scanBuf = [];
           if (navigator.vibrate) { try { navigator.vibrate(120); } catch (e) {} }
-          st.textContent = "Letta!";
+          st.textContent = "Letta in " + secs + " s";
           confirmScanned(vt.card);
         }
       } finally { scanLoopOn = false; }

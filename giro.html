@@ -3558,7 +3558,7 @@
     const SYNC_MS = 4000;
     var syncMem = { key: "", sent: {}, posAt: 0 };
     try { const r = JSON.parse(window.localStorage.getItem(SYNC_KEY) || "null"); if (r && r.sent) syncMem = r; } catch (e) {}
-    var syncErr = "", syncWarned = false, syncBusy = false, syncTimer = null, syncPending = false, syncOk = null, syncKmSig = "";
+    var syncLast = { t: 0, n: 0, km: 0 }, syncErr = "", syncWarned = false, syncBusy = false, syncTimer = null, syncPending = false, syncOk = null, syncKmSig = "";
     var posQueue = {};
 
     function giroSlug(name) { return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
@@ -3654,18 +3654,26 @@
           renderAll();
         }
 
-        // 3) chilometri stimati (si tiene il valore piu' alto della giornata)
+        // 3) chilometri stimati (si tiene il valore piu' alto della giornata, anche se l'ottimizzazione viene azzerata)
+        let kl = {};
+        try { kl = JSON.parse(window.localStorage.getItem("giro_kmloc") || "{}") || {}; } catch (e) {}
         if (state.opt && state.opt.km > 0) {
-          const sig = key + today + Math.round(state.opt.km * 10) + (state.settings.van || "");
+          const kk = key + "|" + today;
+          if (!kl[kk] || state.opt.km > kl[kk].km) kl[kk] = { km: state.opt.km, drive: state.opt.driveMin || 0 };
+          try { window.localStorage.setItem("giro_kmloc", JSON.stringify(kl)); } catch (e) {}
+        }
+        const kloc = kl[key + "|" + today];
+        if (kloc && kloc.km > 0) {
+          const sig = key + today + Math.round(kloc.km * 10) + (state.settings.van || "");
           if (sig !== syncKmSig) {
             const ex = await sbFetch("giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=km_plan");
-            const km = Math.max(+state.opt.km || 0, ex && ex[0] ? +ex[0].km_plan : 0);
+            const km = Math.max(+kloc.km || 0, ex && ex[0] ? +ex[0].km_plan : 0);
             await sbFetch("giro_km?on_conflict=giro_key,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: [{
               giro_key: key, day: today, giro: giro, van: state.settings.van || "", courier: state.settings.courier || "",
-              km_plan: Math.round(km * 10) / 10, drive_min: Math.round(state.opt.driveMin || 0),
+              km_plan: Math.round(km * 10) / 10, drive_min: Math.round(kloc.drive || 0),
               stops_total: state.stops.filter(function (s) { return s.day === today; }).length, updated_at: new Date().toISOString()
             }] });
-            syncKmSig = sig;
+            syncKmSig = sig; syncLast.km = Math.round(km * 10) / 10;
           }
         }
 
@@ -3673,6 +3681,7 @@
         await syncPosPush();
         if (Date.now() - syncMem.posAt > 30000) { await syncPosPull(); syncMem.posAt = Date.now(); syncSave(); }
         syncDot(true); syncErr = ""; syncWarned = false;
+        syncLast.t = Date.now(); syncLast.n = state.stops.filter(function (s) { return s.day === today; }).length;
       } catch (e) {
         syncErr = String(e && e.message || e);
         syncDot(false);
@@ -3727,11 +3736,23 @@
 
     function syncInfo() {
       const giro = (state.settings.giro || "").trim();
-      if (!giro) { showModal("Sincronizzazione ferma", "Manca il <b>nome del giro</b> (es. Camion 6). Aprilo da BaiaCarico con ⚡ Ottimizza il giro, oppure scrivilo in ⚙ Impostazioni.", [{ label: "OK", cls: "btn-primary" }], true); return; }
-      const msg = syncOk === false
-        ? "Giro <b>" + escapeHtml(giro) + "</b>: non sincronizzato.<br><br><span style='font-size:.85rem;word-break:break-word;'>" + escapeHtml(syncErr || "rete assente") + "</span>"
-        : "Giro <b>" + escapeHtml(giro) + "</b>: sincronizzato con il gestionale.";
-      showModal("Sincronizzazione", msg, [{ label: "Riprova ora", cls: "btn-primary", onClick: function () { syncWarned = false; syncNow(); } }, { label: "Chiudi", cls: "btn-ghost" }], true);
+      if (!giro) { showModal("Sincronizzazione ferma", "Manca il <b>nome del giro</b> (es. Camion 6). Aprilo da BaiaCarico dopo l'accesso, oppure scrivilo in ⚙ Impostazioni.", [{ label: "OK", cls: "btn-primary" }], true); return; }
+      let msg;
+      if (syncOk === false) msg = "Giro <b>" + escapeHtml(giro) + "</b>: <b>non sincronizzato</b>.<br><br><span style='font-size:.85rem;word-break:break-word;'>" + escapeHtml(syncErr || "rete assente") + "</span>";
+      else if (!syncLast.t) msg = "Giro <b>" + escapeHtml(giro) + "</b>: nessun invio ancora riuscito su questa pagina. Premi Riprova.";
+      else {
+        const d = new Date(syncLast.t);
+        msg = "Giro <b>" + escapeHtml(giro) + "</b>" + (state.settings.van ? " · furgone <b>" + escapeHtml(state.settings.van) + "</b>" : " · <span style='color:#fca5a5'>furgone non indicato</span>") +
+          "<br>Ultimo invio: " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + "<br>Consegne di oggi: <b>" + syncLast.n + "</b><br>Km inviati al gestionale: <b>" + (syncLast.km ? syncLast.km.toFixed(1) : "0 (premi ⚡ Ottimizza)") + "</b>";
+      }
+      showModal("Sincronizzazione", msg, [{ label: "Reinvia tutto", cls: "btn-primary", onClick: function () { syncForce(); } }, { label: "Chiudi", cls: "btn-ghost" }], true);
+    }
+    async function syncForce() {
+      syncMem.sent = {}; syncKmSig = ""; syncWarned = false; syncSave();
+      showToast("Invio in corso…");
+      let g = 0; while (syncBusy && g++ < 40) await new Promise(function (r) { setTimeout(r, 250); });
+      await syncNow();
+      syncInfo();
     }
     function syncStart() {
       const d = document.querySelector(".brand-dot");

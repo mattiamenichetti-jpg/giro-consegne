@@ -673,8 +673,9 @@
       return {
         stops: [],
         settings: {
-          start: "depot",      // depot | gps
-          end: "depot",        // depot | last | custom
+          start: "gps",        // gps | depot
+          end: "start",        // start (torno da dove sono partito) | depot | last | custom
+          lastStart: null,     // ultima partenza usata (lat, lon)
           depot: { lat: DEFAULT_DEPOT.lat, lon: DEFAULT_DEPOT.lon, label: DEFAULT_DEPOT.label },
           endCustom: null,     // {label, lat, lon}
           startTime: "",       // HH:MM, vuoto = adesso
@@ -704,6 +705,11 @@
       });
       const st = s.settings || {};
       d.settings = Object.assign(d.settings, st);
+      if (!st.startMig) {   // una volta sola: di base parto dal GPS e torno dove sono partito
+        if (!st.start || st.start === "depot") d.settings.start = "gps";
+        if (!st.end || st.end === "depot") d.settings.end = "start";
+        d.settings.startMig = 1;
+      }
       d.settings.depot = Object.assign({}, d.settings.depot, st.depot || {});
       d.opt = s.opt || null;
       let maxId = 0;
@@ -3356,8 +3362,10 @@
           document.getElementById("busyText").textContent = "Cerco la tua posizione…";
           try { start = await getPosition(9000); } catch (e) { showToast("GPS non disponibile: parto dal magazzino"); }
         }
+        set.lastStart = { lat: start.lat, lon: start.lon };
         let endPt = null;
-        if (set.end === "depot") endPt = { lat: set.depot.lat, lon: set.depot.lon };
+        if (set.end === "start") endPt = { lat: start.lat, lon: start.lon };
+        else if (set.end === "depot") endPt = { lat: set.depot.lat, lon: set.depot.lon };
         else if (set.end === "custom" && set.endCustom && set.endCustom.lat != null) endPt = { lat: set.endCustom.lat, lon: set.endCustom.lon };
 
         const points = [start].concat(ok.map(function (s) { return { lat: s.lat, lon: s.lon }; }));
@@ -3435,7 +3443,7 @@
       const sel = function (v, cur) { return v === cur ? " selected" : ""; };
       const html =
         '<div class="field"><label>Partenza</label><select id="setStart"><option value="depot"' + sel("depot", s.start) + '>Dal magazzino</option><option value="gps"' + sel("gps", s.start) + '>Dalla mia posizione (GPS)</option></select></div>' +
-        '<div class="field"><label>Dove chiudo il giro</label><select id="setEnd"><option value="depot"' + sel("depot", s.end) + '>Torno al magazzino</option><option value="last"' + sel("last", s.end) + '>Finisco all\'ultima consegna</option><option value="custom"' + sel("custom", s.end) + '>In un altro indirizzo</option></select></div>' +
+        '<div class="field"><label>Dove chiudo il giro</label><select id="setEnd"><option value="start"' + sel("start", s.end) + '>Torno dove sono partito (GPS)</option><option value="depot"' + sel("depot", s.end) + '>Torno al magazzino</option><option value="last"' + sel("last", s.end) + '>Finisco all\'ultima consegna</option><option value="custom"' + sel("custom", s.end) + '>In un altro indirizzo</option></select></div>' +
         '<div class="field"><label>Indirizzo di chiusura (se "altro indirizzo")</label><input type="text" id="setEndAddr" value="' + escapeHtml(s.endCustom ? s.endCustom.label : "") + '" placeholder="Via, civico, città"></div>' +
         '<div class="grid-2"><div class="field"><label>Orario di partenza</label><input type="time" id="setTime" value="' + escapeHtml(s.startTime || "") + '"></div>' +
         '<div class="field"><label>Minuti per consegna</label><input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '"></div></div>' +
@@ -3582,8 +3590,9 @@
         .sort(function (a, b) { return a.doneAt - b.doneAt; });
       if (!closed.length) return { km: 0, final: false };
       const set = state.settings;
-      const start = (state.opt && state.opt.start) || { lat: set.depot.lat, lon: set.depot.lon };
-      const endPt = state.opt ? state.opt.endPt : (set.end === "depot" ? { lat: set.depot.lat, lon: set.depot.lon } : null);
+      const dep = { lat: set.depot.lat, lon: set.depot.lon };
+      const start = (state.opt && state.opt.start) || set.lastStart || dep;
+      const endPt = state.opt ? state.opt.endPt : (set.end === "start" ? start : (set.end === "depot" ? dep : null));
       let f = ROAD_FACTOR;
       if (state.opt && state.opt.km > 0) {
         const planned = mine.filter(function (s) { return s.rank != null && s.lat != null; }).sort(function (a, b) { return a.rank - b.rank; });

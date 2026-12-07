@@ -616,8 +616,9 @@
       </div>
       <div class="card">
         <h3 style="margin-top:0;">Il tuo giro di consegne</h3>
-        <p class="sub">Aggiungi le consegne, ottimizza il percorso e segna quelle fatte.</p>
-        <button type="button" class="btn btn-primary" style="width:100%;" onclick="openGiro()">🗺️ Apri Giro Consegne</button>
+        <p class="sub">Scansiona le consegne e mettile in ordine prima di caricare il furgone.</p>
+        <button type="button" class="btn btn-primary giro-btn" style="width:100%;" onclick="openGiro()">⚡ Ottimizza il giro</button>
+        <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:6px;text-align:center;">Facoltativo: metti in ordine le consegne prima di caricare.</div>
       </div>
     </section>
 
@@ -653,7 +654,8 @@
       </div>
 
       <div class="card" style="padding:12px 16px;">
-        <button type="button" class="btn btn-primary" style="width:100%;" onclick="openGiro()">🗺️ Apri Giro Consegne</button>
+        <button type="button" class="btn btn-primary giro-btn" style="width:100%;" onclick="openGiro()">⚡ Ottimizza il giro</button>
+        <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:6px;text-align:center;">Facoltativo: metti in ordine le consegne prima di caricare.</div>
       </div>
 
       <div class="card" style="padding:12px 16px;">
@@ -1527,6 +1529,23 @@
     }
 
     // Dopo la partenza: saluto e proposta di ottimizzare il giro
+    function giroToday() {
+      try {
+        const st = JSON.parse(window.localStorage.getItem("giro_consegne_v1") || "null");
+        const d = new Date(), key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+        const mine = ((st && st.stops) || []).filter(function (x) { return x.day === key; });
+        return { n: mine.length, todo: mine.filter(function (x) { return x.status === "todo"; }).length, ordered: mine.some(function (x) { return x.rank != null; }) };
+      } catch (e) { return { n: 0, todo: 0, ordered: false }; }
+    }
+    function refreshGiroBtns() {
+      const g = giroToday();
+      let t, sub;
+      if (g.n === 0) { t = "⚡ Ottimizza il giro"; sub = "Facoltativo: metti in ordine le consegne prima di caricare."; }
+      else if (!g.ordered && g.todo > 1) { t = "⚡ Ottimizza il giro (" + g.todo + " consegne)"; sub = "Hai già inserito le consegne: ti manca solo l'ordine."; }
+      else { t = "🗺️ Apri il giro (" + g.todo + " da fare)"; sub = g.ordered ? "Giro già in ordine." : ""; }
+      document.querySelectorAll(".giro-btn").forEach(function (b) { b.textContent = t; });
+      document.querySelectorAll(".giro-sub").forEach(function (b) { b.textContent = sub; });
+    }
     function openGiro() {
       const lg = lastGiro();
       const name = (currentUser && currentUser.name) || lg.name || "";
@@ -1537,6 +1556,8 @@
     }
 
     function offerOptimize(fullName) {
+      const gt = giroToday();
+      if (gt.n > 0) { showToast("Buon lavoro! Il tuo giro è già pronto (" + gt.todo + " da fare)."); return; }
       const first = String(fullName || "").trim().split(/\s+/)[0] || "";
       const lg = lastGiro();
       const goRoute = (currentUser && currentUser.route) || lg.route || "";
@@ -1559,6 +1580,7 @@
     function showOnlyView(viewId) {
       if (viewId === "viewDriverApp") startGps(false); else stopGps();
       if (currentUser) saveSession();
+      refreshGiroBtns();
       ["viewAuth", "viewSelectVan", "viewSelectRoute", "viewDriverApp", "viewAdminPanel"].forEach(function (id) {
         document.getElementById(id).classList.toggle("hidden", id !== viewId);
       });

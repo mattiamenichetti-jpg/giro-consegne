@@ -345,7 +345,21 @@
       animation: spin 0.9s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
-  </style>
+      .stop-visit { color: #93c5fd; font-size: 0.86rem; font-weight: 700; margin-top: 4px; }
+    .stop-fixed { background: none; border: none; color: #fcd34d; font-size: 0.86rem; font-weight: 700; margin-top: 4px; padding: 2px 0; text-align: left; display: block; cursor: pointer; line-height: 1.35; }
+    .stop-wrong { background: none; border: none; color: #93c5fd; font-size: 0.86rem; font-weight: 700; padding: 6px 0 2px; text-decoration: underline; cursor: pointer; display: block; }
+    .finish-overlay { position: fixed; inset: 0; z-index: 120; background: rgba(8,12,28,0.92); display: flex; align-items: center; justify-content: center; padding: 18px; overflow: hidden; animation: finFade .35s ease-out; }
+    .finish-card { position: relative; z-index: 2; width: 100%; max-width: 420px; background: #111c33; border: 1px solid #334155; border-radius: 24px; padding: 14px 14px 16px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.55); animation: finPop .55s cubic-bezier(.2,1.3,.4,1); }
+    .finish-title { font-size: 1.7rem; font-weight: 900; margin-top: 14px; line-height: 1.15; }
+    .finish-sub { font-size: 1.1rem; color: #cbd5e1; margin-top: 6px; font-weight: 600; }
+    .finish-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+    .finish-bye { margin-top: 12px; color: #fcd34d; font-weight: 800; }
+    .confetti { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+    .confetti i { position: absolute; top: -16px; width: 9px; height: 15px; border-radius: 2px; opacity: 0.95; animation-name: finFall; animation-timing-function: linear; animation-iteration-count: infinite; }
+    @keyframes finFall { 0% { transform: translateY(-20px) rotate(0deg); } 100% { transform: translateY(110vh) rotate(720deg); } }
+    @keyframes finPop { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    @keyframes finFade { 0% { opacity: 0; } 100% { opacity: 1; } }
+</style>
 </head>
 <body>
 
@@ -414,7 +428,8 @@
 
     // Pesi dell'ottimizzazione: la fascia oraria ha la precedenza, poi la distanza
     const W_LATE = 1000;   // costo di ogni minuto di ritardo oltre la fine fascia
-    const W_EARLY = 4;     // costo di ogni minuto di anticipo rispetto all'inizio fascia
+    const W_EARLY = 1.5;   // costo di ogni minuto di attesa (arrivo prima dell'inizio fascia)
+    const ARRIVAL_BUFFER = 5; // minuti di margine prima della fine fascia
     const W_KM = 0.8;      // costo di ogni km
     const ROAD_FACTOR = 1.35;        // stima strada/linea d'aria quando OSRM non risponde
     const AVG_SPEED_MS = 28 * 1000 / 3600; // 28 km/h in m/s (stima urbana)
@@ -658,6 +673,9 @@
           endCustom: null,     // {label, lat, lon}
           startTime: "",       // HH:MM, vuoto = adesso
           serviceMin: 3,
+          giro: "",            // nome del giro (es. "Camion 6")
+          courier: "",         // nome e cognome del corriere (per le correzioni)
+          traffic: 1.2,        // moltiplicatore dei tempi di guida (1 = strade vuote)
           defaultCity: "",
           liveQuick: false
         },
@@ -702,6 +720,114 @@
     try { geoCache = JSON.parse(window.localStorage.getItem(GEO_CACHE_KEY) || "{}") || {}; } catch (e) { geoCache = {}; }
     function saveGeoCache() { try { window.localStorage.setItem(GEO_CACHE_KEY, JSON.stringify(geoCache)); } catch (e) {} }
 
+
+    // ==========================================
+    // STORICO: tutte le consegne restano salvate (nomi, telefoni, zone, giorni)
+    // ==========================================
+    const HIST_KEY = "giro_storico_v1";
+    let hist = [];
+    try { hist = JSON.parse(window.localStorage.getItem(HIST_KEY) || "[]"); if (!Array.isArray(hist)) hist = []; } catch (e) { hist = []; }
+    (function pruneHist() {
+      const lim = Date.now() - 800 * 86400000;   // tengo oltre due anni
+      hist = hist.filter(function (r) { return r && r.uid && (r.ts || 0) > lim; });
+    })();
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+
+    function histSave() { try { window.localStorage.setItem(HIST_KEY, JSON.stringify(hist)); } catch (e) {} }
+    function pad2(n) { return (n < 10 ? "0" : "") + n; }
+    function dayKey(ts) { const d = new Date(ts); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+    function normKey(t) {
+      return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    }
+    function addrKey(s) { return normKey(s.street) + "|" + normKey(s.civic) + "|" + normKey(s.city); }
+    function sameAddr(a, b) {
+      const sa = normKey(a.street), sb = normKey(b.street);
+      if (!sa || sa !== sb || normKey(a.civic) !== normKey(b.civic)) return false;
+      const ca = normKey(a.city), cb = normKey(b.city);
+      return !ca || !cb || ca === cb;
+    }
+
+    function histRecord(s, noSave) {
+      if (!s || !s.street) return;
+      const uid = s.addedAt + "_" + s.id;
+      let r = null;
+      for (let i = hist.length - 1; i >= 0; i--) { if (hist[i].uid === uid) { r = hist[i]; break; } }
+      if (!r) { r = { uid: uid }; hist.push(r); }
+      r.ts = s.status === "todo" ? s.addedAt : (s.doneAt || Date.now());
+      r.day = dayKey(r.ts);
+      r.status = s.status;
+      r.street = s.street; r.civic = s.civic || ""; r.city = s.city || ""; r.cap = s.cap || "";
+      r.name = s.name || ""; r.phone = s.phone || "";
+      r.wsMin = s.wsMin; r.weMin = s.weMin; r.orderId = s.orderId || "";
+      if (!r.giro) r.giro = (state && state.settings && state.settings.giro) || "";
+      r.lat = s.lat; r.lon = s.lon;
+      if (!noSave) histSave();
+    }
+    function histRemove(s) {
+      const uid = s.addedAt + "_" + s.id;
+      hist = hist.filter(function (r) { return r.uid !== uid; });
+      histSave();
+    }
+    // ultimo nome/telefono noti per questo indirizzo
+    function histLookup(c) {
+      let best = null;
+      for (let i = 0; i < hist.length; i++) {
+        const r = hist[i];
+        if ((!r.name && !r.phone) || !sameAddr(r, c)) continue;
+        if (!best || r.ts > best.ts) best = r;
+      }
+      return best;
+    }
+    // quante volte e' stata consegnata qui (escludendo la fermata stessa)
+    function histVisits(c, ownUid) {
+      let n = 0, last = 0;
+      for (let i = 0; i < hist.length; i++) {
+        const r = hist[i];
+        if (r.status !== "done" || r.uid === ownUid || !sameAddr(r, c)) continue;
+        n++; if (r.ts > last) last = r.ts;
+      }
+      return { n: n, last: last };
+    }
+    function histMerge(list) {
+      const have = {};
+      hist.forEach(function (r) { have[r.uid] = true; });
+      let n = 0;
+      (list || []).forEach(function (r) { if (r && r.uid && !have[r.uid]) { hist.push(r); have[r.uid] = true; n++; } });
+      histSave();
+      return n;
+    }
+
+    // ---- posizioni corrette a mano (GPS o mappa): ricordate per la stessa consegna ----
+    const POS_KEY = "giro_posizioni_v1";
+    let posFix = {};
+    try { posFix = JSON.parse(window.localStorage.getItem(POS_KEY) || "{}") || {}; } catch (e) { posFix = {}; }
+    function posSave() { try { window.localStorage.setItem(POS_KEY, JSON.stringify(posFix)); } catch (e) {} }
+    function posKeysOf(street, civic, city) {
+      const a = normKey(street) + "|" + normKey(civic);
+      return a === "|" ? [] : [a + "|" + normKey(city), a];
+    }
+    function posKeys(s) {
+      let ks = posKeysOf(s.street, s.civic, s.city);
+      if (s.origKeys) ks = ks.concat(s.origKeys);
+      return ks;
+    }
+    function posLookup(s) {
+      const ks = posKeys(s);
+      for (let i = 0; i < ks.length; i++) { if (posFix[ks[i]]) return posFix[ks[i]]; }
+      return null;
+    }
+    function posStore(s, lat, lon, src, by) {
+      const prev = posLookup(s);
+      const log = prev && prev.log ? prev.log.slice(-9) : [];
+      const now = Date.now();
+      log.push({ by: by || "", ts: now, src: src, lat: lat, lon: lon });
+      const rec = { lat: lat, lon: lon, src: src, ts: now, by: by || "", log: log, label: (s.street + " " + (s.civic || "") + ", " + (s.city || "")).trim() };
+      posKeys(s).forEach(function (k) { posFix[k] = rec; });
+      posSave();
+      return rec;
+    }
+    function posForget(s) { posKeys(s).forEach(function (k) { delete posFix[k]; }); posSave(); }
+
     let state = loadState();
 
     // ==========================================
@@ -715,7 +841,7 @@
     }
 
     function makeStop(c) {
-      return {
+      const o = {
         id: state.nextId++,
         stopNo: String(c.stopNo || "").trim(),
         orderId: String(c.orderId || "").trim(),
@@ -738,6 +864,15 @@
         addedAt: Date.now(), doneAt: null,
         rank: null, eta: null
       };
+      // nome/telefono gia' noti per questo indirizzo: li ricompilo da solo
+      if (!o.name || !o.phone) {
+        const h = histLookup(o);
+        if (h) {
+          if (!o.name && h.name) o.name = h.name;
+          if (!o.phone && h.phone) o.phone = h.phone;
+        }
+      }
+      return o;
     }
 
     function pendingList() {
@@ -751,7 +886,8 @@
 
     function mapsUrl(s) {
       let dest;
-      if (s.street && s.city) dest = fullAddress(s) + ", Italia";
+      if (s.geoManual && s.lat != null && s.lon != null) dest = s.lat + "," + s.lon;
+      else if (s.street && s.city) dest = fullAddress(s) + ", Italia";
       else if (s.lat != null && s.lon != null) dest = s.lat + "," + s.lon;
       else dest = fullAddress(s) + ", Italia";
       return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(dest) + "&travelmode=driving";
@@ -782,6 +918,7 @@
       if (!r || !r[0]) return null;
       const a = r[0].address || {};
       return {
+        approx: r[0].category === "highway",   // trovata solo la via, non il civico
         lat: +r[0].lat, lon: +r[0].lon,
         road: a.road || a.pedestrian || a.footway || a.path || "",
         city: a.city || a.town || a.village || a.municipality || "",
@@ -849,27 +986,50 @@
     async function geocodeAll() {
       if (geoBusy) return;
       geoBusy = true;
+      let fromMem = 0;
       try {
         for (;;) {
           const s = state.stops.find(function (x) { return x.geo === "pending" && x.status !== "done"; });
           if (!s) break;
+          if (!s.origKeys) s.origKeys = posKeysOf(s.street, s.civic, s.city);
+          const pf = posLookup(s);
+          if (pf) {   // indirizzo gia' corretto in passato: uso la posizione salvata
+            s.lat = pf.lat; s.lon = pf.lon; s.geo = "ok"; s.geoApprox = false; s.geoManual = true; s.geoFromMemory = true; s.geoSrc = pf.src; s.geoBy = pf.by || ""; s.geoTs = pf.ts; s.geoLog = pf.log || [];
+            fromMem++; histRecord(s); saveState(); renderAll(); continue;
+          }
           const key = geoKey(s);
           if (geoCache[key]) {
-            s.lat = geoCache[key].lat; s.lon = geoCache[key].lon; s.geo = "ok"; fixFromMap(s, geoCache[key]);
+            s.lat = geoCache[key].lat; s.lon = geoCache[key].lon; s.geo = "ok"; s.geoApprox = !!geoCache[key].approx; fixFromMap(s, geoCache[key]);
           } else {
             let r = null;
             try { r = await geocodeText(s); }
             catch (e) { showToast("Posizione indirizzi: rete assente, riprovo più tardi"); break; }
-            if (r) { s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; geoCache[key] = r; saveGeoCache(); fixFromMap(s, r); }
+            if (r) { s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; s.geoApprox = !!r.approx; geoCache[key] = r; saveGeoCache(); fixFromMap(s, r); }
             else { s.geo = "fail"; }
             await sleep(1100);
           }
+          histRecord(s);
           saveState();
           renderAll();
         }
       } finally {
         geoBusy = false;
+        flagOutliers();
+        if (fromMem) showToast("✏ " + fromMem + (fromMem === 1 ? " indirizzo corretto in precedenza: uso la posizione salvata" : " indirizzi corretti in precedenza: uso le posizioni salvate"));
       }
+    }
+
+    // posizioni sospette: molto lontane da tutte le altre (di solito un indirizzo letto male)
+    function flagOutliers() {
+      const pts = state.stops.filter(function (s) { return s.status === "todo" && s.geo === "ok" && s.lat != null; });
+      const manualSet = pts.filter(function (s) { return s.geoManual; });
+      pts.forEach(function (s) { s.geoDoubt = false; });
+      if (pts.length < 4) return;
+      const med = function (arr) { const a = arr.slice().sort(function (x, y) { return x - y; }); return a[Math.floor(a.length / 2)]; };
+      const c = { lat: med(pts.map(function (s) { return s.lat; })), lon: med(pts.map(function (s) { return s.lon; })) };
+      const ds = pts.map(function (s) { return distM(c, { lat: s.lat, lon: s.lon }); });
+      const m = med(ds);
+      pts.forEach(function (s, i) { if (!s.geoManual && ds[i] > Math.max(15000, 3 * m + 8000)) s.geoDoubt = true; });
     }
 
     function getPosition(timeoutMs) {
@@ -919,10 +1079,17 @@
           const coords = rows.concat(cols).map(function (p) { return p.lon.toFixed(6) + "," + p.lat.toFixed(6); }).join(";");
           const src = rows.map(function (_, k) { return k; }).join(";");
           const dst = cols.map(function (_, k) { return rows.length + k; }).join(";");
-          const url = "https://router.project-osrm.org/table/v1/driving/" + coords +
-            "?sources=" + src + "&destinations=" + dst + "&annotations=duration,distance";
-          const data = await fetchJson(url, 20000);
-          if (!data || data.code !== "Ok" || !data.durations || !data.distances) throw new Error("OSRM non valido");
+          const tail = "/table/v1/driving/" + coords + "?sources=" + src + "&destinations=" + dst + "&annotations=duration,distance";
+          const hosts = ["https://router.project-osrm.org", "https://routing.openstreetmap.de/routed-car"];
+          let data = null;
+          for (let attempt = 0; attempt < 4 && !data; attempt++) {
+            try {
+              const d = await fetchJson(hosts[attempt % hosts.length] + tail, 20000);
+              if (d && d.code === "Ok" && d.durations && d.distances) data = d;
+            } catch (e) {}
+            if (!data) await sleep(900);
+          }
+          if (!data) throw new Error("OSRM non valido");
           for (let r = 0; r < rows.length; r++) {
             for (let c = 0; c < cols.length; c++) {
               dur[i0 + r][j0 + c] = data.durations[r][c];
@@ -971,104 +1138,238 @@
         if (we != null && t > we) { lateBy = t - we; late += lateBy; }
         if (ws != null && t < ws) { earlyBy = ws - t; early += earlyBy; t = ws; }
         if (detail) arr.push({ k: k, arr: a, lateBy: lateBy, earlyBy: earlyBy });
-        t += P.svc;
+        t += P.svcK ? P.svcK[k] : P.svc;
         prev = j;
       }
       if (P.hasEnd) {
         const j = P.n + 1;
         t += P.dur[prev][j] / 60; drive += P.dur[prev][j] / 60; dist += P.dist[prev][j];
       }
-      const cost = W_LATE * late + W_EARLY * early + drive + W_KM * dist / 1000;
+      const cost = (P.wLate || W_LATE) * late + (P.wWait || W_EARLY) * early + drive + (P.wKm == null ? W_KM : P.wKm) * dist / 1000;
       return detail ? { cost: cost, late: late, early: early, dist: dist, drive: drive, endT: t, arr: arr } : cost;
     }
 
-    function localSearch(seq, P, deadline) {
-      let best = simulate(seq, P);
-      let improved = true;
-      while (improved && Date.now() < deadline) {
-        improved = false;
-        // sposta un gruppo di 1-3 consegne in un'altra posizione
-        for (let len = 1; len <= 3 && !improved; len++) {
-          for (let i = 0; i + len <= seq.length && !improved; i++) {
-            const seg = seq.slice(i, i + len);
-            const rest = seq.slice(0, i).concat(seq.slice(i + len));
-            for (let j = 0; j <= rest.length; j++) {
-              if (j === i) continue;
-              const cand = rest.slice(0, j).concat(seg, rest.slice(j));
-              const c = simulate(cand, P);
-              if (c < best - 1e-9) { seq = cand; best = c; improved = true; break; }
-            }
-          }
-          if (Date.now() > deadline) break;
-        }
-        if (improved) continue;
-        // inverte un tratto (2-opt)
-        for (let i = 0; i < seq.length - 1 && !improved; i++) {
-          for (let j = i + 1; j < seq.length; j++) {
-            const cand = seq.slice(0, i).concat(seq.slice(i, j + 1).reverse(), seq.slice(j + 1));
-            const c = simulate(cand, P);
-            if (c < best - 1e-9) { seq = cand; best = c; improved = true; break; }
-          }
-        }
-        if (improved) continue;
-        // scambia due consegne
-        for (let i = 0; i < seq.length - 1 && !improved; i++) {
-          for (let j = i + 1; j < seq.length; j++) {
-            const cand = seq.slice();
-            const tmp = cand[i]; cand[i] = cand[j]; cand[j] = tmp;
-            const c = simulate(cand, P);
-            if (c < best - 1e-9) { seq = cand; best = c; improved = true; break; }
-          }
-        }
-      }
-      return { seq: seq, cost: best };
+    function solveRoute(P, budgetMs, onProgress) {
+  const n = P.n;
+  if (n === 0) return [];
+  const N = n + 2;
+  const wLate = P.wLate || 1000, wWait = P.wWait || 1.3, wKm = P.wKm == null ? 0.8 : P.wKm;
+  const D = new Float64Array(N * N), K = new Float64Array(N * N);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { D[i * N + j] = P.dur[i][j] / 60; K[i * N + j] = P.dist[i][j] / 1000 * wKm; }
+  const ws = new Float64Array(n), we = new Float64Array(n), sv = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    ws[k] = P.ws[k] == null ? -1e9 : P.ws[k];
+    we[k] = P.we[k] == null ? 1e9 : P.we[k];
+    sv[k] = P.svcK ? P.svcK[k] : (+P.svc || 0);
+  }
+  const start = P.startMin, hasEnd = !!P.hasEnd, END = n + 1;
+
+  function cost(seq, len) {
+    let t = start, prev = 0, c = 0;
+    for (let i = 0; i < len; i++) {
+      const k = seq[i], j = k + 1, a = prev * N + j;
+      t += D[a]; c += D[a] + K[a];
+      if (t > we[k]) c += wLate * (t - we[k]);
+      if (t < ws[k]) { c += wWait * (ws[k] - t); t = ws[k]; }
+      t += sv[k]; prev = j;
     }
+    if (hasEnd) { const a = prev * N + END; c += D[a] + K[a]; }
+    return c;
+  }
 
-    function perturb(seq) {
-      const s = seq.slice();
-      if (s.length < 4) return s;
-      for (let r = 0; r < 2; r++) {
-        const i = Math.floor(Math.random() * s.length);
-        const len = 1 + Math.floor(Math.random() * Math.min(4, s.length - 1));
-        const seg = s.splice(i, len);
-        const j = Math.floor(Math.random() * (s.length + 1));
-        Array.prototype.splice.apply(s, [j, 0].concat(seg));
-      }
-      return s;
+  // ---- generatori di soluzioni iniziali ----
+  function byDeadline() {
+    const idx = []; for (let i = 0; i < n; i++) idx.push(i);
+    idx.sort(function (x, y) { return (we[x] < 1e8 ? we[x] : ws[x] + 120) - (we[y] < 1e8 ? we[y] : ws[y] + 120) || ws[x] - ws[y]; });
+    return Int32Array.from(idx);
+  }
+  function nearest() {
+    const left = []; for (let i = 0; i < n; i++) left.push(i);
+    const out = []; let cur = 0;
+    while (left.length) {
+      let bi = 0, bd = 1e18;
+      for (let i = 0; i < left.length; i++) { const d = D[cur * N + left[i] + 1] + 0.3 * K[cur * N + left[i] + 1]; if (d < bd) { bd = d; bi = i; } }
+      const k = left.splice(bi, 1)[0]; out.push(k); cur = k + 1;
     }
+    return Int32Array.from(out);
+  }
+  function cheapestInsertion() {
+    // ordine di inserimento: prima le fasce piu' strette/precoce
+    const order = []; for (let i = 0; i < n; i++) order.push(i);
+    order.sort(function (x, y) { return we[x] - we[y]; });
+    let seq = new Int32Array(n), len = 0;
+    const tmp = new Int32Array(n);
+    for (let oi = 0; oi < n; oi++) {
+      const k = order[oi];
+      let bp = 0, bc = 1e18;
+      for (let p = 0; p <= len; p++) {
+        for (let i = 0; i < p; i++) tmp[i] = seq[i];
+        tmp[p] = k;
+        for (let i = p; i < len; i++) tmp[i + 1] = seq[i];
+        const c = cost(tmp, len + 1);
+        if (c < bc) { bc = c; bp = p; }
+      }
+      for (let i = len; i > bp; i--) seq[i] = seq[i - 1];
+      seq[bp] = k; len++;
+    }
+    return seq;
+  }
 
-    function solveRoute(P, budgetMs) {
-      const n = P.n;
-      if (n === 0) return [];
-      const idx = [];
-      for (let i = 0; i < n; i++) idx.push(i);
+  const deadline = Date.now() + budgetMs;
+  const cand = [byDeadline(), nearest(), cheapestInsertion()];
+  let cur = cand[0], curC = cost(cur, n);
+  for (let i = 1; i < cand.length; i++) { const c = cost(cand[i], n); if (c < curC) { cur = cand[i]; curC = c; } }
+  let best = Int32Array.from(cur), bestC = curC;
+  if (n === 1) return Array.from(best);
 
-      // partenza 1: per fine fascia (chi scade prima va prima)
-      const key = function (k) { return P.we[k] != null ? P.we[k] : (P.ws[k] != null ? P.ws[k] + 120 : 1e6); };
-      const a = idx.slice().sort(function (x, y) { return key(x) - key(y) || (P.ws[x] || 0) - (P.ws[y] || 0); });
-      // partenza 2: vicino più vicino
-      const b = [];
-      const left = idx.slice();
-      let cur = 0;
-      while (left.length) {
-        let bi = 0, bd = Infinity;
-        for (let i = 0; i < left.length; i++) {
-          const d = P.dur[cur][left[i] + 1];
-          if (d < bd) { bd = d; bi = i; }
+  // ---- ricerca locale rapida (sposta 1-3, inverti, scambia), prima miglioria ----
+  const tmpA = new Int32Array(n);
+  function applyMove(src, type, a, b, c, dst) {
+    // type 0: sposta blocco [a, a+len) in posizione b ; len=c
+    // type 1: inverti [a..b]; type 2: scambia a,b
+    if (type === 1) {
+      for (let i = 0; i < n; i++) dst[i] = src[i];
+      let l = a, r = b; while (l < r) { const t = dst[l]; dst[l] = dst[r]; dst[r] = t; l++; r--; }
+    } else if (type === 2) {
+      for (let i = 0; i < n; i++) dst[i] = src[i];
+      const t = dst[a]; dst[a] = dst[b]; dst[b] = t;
+    } else {
+      // blocco src[a..a+c-1] rimosso, reinserito in modo che inizi alla posizione b (nella lista senza blocco)
+      let w = 0;
+      const len = c;
+      // costruisco 'rest'
+      let pos = 0;
+      for (let i = 0; i < n; i++) {
+        if (i >= a && i < a + len) continue;
+        if (pos === b) { for (let q = 0; q < len; q++) dst[w++] = src[a + q]; }
+        dst[w++] = src[i]; pos++;
+      }
+      if (pos === b) { for (let q = 0; q < len; q++) dst[w++] = src[a + q]; }
+    }
+  }
+
+  function localSearch(seq, seqC, dl) {
+    let improved = true;
+    while (improved && Date.now() < dl) {
+      improved = false;
+      for (let len = 1; len <= 3; len++) {
+        for (let a = 0; a + len <= n; a++) {
+          for (let b = 0; b <= n - len; b++) {
+            if (b === a) continue;
+            applyMove(seq, 0, a, b, len, tmpA);
+            const c = cost(tmpA, n);
+            if (c < seqC - 1e-9) { seq.set(tmpA); seqC = c; improved = true; }
+          }
         }
-        const k = left.splice(bi, 1)[0];
-        b.push(k); cur = k + 1;
       }
+      for (let a = 0; a < n - 1; a++) for (let b = a + 1; b < n; b++) {
+        applyMove(seq, 1, a, b, 0, tmpA); let c = cost(tmpA, n);
+        if (c < seqC - 1e-9) { seq.set(tmpA); seqC = c; improved = true; continue; }
+        applyMove(seq, 2, a, b, 0, tmpA); c = cost(tmpA, n);
+        if (c < seqC - 1e-9) { seq.set(tmpA); seqC = c; improved = true; }
+      }
+    }
+    return seqC;
+  }
 
-      const deadline = Date.now() + budgetMs;
-      let best = localSearch(simulate(a, P) <= simulate(b, P) ? a : b, P, deadline);
-      let noGain = 0;
-      const maxNoGain = n <= 12 ? 25 : 80;
-      while (Date.now() < deadline && noGain < maxNoGain && n >= 4) {
-        const cand = localSearch(perturb(best.seq), P, deadline);
-        if (cand.cost < best.cost - 1e-9) { best = cand; noGain = 0; } else { noGain++; }
-      }
-      return best.seq;
+  if (n >= 3) {
+    const ls = Math.min(deadline, Date.now() + budgetMs * 0.25);
+    curC = localSearch(cur, curC, ls);
+    if (curC < bestC) { best.set(cur); bestC = curC; }
+  }
+  if (n < 4) return Array.from(best);
+
+  // ---- ricottura simulata (SA) con riavvii dal migliore ----
+  const trial = new Int32Array(n);
+  let sumE = 0, cntE = 0;
+  for (let i = 0; i <= n; i++) for (let j = 1; j <= n; j++) { if (i + 1 !== j) { sumE += D[i * N + j] + K[i * N + j]; cntE++; } }
+  const scale = cntE ? sumE / cntE : 5;
+  const T0 = Math.max(0.5, scale * 0.35 * (P.heat || 1)), T1 = Math.max(0.01, scale * 0.004);
+  let iter = 0, lastProg = Date.now();
+  const total = deadline - Date.now();
+  const t0 = Date.now();
+  let seq = Int32Array.from(best), sc = bestC;
+  const maxLen = Math.min(3, n - 1);
+  while (true) {
+    if ((iter & 255) === 0) {
+      const now = Date.now();
+      if (now >= deadline) break;
+      if (onProgress && now - lastProg > 400) { lastProg = now; onProgress(Math.min(1, (now - t0) / total), bestC); }
+    }
+    iter++;
+    const frac = Math.min(1, (Date.now() - t0) / total);
+    // temperatura geometrica (aggiornata ogni 256 iterazioni per risparmiare chiamate)
+    if ((iter & 255) === 1) { var T = T0 * Math.pow(T1 / T0, frac); }
+    const r = Math.random();
+    if (r < 0.55) {
+      const len = 1 + Math.floor(Math.random() * maxLen);
+      const a = Math.floor(Math.random() * (n - len + 1));
+      let b = Math.floor(Math.random() * (n - len + 1));
+      if (b === a) continue;
+      applyMove(seq, 0, a, b, len, trial);
+    } else if (r < 0.8) {
+      let a = Math.floor(Math.random() * n), b = Math.floor(Math.random() * n);
+      if (a === b) continue; if (a > b) { const t = a; a = b; b = t; }
+      applyMove(seq, 1, a, b, 0, trial);
+    } else {
+      const a = Math.floor(Math.random() * n), b = Math.floor(Math.random() * n);
+      if (a === b) continue;
+      applyMove(seq, 2, a, b, 0, trial);
+    }
+    const c = cost(trial, n);
+    const d = c - sc;
+    if (d < 0 || Math.random() < Math.exp(-d / T)) {
+      seq.set(trial); sc = c;
+      if (sc < bestC - 1e-9) { best.set(seq); bestC = sc; }
+    }
+  }
+  // rifinitura finale
+  const fin = Int32Array.from(best);
+  localSearch(fin, bestC, Date.now() + 1500);
+  const fc = cost(fin, n);
+  return Array.from(fc < bestC ? fin : best);
+}
+
+    // ---- esegue il risolutore in piu' Web Worker in parallelo (UI libera) e prende il giro migliore ----
+    function solveBudget(n) { return n <= 6 ? 700 : n <= 15 ? 1800 : Math.min(9000, 2200 + n * 110); }
+
+    function runSolver(P, budgetMs, onProgress) {
+      return new Promise(function (resolve) {
+        let finished = false;
+        const done = function (seq) { if (finished) return; finished = true; resolve(seq); };
+        const fallback = function () {
+          const seq = solveRoute(P, Math.min(budgetMs, 3000));
+          done(seq);
+        };
+        try {
+          if (typeof Worker === "undefined" || typeof Blob === "undefined" || !window.URL || !URL.createObjectURL) { setTimeout(fallback, 30); return; }
+          const cores = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
+          const heats = [1, 2.2, 0.55];
+          const src = "var solve=" + solveRoute.toString() + ";self.onmessage=function(e){var seq=solve(e.data.P,e.data.b,function(f,c){self.postMessage({p:f});});self.postMessage({seq:seq});};";
+          const url = URL.createObjectURL(new Blob([src], { type: "application/javascript" }));
+          const workers = [], results = [];
+          let left = cores, prog = 0;
+          const finish = function () {
+            workers.forEach(function (w) { try { w.terminate(); } catch (e) {} });
+            try { URL.revokeObjectURL(url); } catch (e) {}
+            if (!results.length) { fallback(); return; }
+            let best = null, bc = Infinity;
+            results.forEach(function (sq) { const c = simulate(sq, P); if (c < bc) { bc = c; best = sq; } });
+            done(best);
+          };
+          const guard = setTimeout(function () { if (!finished) finish(); }, budgetMs + 6000);
+          for (let w = 0; w < cores; w++) {
+            const wk = new Worker(url);
+            workers.push(wk);
+            wk.onmessage = function (e) {
+              if (e.data && e.data.seq) { results.push(e.data.seq); if (--left === 0) { clearTimeout(guard); finish(); } }
+              else if (e.data && e.data.p != null && onProgress && w === 0) onProgress(e.data.p);
+            };
+            wk.onerror = function () { if (--left === 0) { clearTimeout(guard); finish(); } };
+            wk.postMessage({ P: Object.assign({}, P, { heat: heats[w % heats.length] }), b: budgetMs });
+          }
+        } catch (e) { setTimeout(fallback, 30); }
+      });
     }
 
     // ==========================================
@@ -1133,8 +1434,12 @@
       const cls = ["stop", stopClass(s), isNext ? "next" : ""].join(" ");
       const full = s.labelsTotal > 0 && s.labelsDone >= s.labelsTotal;
       const bell = s.doorbell.length ? '<div class="stop-bell">🔔 Campanello: ' + escapeHtml(s.doorbell.join(", ")) + '</div>' : "";
-      const geo = s.geo === "fail" ? '<div class="stop-geo">⚠ Indirizzo non trovato sulla mappa: controllalo (✎)</div>' :
+      let geo = s.geo === "fail" ? '<div class="stop-geo">⚠ Indirizzo non trovato sulla mappa: controllalo (✎)</div>' :
         (s.geo === "pending" && s.status === "todo" ? '<div class="stop-geo">Cerco la posizione…</div>' : "");
+      if (s.status === "todo" && s.geoManual) geo += '<button type="button" class="stop-fixed" onclick="fixInfo(' + s.id + ')">✏ Indirizzo modificato' + (s.geoBy ? ' da <b>' + escapeHtml(s.geoBy) + '</b>' : '') + ' ⓘ</button>';
+      if (s.status === "todo") geo += '<button type="button" class="stop-wrong" onclick="wrongAddress(' + s.id + ')">📍 Indirizzo errato?</button>';
+      if (s.status === "todo" && s.geo === "ok" && s.geoDoubt) geo += '<div class="stop-geo">⚠ Molto lontana dalle altre consegne: controlla l\'indirizzo (✎)</div>';
+      else if (s.status === "todo" && s.geo === "ok" && s.geoApprox && s.civic) geo += '<div class="stop-visit" style="color:#94a3b8;font-weight:600;">≈ posizione approssimata (civico non trovato sulla mappa)</div>';
       let h = '<div class="' + cls + '">';
       h += '<div class="stop-top">';
       if (s.status === "todo" && s.rank != null) h += '<span class="tag seq">' + (idx + 1) + '°</span>';
@@ -1149,6 +1454,13 @@
       h += etaHtml(s);
       if (s.name) h += '<div class="stop-name">' + escapeHtml(s.name) + '</div>';
       h += '<div class="stop-addr">' + escapeHtml(fullAddress(s)) + '</div>';
+      if (s.status === "todo") {
+        const vis = histVisits(s, s.addedAt + "_" + s.id);
+        if (vis.n > 0) {
+          const ld = new Date(vis.last);
+          h += '<div class="stop-visit">↺ Già consegnato qui ' + vis.n + (vis.n === 1 ? " volta" : " volte") + ' · ultima il ' + pad2(ld.getDate()) + '/' + pad2(ld.getMonth() + 1) + '</div>';
+        }
+      }
       h += bell;
       if (s.phone) h += '<div class="stop-phone"><a href="tel:' + escapeHtml(s.phone) + '">📞 ' + escapeHtml(formatPhone(s.phone)) + '</a></div>';
       if (s.note) h += '<div class="stop-note">📝 ' + escapeHtml(s.note) + '</div>';
@@ -1159,8 +1471,8 @@
           : '<button type="button" class="btn btn-ghost" disabled>📞 Nessun numero</button>';
         h += '<div class="stop-actions"><a class="btn btn-primary" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener">🧭 Naviga</a>' + call + '</div>';
         h += '<div class="stop-foot">' +
-          '<button type="button" class="btn btn-success" onclick="setStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
-          '<button type="button" class="btn btn-ghost" onclick="setStatus(' + s.id + ',\'failed\')">✗ Non consegnata</button>' +
+          '<button type="button" class="btn btn-success" onclick="askStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
+          '<button type="button" class="btn btn-ghost" onclick="askStatus(' + s.id + ',\'failed\')">✗ Non consegnata</button>' +
           '<button type="button" class="btn btn-ghost" onclick="editStop(' + s.id + ')">✎</button></div>';
       } else {
         h += '<div class="stop-foot two"><button type="button" class="btn btn-ghost" onclick="setStatus(' + s.id + ',\'todo\')">↩ Rimetti da fare</button>' +
@@ -1189,6 +1501,9 @@
           '<span class="sum-chip">Guida ' + fmtDuration(state.opt.driveMin) + '</span>' +
           '<span class="sum-chip">Fine giro ~' + minToStr(state.opt.endT) + '</span>' +
           '<span class="sum-chip">Distanze ' + escapeHtml(state.opt.source) + '</span></div>';
+        if (state.opt.saveKm > 0.5 || state.opt.saveMin > 1) {
+          h += '<div class="sum-row"><span class="sum-chip ok">Risparmio ' + (state.opt.saveKm > 0.5 ? "−" + state.opt.saveKm.toFixed(1) + " km" : "") + (state.opt.saveMin > 1 ? " · −" + Math.round(state.opt.saveMin) + " min" : "") + '</span></div>';
+        }
       } else if (todo.length > 1) {
         h += '<p class="sub" style="margin:10px 0 0;">Premi ⚡ Ottimizza per ordinare il giro: prima le fasce orarie, poi i chilometri.</p>';
       }
@@ -1224,7 +1539,23 @@
       s.status = status;
       s.doneAt = status === "todo" ? null : Date.now();
       if (status !== "todo") { s.eta = null; s.lateBy = 0; s.earlyBy = 0; }
+      histRecord(s);
       saveState(); renderAll();
+      checkFinished();
+    }
+
+    // "Confermi?" prima di chiudere una consegna
+    function askStatus(id, status) {
+      const s = findStop(id); if (!s) return;
+      const ok = status === "done";
+      const body = '<div style="font-size:1.35rem;font-weight:900;line-height:1.25;">' + escapeHtml((s.street + (s.civic ? ", " + s.civic : "")).trim()) + '</div>' +
+        (s.name ? '<div style="color:#cbd5e1;margin-top:4px;">' + escapeHtml(s.name) + '</div>' : '') +
+        '<div style="margin-top:8px;font-weight:800;color:' + (ok ? "#6ee7b7" : "#fca5a5") + ';">' + (ok ? "Segno come CONSEGNATA" : "Segno come NON consegnata") + '</div>';
+      if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) {} }
+      showModal(ok ? "Confermi? Consegnata" : "Confermi? Non consegnata", body, [
+        { label: "Annulla", cls: "btn-ghost" },
+        { label: ok ? "✓ Sì, consegnata" : "✗ Sì, non consegnata", cls: ok ? "btn-success" : "btn-danger", onClick: function () { setStatus(id, status); } }
+      ]);
     }
 
     function bumpLabels(id) {
@@ -1296,6 +1627,7 @@
     function applyCardToStop(s, c) {
       ["stopNo", "orderId", "labelsDone", "labelsTotal", "wsMin", "weMin", "name", "street", "civic", "city", "prov", "cap", "doorbell", "phone", "note"].forEach(function (k) { s[k] = c[k]; });
       if (c.isNew) s.isNew = true;
+      histRecord(s);
     }
 
     function addressChanged(s, c) {
@@ -1306,6 +1638,7 @@
       const s = findStop(id); if (!s) return;
       showModal("Modifica consegna", cardFormHtml(s, 0), [
         { label: "Elimina", cls: "btn-danger", onClick: function () {
+          histRemove(s);
           state.stops = state.stops.filter(function (x) { return x.id !== id; }); state.opt = null; saveState(); renderAll(); } },
         { label: "Annulla", cls: "btn-ghost" },
         { label: "Salva", cls: "btn-primary", onClick: function () {
@@ -1314,7 +1647,7 @@
           if (err) { showToast(err); return; }
           const changed = addressChanged(s, c);
           applyCardToStop(s, c);
-          if (changed) { s.geo = "pending"; s.lat = null; s.lon = null; s.rank = null; s.eta = null; state.opt = null; }
+          if (changed) { s.geo = "pending"; s.lat = null; s.lon = null; s.rank = null; s.eta = null; state.opt = null; s.geoManual = false; s.geoFromMemory = false; s.origKeys = null; }
           saveState(); renderAll(); if (changed) geocodeAll(); } }
       ]);
     }
@@ -1354,8 +1687,9 @@
           applyCardToStop(ex, c);
           if (changed) { ex.geo = "pending"; ex.lat = null; ex.lon = null; }
           updated++;
-        } else { state.stops.push(makeStop(c)); added++; }
+        } else { const ns = makeStop(c); state.stops.push(ns); histRecord(ns, true); added++; }
       });
+      histSave();
       state.opt = null;
       saveState(); renderAll();
       showToast(added + " aggiunte" + (updated ? ", " + updated + " aggiornate" : ""));
@@ -2101,21 +2435,22 @@
     }
 
     // restituisce { ws, we, rest } oppure null; rest = frase senza la parte dell'orario
-    function extractSpokenTime(s) {
+    // period: "pm" (pomeriggio/sera) o "am" (mattina) se detto a voce
+    function extractSpokenTime(s, period) {
       const TM = "(\\d{1,2}(?:[:.]\\d{2})?)";
       let m = s.match(new RegExp("\\b(?:dalle|dal|da|tra le|tra|fra le|fra)\\s+" + TM + "\\s*(?:alle|fino alle|fino a|a|e le|e|-|–)\\s*(?:le\\s+)?" + TM + "\\b"));
       if (!m) m = s.match(new RegExp("\\b" + TM + "\\s*[-–]\\s*" + TM + "\\b"));
       let ws = null, we = null, rest = s;
       if (m) { ws = hhmm(m[1]); we = hhmm(m[2]); rest = s.replace(m[0], " "); }
       else {
-        const e = s.match(new RegExp("\\b(entro le|entro|prima delle)\\s+" + TM + "\\b"));
-        const d = s.match(new RegExp("\\b(?:dopo le|dopo|a partire dalle|dalle|alle|per le|verso le|ore)\\s+" + TM + "\\b"));
+        const e = s.match(new RegExp("\\b(entro le|entro|prima delle|non oltre le)\\s+" + TM + "\\b"));
+        const d = s.match(new RegExp("\\b(?:dopo le|dopo|a partire dalle|dalle|alle|per le|verso le|intorno alle|ore)\\s+" + TM + "\\b"));
         if (e) { we = hhmm(e[2]); ws = we == null ? null : Math.max(0, we - 120); rest = s.replace(e[0], " "); }
         else if (d) { ws = hhmm(d[1]); we = ws == null ? null : Math.min(1439, ws + 120); rest = s.replace(d[0], " "); }
       }
       if (ws == null) return null;
-      // ore basse (es. "dalle 5 alle 7") = pomeriggio
-      if (ws < 7 * 60) { ws += 12 * 60; if (we != null && we < ws) we += 12 * 60; }
+      if (period === "pm" && ws < 12 * 60) { ws += 12 * 60; if (we != null && we < 12 * 60) we += 12 * 60; }
+      else if (period !== "am" && ws < 7 * 60) { ws += 12 * 60; if (we != null && we < ws) we += 12 * 60; }   // ore basse = pomeriggio
       if (we == null || we <= ws) we = Math.min(1439, ws + 120);
       return { ws: ws, we: we, rest: rest.replace(/\s+/g, " ").trim() };
     }
@@ -2128,14 +2463,67 @@
       }).join(" ");
     }
 
-    // frase detta -> scheda { street, civic, city, wsMin, weMin } (wsMin null se manca l'orario)
+    const SPOKEN_STOP = "dalle|dal|alle|tra|fra|entro|dopo|prima|ore|telefono|cellulare|cell|tel|campanello|citofono|interno|int|scala|piano|numero|civico|nome|signor|signora|sig|" + STREET_WORDS;
+    const TAIL_SKIP = /^(numero|civico|alle|dalle|ore|del|dei|delle|nel|nella|per|con|che|sono|una|uno|grazie|favore|consegna|urgente|orario|nome|giorno|tutto|tutta|giornata|signor|signora|dottor|dottoressa|presso|cliente)$/;
+
+    // frase detta -> scheda { street, civic, city, wsMin, weMin, name, phone, note, doorbell }
+    // wsMin null se manca l'orario; partial:true se mancano la via ma ci sono altri dati (correzioni a voce)
     function parseSpoken(text) {
       let s = spokenToDigits(text);
       if (!s) return null;
-      const tm = extractSpokenTime(s);
+      s = s.replace(/^(?:(?:allora|ecco|dunque|poi|ok|prossima|nuova|altra|un'altra|consegna|aggiungi|inserisci|scrivi|metti)\s+)+/, "");
+      const out = { street: "", civic: "", city: "", wsMin: null, weMin: null, name: "", phone: "", note: "", doorbell: [] };
+      const noteParts = [];
+
+      // telefono (a parole chiave, oppure numero di cellulare / fisso riconoscibile)
+      let m = s.match(/\b(?:numero di telefono|numero telefonico|telefono|cellulare|cell|tel)\b\s*([+\d][\d .\-]*)?/);
+      if (m) {
+        const d = (m[1] || "").replace(/\D/g, "");
+        if (d.length >= 6) out.phone = normalizePhone(d);
+        s = (s.slice(0, m.index) + " " + s.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim();
+      } else {
+        m = s.match(/(?:\+?39\s?)?\b(3\d{2}[ .-]?\d{3}[ .-]?\d{3,4}|0\d{2,3}[ .-]?\d{5,7})\b/);
+        if (m) { out.phone = normalizePhone(m[0].replace(/\D/g, "")); s = (s.slice(0, m.index) + " " + s.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim(); }
+      }
+      // campanello
+      m = s.match(new RegExp("\\b(?:sul campanello|campanello|citofono)\\s+((?:(?!(?:" + SPOKEN_STOP + ")\\b)[a-zàèéìòù0-9']+\\s?){1,4})"));
+      if (m) { out.doorbell = [titleCaseIt(m[1].trim())]; s = s.replace(m[0], " ").replace(/\s+/g, " ").trim(); }
+      // interno / scala / piano -> nota
+      s = s.replace(/\b(interno|int)\s+(\d{1,3}|[a-d])\b/g, function (all, k, v) {
+        noteParts.push("interno " + String(v).toUpperCase()); return " ";
+      });
+      s = s.replace(/(\b\d{1,4}\s+)(scala|piano)\s+(\d{1,2}|[a-d])\b/g, function (all, pre, k, v) {
+        noteParts.push(k + " " + String(v).toUpperCase()); return pre;
+      }).replace(/\s+/g, " ").trim();
+      // nome del cliente
+      m = s.match(new RegExp("\\b(?:nome|signor|signora|sig|dottor|dottoressa|presso|intestato a|cliente)\\s+((?:(?!(?:" + SPOKEN_STOP + ")\\b)[a-zàèéìòù']+\\s?){1,4})"));
+      if (m) { out.name = titleCaseIt(m[1].trim()); s = s.replace(m[0], " ").replace(/\s+/g, " ").trim(); }
+      if (noteParts.length) out.note = noteParts.join(", ");
+
+      // mattina / pomeriggio
+      let period = "";
+      if (/\b(pomeriggio|sera|stasera|pomeridiano|serale)\b/.test(s)) period = "pm";
+      else if (/\b(mattina|mattino|stamattina|mattinata)\b/.test(s)) period = "am";
+      s = s.replace(/\b(?:del|di|nel|nella|questo|questa|stamattina|stasera)?\s*(pomeriggio|sera|pomeridiano|serale|mattina|mattino|mattinata)\b/g, " ").replace(/\s+/g, " ").trim();
+
+      // orario
+      let tm = null;
+      if (/\b(tutto il giorno|tutta la giornata|senza orario|orario libero|qualsiasi orario|a qualsiasi ora|senza fascia)\b/.test(s)) {
+        tm = { ws: 8 * 60, we: 20 * 60, rest: s.replace(/\b(tutto il giorno|tutta la giornata|senza orario|orario libero|qualsiasi orario|a qualsiasi ora|senza fascia)\b/, " ").replace(/\s+/g, " ").trim() };
+      } else tm = extractSpokenTime(s, period);
       const rest = tm ? tm.rest : s;
+      if (tm) { out.wsMin = tm.ws; out.weMin = tm.we; }
+
       const sm = rest.match(new RegExp("\\b(" + STREET_WORDS + ")\\s+(.+)$"));
-      if (!sm) return tm ? { street: "", civic: "", city: "", wsMin: tm.ws, weMin: tm.we, timeOnly: true } : null;
+      if (!sm) {
+        // niente via: puo' essere una correzione (solo orario, solo civico, solo telefono, solo nome...)
+        const cm = rest.match(/^(?:il |al |e il )?(?:civico|numero|n)?\s*(\d{1,4})(?:\s+([a-d]))?\s*$/);
+        if (cm) out.civic = cm[1] + (cm[2] ? cm[2].toUpperCase() : "");
+        const any = tm || out.civic || out.phone || out.name || out.note || out.doorbell.length;
+        if (!any) return null;
+        out.partial = true; out.timeOnly = !!tm && !out.civic && !out.phone && !out.name && !out.note && !out.doorbell.length;
+        return out;
+      }
       const type = sm[1] === "localita" ? "Località" : sm[1].charAt(0).toUpperCase() + sm[1].slice(1);
       const words = sm[2].split(" ");
       const nameW = [];
@@ -2151,21 +2539,78 @@
         nameW.push(w);
       }
       if (!nameW.length) return null;
-      let civic = "";
       const cw = words[i];
       if (cw && /^\d{1,4}$/.test(cw)) {
-        civic = cw; i++;
+        out.civic = cw; i++;
         const nx = words[i];
-        if (nx && /^[a-d]$/.test(nx)) { civic += nx.toUpperCase(); i++; }
-        else if (nx === "barrato") { civic += "/B"; i++; }
-      } else if (cw && /^\d{1,4}[a-d]$/.test(cw)) { civic = cw.slice(0, -1) + cw.slice(-1).toUpperCase(); i++; }
-      const tail = words.slice(i).filter(function (w) { return /^[a-zàèéìòù']{3,}$/.test(w) && !/^(numero|civico|alle|dalle|ore)$/.test(w); });
-      return {
-        street: type + " " + titleCaseIt(nameW.join(" "), true),
-        civic: civic,
-        city: tail.length ? titleCaseIt(tail.join(" ")) : "",
-        wsMin: tm ? tm.ws : null, weMin: tm ? tm.we : null
-      };
+        const after = words[i + 1];
+        if (nx && /^[a-d]$/.test(nx) && !(nx === "a" && after && /^[a-zàèéìòù]{3,}$/.test(after))) { out.civic += nx.toUpperCase(); i++; }
+        else if (nx === "barrato") { out.civic += "/B"; i++; }
+      } else if (cw && /^\d{1,4}[a-d]$/.test(cw)) { out.civic = cw.slice(0, -1) + cw.slice(-1).toUpperCase(); i++; }
+      const tail = words.slice(i).filter(function (w) { return /^[a-zàèéìòù']{3,}$/.test(w) && !TAIL_SKIP.test(w); });
+      out.street = type + " " + titleCaseIt(nameW.join(" "), true);
+      out.city = tail.length ? titleCaseIt(tail.join(" ")) : "";
+      return out;
+    }
+
+    // ---- aiuti "furbi": vie e citta' gia' note, alternative del microfono ----
+    function knownList(field) {
+      const map = {};
+      const add = function (v) { if (!v) return; const k = normKey(v); if (k) { (map[k] = map[k] || { v: v, n: 0 }).n++; } };
+      hist.forEach(function (r) { add(r[field]); });
+      state.stops.forEach(function (x) { add(x[field]); });
+      return Object.keys(map).map(function (k) { return { k: k, v: map[k].v, n: map[k].n }; });
+    }
+    // se la via detta e' (quasi) una via gia' nota, uso quella scritta bene
+    function snapKnown(value, field) {
+      if (!value) return { v: value, exact: false, snapped: false };
+      const list = knownList(field), key = normKey(value);
+      let best = null, bestSim = 0;
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].k === key) return { v: list[i].v, exact: true, snapped: list[i].v !== value };
+        const sm = simText(key, list[i].k);
+        if (sm > bestSim) { bestSim = sm; best = list[i]; }
+      }
+      // via lunga con 1-2 lettere sbagliate: quasi certamente e' quella nota
+      if (best && key.length >= 14 && bestSim >= 0.88) return { v: best.v, exact: false, snapped: true };
+      return { v: value, exact: false, snapped: false };
+    }
+
+    function parseScore(p, idx) {
+      if (!p) return -1 - idx * 0.3;
+      let sc = (p.street ? 4 : 0) + (p.wsMin != null ? 3 : 0) + (p.civic ? 1.5 : 0) + (p.partial ? 2 : 0);
+      if (p.street) {
+        const sn = snapKnown(p.street, "street");
+        if (sn.exact) sc += 5; else if (sn.snapped) sc += 2;
+      }
+      return sc - idx * 0.3;
+    }
+
+    // tra le alternative del microfono prendo quella che ha piu' senso
+    function bestUtterance(alts) {
+      let best = null, bestSc = -1e9;
+      alts.forEach(function (t, i) {
+        const p = parseSpoken(t);
+        const sc = parseScore(p, i);
+        if (p && sc > bestSc) { bestSc = sc; best = { text: t, parsed: p }; }
+      });
+      return best;
+    }
+
+    // completa la scheda con vie/citta' note e con l'archivio (nome, telefono, quante volte)
+    function enrichSpoken(c) {
+      if (c.street) {
+        const sn = snapKnown(c.street, "street");
+        if (sn.snapped) { c.street = sn.v; c.fixedNote = "via corretta con quelle già note"; }
+      }
+      if (c.city) { const cs = snapKnown(c.city, "city"); if (cs.exact || cs.snapped) c.city = cs.v; }
+      c.hint = null;
+      if (c.street) {
+        const probe = { street: c.street, civic: c.civic, city: c.city || state.settings.defaultCity || "" };
+        const h = histLookup(probe), v = histVisits(probe, "");
+        if (h || v.n) c.hint = { name: h ? h.name : "", phone: h ? h.phone : "", visits: v.n, last: v.last };
+      }
+      return c;
     }
 
     // ---------- interfaccia della dettatura ----------
@@ -2198,14 +2643,21 @@
       dict.on = true;
       const rec = new SR();
       dict.rec = rec;
-      rec.lang = "it-IT"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+      rec.lang = "it-IT"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5;
       const done = {};
       rec.onresult = function (e) {
         let interim = "";
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i];
           const tr = (r[0] && r[0].transcript || "").trim();
-          if (r.isFinal) { if (!done[i]) { done[i] = true; if (tr) handleUtterance(tr); } }
+          if (r.isFinal) {
+            if (!done[i]) {
+              done[i] = true;
+              const alts = [];
+              for (let k = 0; k < r.length; k++) { const t = (r[k] && r[k].transcript || "").trim(); if (t && alts.indexOf(t) < 0) alts.push(t); }
+              if (alts.length) handleUtterance(alts);
+            }
+          }
           else interim += tr + " ";
         }
         dict.interim = interim.trim();
@@ -2244,19 +2696,56 @@
 
     function dictBuzz(p) { if (navigator.vibrate) { try { navigator.vibrate(p); } catch (e) {} } }
 
-    function handleUtterance(text) {
-      const low = text.toLowerCase().replace(/[.,!?]/g, " ").replace(/\s+/g, " ").trim();
-      if (/^(s[ìi]|ok|okay|va bene|giusto|esatto|conferma|confermo|corretto|certo|vai|avanti|è questa|e questa)$/.test(low)) { dictAccept(); return; }
-      if (/^(no|annulla|sbagliato|errato|ripeti|cancella|riprova|non è questa|non e questa)$/.test(low)) { dictReject(); return; }
-      const c = parseSpoken(text);
-      if (!c) { dict.msg = "Non ho capito (“" + text + "”). Ripeti la via, o premi ✎ A mano."; dictBuzz([40, 40, 40]); renderDict(); return; }
-      if (c.timeOnly) {
-        // solo orario: lo attacco all'ultima via che lo aspetta
-        const t = dict.queue.slice().reverse().filter(function (x) { return x.wsMin == null; })[0];
-        if (t) { t.wsMin = c.wsMin; t.weMin = c.weMin; dict.msg = ""; dictBuzz(80); }
-        else dict.msg = "Orario capito, ma non c'è una via a cui metterlo: dimmi prima la via.";
-        renderDict(); return;
+    const YES_RE = /^(?:(?:s[ìi]|ok|okay|va bene|giusto|esatto|conferma|confermo|corretto|certo|vai|avanti|è questa|e questa|perfetto|yes)[\s]*)+$/;
+    const NO_RE = /^(?:(?:no|annulla|sbagliato|errato|ripeti|cancella|riprova|non è questa|non e questa|errore|scarta)[\s]*)+$/;
+    const END_RE = /^(?:fine|basta|chiudi|finito|ho finito|stop|esci)$/;
+    const OPT_RE = /^(?:ottimizza|ottimizza il giro|ottimizzo)$/;
+    const PAUSE_RE = /^(?:pausa|aspetta|fermo)$/;
+
+    function dictCommand(low) {
+      if (YES_RE.test(low)) return "yes";
+      if (NO_RE.test(low)) return "no";
+      if (END_RE.test(low)) return "end";
+      if (OPT_RE.test(low)) return "opt";
+      if (PAUSE_RE.test(low)) return "pause";
+      return "";
+    }
+
+    function handleUtterance(input) {
+      const alts = Array.isArray(input) ? input : [input];
+      const norm = function (t) { return t.toLowerCase().replace(/[.,!?]/g, " ").replace(/\s+/g, " ").trim(); };
+      const lows = alts.map(norm);
+      // comandi: sì / no / fine / ottimizza
+      const topCmd = dictCommand(lows[0]);
+      let cmd = topCmd;
+      const best = bestUtterance(alts);
+      if (!cmd && !best) { for (let i = 1; i < lows.length && !cmd; i++) cmd = dictCommand(lows[i]); }
+      if (cmd) {
+        if (cmd === "yes") { dictAccept(); return; }
+        if (cmd === "no") { dictReject(); return; }
+        if (cmd === "end") { closeDictation(); return; }
+        if (cmd === "opt") { closeDictation(); optimizeRoute(); return; }
+        if (cmd === "pause") { stopDictation(); dict.msg = "Microfono in pausa."; renderDict(); return; }
       }
+      const text = alts[0];
+      if (!best) { dict.msg = "Non ho capito (“" + text + "”). Ripeti la via, o premi ✎ A mano."; dictBuzz([40, 40, 40]); renderDict(); return; }
+      const c = best.parsed;
+      if (c.partial) {
+        // correzione a voce: orario / civico / telefono / nome attaccati all'ultima via in coda
+        const t = dict.queue.length ? dict.queue[dict.queue.length - 1] : null;
+        if (!t) { dict.msg = "Capito (“" + best.text + "”), ma non c'è una via a cui metterlo: dimmi prima la via."; renderDict(); return; }
+        const said = [];
+        if (c.wsMin != null) { t.wsMin = c.wsMin; t.weMin = c.weMin; said.push("orario"); }
+        if (c.civic) { t.civic = c.civic; said.push("civico"); }
+        if (c.phone) { t.phone = c.phone; said.push("telefono"); }
+        if (c.name) { t.name = c.name; said.push("nome"); }
+        if (c.note) { t.note = c.note; said.push("nota"); }
+        if (c.doorbell.length) { t.doorbell = c.doorbell; said.push("campanello"); }
+        enrichSpoken(t);
+        dict.msg = "✓ Aggiornato: " + said.join(", ");
+        dictBuzz(80); renderDict(); return;
+      }
+      enrichSpoken(c);
       dict.queue.push(c);
       dict.msg = c.wsMin == null ? "Che orario? Es. “dalle 18 alle 20”." : "";
       dictBuzz(80);
@@ -2270,9 +2759,11 @@
       dict.queue.shift();
       const dup = state.stops.some(function (s) { return s.street.toLowerCase() === c.street.toLowerCase() && s.civic.toLowerCase() === String(c.civic).toLowerCase() && s.wsMin === c.wsMin; });
       if (dup) { dict.msg = "Era già nel giro: " + c.street + " " + c.civic; renderDict(); return; }
-      addCards([normalizeCardWindow({ stopNo: "", orderId: "", labelsDone: 0, labelsTotal: 0, wsMin: c.wsMin, weMin: c.weMin, name: "", street: c.street, civic: c.civic, city: c.city, prov: "", cap: "", doorbell: [], phone: "", note: "" })]);
+      const before = state.stops.length;
+      addCards([normalizeCardWindow({ stopNo: "", orderId: "", labelsDone: 0, labelsTotal: 0, wsMin: c.wsMin, weMin: c.weMin, name: c.name || "", street: c.street, civic: c.civic, city: c.city, prov: "", cap: "", doorbell: c.doorbell || [], phone: c.phone || "", note: c.note || "" })]);
       dict.added++;
-      dict.msg = "✓ Aggiunta: " + c.street + (c.civic ? " " + c.civic : "");
+      const ns = state.stops.length > before ? state.stops[state.stops.length - 1] : null;
+      dict.msg = "✓ Aggiunta: " + c.street + (c.civic ? " " + c.civic : "") + (ns && ns.name && !c.name ? " · " + ns.name + " (dall'archivio)" : "");
       dictBuzz(60);
       renderDict();
     }
@@ -2287,7 +2778,7 @@
       const c = dict.queue.shift() || { street: "", civic: "", city: "", wsMin: null, weMin: null };
       stopDictation();
       const ov = document.getElementById("dictOverlay"); if (ov) ov.classList.add("hidden");
-      addManualWith({ stopNo: "", orderId: "", labelsDone: 0, labelsTotal: 0, wsMin: c.wsMin, weMin: c.weMin, name: "", street: c.street, civic: c.civic, city: c.city, prov: "", cap: "", doorbell: [], phone: "", note: "" });
+      addManualWith({ stopNo: "", orderId: "", labelsDone: 0, labelsTotal: 0, wsMin: c.wsMin, weMin: c.weMin, name: c.name || "", street: c.street, civic: c.civic, city: c.city, prov: "", cap: "", doorbell: c.doorbell || [], phone: c.phone || "", note: c.note || "" });
     }
 
     function dictToggleMic() {
@@ -2310,12 +2801,19 @@
           '<div class="sub" style="margin:0 0 4px;font-weight:800;">È questa?' + (dict.queue.length > 1 ? "  (+" + (dict.queue.length - 1) + " in coda)" : "") + '</div>' +
           '<div style="font-size:1.6rem;font-weight:900;line-height:1.2;">' + escapeHtml(c.street + (c.civic ? ", " + c.civic : "")) + '</div>' +
           (c.city ? '<div style="color:#cbd5e1;">' + escapeHtml(c.city) + '</div>' : '') +
-          '<div style="margin-top:6px;font-size:1.25rem;font-weight:900;color:' + (needT ? "#fcd34d" : "#fff") + ';">🕒 ' + (needT ? "orario mancante: dimmelo" : minToStr(c.wsMin) + " – " + minToStr(c.weMin)) + '</div></div>';
+          '<div style="margin-top:6px;font-size:1.25rem;font-weight:900;color:' + (needT ? "#fcd34d" : "#fff") + ';">🕒 ' + (needT ? "orario mancante: dimmelo" : minToStr(c.wsMin) + " – " + minToStr(c.weMin)) + '</div>' +
+          ((c.name || (c.hint && c.hint.name)) ? '<div style="margin-top:6px;color:#e2e8f0;font-weight:700;">👤 ' + escapeHtml(c.name || c.hint.name) + '</div>' : '') +
+          ((c.phone || (c.hint && c.hint.phone)) ? '<div style="color:#e2e8f0;">📞 ' + escapeHtml(formatPhone(c.phone || c.hint.phone)) + '</div>' : '') +
+          (c.doorbell && c.doorbell.length ? '<div style="color:#e2e8f0;">🔔 ' + escapeHtml(c.doorbell.join(", ")) + '</div>' : '') +
+          (c.note ? '<div style="color:#e2e8f0;">📝 ' + escapeHtml(c.note) + '</div>' : '') +
+          (c.hint && c.hint.visits ? '<div style="margin-top:6px;color:#93c5fd;font-weight:800;">↺ Già consegnato qui ' + c.hint.visits + (c.hint.visits === 1 ? " volta" : " volte") + '</div>' : '') +
+          (c.fixedNote ? '<div class="sub" style="margin:6px 0 0;">' + escapeHtml(c.fixedNote) + '</div>' : '') + '</div>';
         h += '<div class="grid-2" style="margin-bottom:10px;"><button type="button" class="btn btn-danger" style="padding:18px;font-size:1.15rem;" onclick="dictReject()">✗ No</button>' +
           '<button type="button" class="btn btn-success" style="padding:18px;font-size:1.15rem;" onclick="dictAccept()">✓ Sì</button></div>';
       } else {
         h += '<div class="card"><div style="font-size:1.05rem;font-weight:800;line-height:1.4;">Detta una via e l\'orario,<br><span style="color:#93c5fd;">“via della Maddalena 19 dalle 18 alle 20”</span></div>' +
-          '<div class="sub" style="margin:8px 0 0;">Poi dì <b>“sì”</b> per confermare o <b>“no”</b> per rifare. Resto in ascolto.</div></div>';
+          '<div class="sub" style="margin:8px 0 0;">Poi dì <b>“sì”</b> per confermare o <b>“no”</b> per rifare. Resto in ascolto.</div>' +
+          '<div class="sub" style="margin:8px 0 0;">Puoi aggiungere: <i>signor Rossi · telefono 348… · campanello Bianchi · interno 3 · del pomeriggio</i>. Per correggere dì solo la parte giusta (“civico 21”, “dalle 17 alle 19”). “Ottimizza” o “fine” per chiudere.</div></div>';
       }
       if (dict.msg) h += '<div class="info-msg" style="margin:0 0 10px;font-size:0.95rem;">' + escapeHtml(dict.msg) + '</div>';
       if (dict.interim) h += '<div style="color:#94a3b8;font-style:italic;margin-bottom:10px;">“' + escapeHtml(dict.interim) + '”</div>';
@@ -2325,6 +2823,493 @@
     }
 
     document.addEventListener("visibilitychange", function () { if (document.hidden && dict.on) { stopDictation(); dict.msg = "Microfono fermo perché l'app è andata in secondo piano: premi Riprendi."; renderDict(); } });
+
+    // ==========================================
+    // FINE GIRO: schermata di conferma e sollievo
+    // ==========================================
+    function finishSignature() {
+      return state.stops.filter(function (s) { return s.status !== "todo"; }).map(function (s) { return s.id + "." + s.addedAt; }).join(",");
+    }
+    function checkFinished() {
+      const closed = state.stops.filter(function (s) { return s.status !== "todo"; });
+      if (!state.stops.length || closed.length !== state.stops.length) return;
+      const sig = finishSignature();
+      let seen = "";
+      try { seen = window.localStorage.getItem("giro_celebrated") || ""; } catch (e) {}
+      if (seen === sig) return;
+      try { window.localStorage.setItem("giro_celebrated", sig); } catch (e) {}
+      setTimeout(showFinish, 350);
+    }
+    function closeFinish() { const ov = document.getElementById("finishOverlay"); if (ov) ov.remove(); }
+    function finishToReport() { closeFinish(); openReport(); }
+
+    function showFinish() {
+      closeFinish();
+      const done = state.stops.filter(function (s) { return s.status === "done"; }).length;
+      const failed = state.stops.filter(function (s) { return s.status === "failed"; }).length;
+      const first = ((state.settings.courier || "").trim().split(/\s+/)[0]) || "";
+      const hr = new Date().getHours();
+      const bye = hr >= 18 || hr < 5 ? "Buona serata e buon riposo!" : hr >= 13 ? "Ti sei guadagnato una pausa!" : "Ottima mattinata, goditi il resto della giornata!";
+      let conf = "";
+      const cols = ["#10b981", "#3b82f6", "#f59e0b", "#ec4899", "#a78bfa", "#fde68a"];
+      for (let i = 0; i < 46; i++) {
+        conf += '<i style="left:' + Math.round(Math.random() * 100) + '%;background:' + cols[i % cols.length] + ';animation-delay:' + (Math.random() * 1.6).toFixed(2) + 's;animation-duration:' + (2.6 + Math.random() * 2.2).toFixed(2) + 's;transform:rotate(' + Math.round(Math.random() * 360) + 'deg);"></i>';
+      }
+      const art = '<svg viewBox="0 0 320 206" width="100%" style="display:block;border-radius:18px;" aria-hidden="true">' +
+        '<defs><linearGradient id="fnSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset="0.55" stop-color="#7c3aed"/><stop offset="1" stop-color="#fb923c"/></linearGradient>' +
+        '<radialGradient id="fnSun"><stop offset="0" stop-color="#fef3c7"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient></defs>' +
+        '<rect width="320" height="206" fill="url(#fnSky)"/>' +
+        '<circle cx="258" cy="140" r="58" fill="url(#fnSun)"/><circle cx="258" cy="140" r="22" fill="#fde68a"/>' +
+        '<g fill="#fff" opacity="0.85"><circle cx="30" cy="52" r="1.6"/><circle cx="62" cy="76" r="1.2"/><circle cx="284" cy="62" r="1.5"/><circle cx="296" cy="96" r="1.2"/></g>' +
+        '<path d="M0 156 C60 130 110 144 170 138 C230 132 280 148 320 140 L320 206 L0 206Z" fill="#312e81"/>' +
+        '<path d="M0 174 C70 158 120 172 190 166 C250 162 290 170 320 166 L320 206 L0 206Z" fill="#1e1b4b"/>' +
+        '<text x="160" y="30" text-anchor="middle" font-size="23" font-weight="900" font-style="italic" fill="#fde047" stroke="#7c2d12" stroke-width="5" paint-order="stroke" letter-spacing="1">MISSIONE COMPIUTA!</text>' +
+        '<g transform="translate(0,14)">' +
+          '<ellipse cx="160" cy="186" rx="46" ry="6" fill="#000" opacity="0.35"/>' +
+          '<rect x="141" y="140" width="16" height="42" rx="6" fill="#1e293b"/><rect x="163" y="140" width="16" height="42" rx="6" fill="#1e293b"/>' +
+          '<ellipse cx="146" cy="184" rx="14" ry="6.5" fill="#0f172a"/><ellipse cx="174" cy="184" rx="14" ry="6.5" fill="#0f172a"/>' +
+          '<rect x="128" y="94" width="64" height="54" rx="14" fill="#2563eb"/>' +
+          '<rect x="128" y="118" width="64" height="6" fill="#fde047"/><rect x="128" y="132" width="64" height="5" fill="#fde047"/>' +
+          '<rect x="158" y="96" width="4" height="50" fill="#1d4ed8"/>' +
+          '<line x1="134" y1="104" x2="120" y2="130" stroke="#2563eb" stroke-width="15" stroke-linecap="round"/>' +
+          '<rect x="94" y="124" width="42" height="32" rx="4" fill="#d6a361"/><rect x="111" y="124" width="9" height="32" fill="#ecd0a0"/><rect x="94" y="136" width="42" height="3" fill="#b9854a"/>' +
+          '<circle cx="124" cy="136" r="7.5" fill="#fcd9b6"/>' +
+          '<line x1="186" y1="104" x2="210" y2="114" stroke="#2563eb" stroke-width="15" stroke-linecap="round"/>' +
+          '<line x1="210" y1="114" x2="214" y2="92" stroke="#2563eb" stroke-width="14" stroke-linecap="round"/>' +
+          '<rect x="203" y="70" width="22" height="24" rx="8" fill="#fcd9b6"/>' +
+          '<rect x="210" y="48" width="9" height="28" rx="4.5" fill="#fcd9b6"/>' +
+          '<path d="M205 80 H223 M205 86 H223" stroke="#e8b98a" stroke-width="1.6" stroke-linecap="round"/>' +
+          '<circle cx="132" cy="66" r="5.5" fill="#fcd9b6"/><circle cx="188" cy="66" r="5.5" fill="#fcd9b6"/>' +
+          '<circle cx="160" cy="64" r="29" fill="#fcd9b6"/>' +
+          '<path d="M131 60 Q131 56 135 56 L137 68 Q131 68 131 60Z M189 60 Q189 56 185 56 L183 68 Q189 68 189 60Z" fill="#3b2a20"/>' +
+          '<path d="M131 56 Q131 28 160 28 Q189 28 189 56 Z" fill="#f97316"/>' +
+          '<path d="M127 57 Q160 66 197 55 L195 48 Q160 55 129 50Z" fill="#ea580c"/>' +
+          '<circle cx="160" cy="40" r="5" fill="#fff"/>' +
+          '<ellipse cx="149" cy="69" rx="3.2" ry="4.4" fill="#0f172a"/><ellipse cx="171" cy="69" rx="3.2" ry="4.4" fill="#0f172a"/>' +
+          '<circle cx="150" cy="67.5" r="1.1" fill="#fff"/><circle cx="172" cy="67.5" r="1.1" fill="#fff"/>' +
+          '<circle cx="141" cy="79" r="5" fill="#fb7185" opacity="0.5"/><circle cx="179" cy="79" r="5" fill="#fb7185" opacity="0.5"/>' +
+          '<path d="M146 78 Q160 94 174 78Z" fill="#fff" stroke="#7c2d12" stroke-width="2.6" stroke-linejoin="round"/>' +
+        '</g>' +
+        '<g fill="#fde047"><path d="M244 62 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z"/><path d="M226 42 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z"/><path d="M252 96 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z"/></g>' +
+        '</svg>';
+      const ov = document.createElement("div");
+      ov.id = "finishOverlay";
+      ov.className = "finish-overlay";
+      ov.innerHTML = '<div class="confetti">' + conf + '</div>' +
+        '<div class="finish-card">' + art +
+        '<div class="finish-title">Ottimo lavoro' + (first ? ", " + escapeHtml(first) : "") + '!</div>' +
+        '<div class="finish-sub">Hai completato tutte le consegne.</div>' +
+        '<div class="finish-chips"><span class="sum-chip ok">✓ ' + done + (done === 1 ? " consegnata" : " consegnate") + '</span>' +
+        (failed ? '<span class="sum-chip bad">' + failed + ' non consegnat' + (failed === 1 ? "a" : "e") + '</span>' : '') +
+        (state.settings.giro ? '<span class="sum-chip">' + escapeHtml(state.settings.giro) + '</span>' : '') + '</div>' +
+        '<div class="finish-bye">' + bye + ' 🌙</div>' +
+        '<div class="grid-2" style="margin-top:14px;"><button type="button" class="btn btn-ghost" onclick="finishToReport()">📊 Resoconto</button><button type="button" class="btn btn-success" onclick="closeFinish()">Chiudi</button></div></div>';
+      document.body.appendChild(ov);
+      if (navigator.vibrate) { try { navigator.vibrate([90, 60, 90, 60, 200]); } catch (e) {} }
+    }
+
+    // ==========================================
+    // INDIRIZZO ERRATO: correggo la posizione con il GPS o sulla mappa
+    // ==========================================
+    function wrongAddress(id) {
+      const s = findStop(id); if (!s) return;
+      const html = '<div style="font-weight:900;font-size:1.1rem;line-height:1.3;">' + escapeHtml((s.street + " " + (s.civic || "")).trim()) + (s.city ? ", " + escapeHtml(s.city) : "") + '</div>' +
+        '<div class="sub" style="margin:4px 0 10px;">Dì all\'app dov\'è davvero questa consegna. La prossima volta che esce lo stesso indirizzo uso la posizione corretta.</div>' +
+        '<div style="display:grid;gap:8px;">' +
+        '<button type="button" class="btn btn-primary" onclick="closeModal();fixHere(' + id + ')">📍 Sono qui: uso la mia posizione</button>' +
+        '<button type="button" class="btn btn-ghost" onclick="closeModal();pickOnMap(' + id + ')">🗺 Scelgo il punto sulla mappa</button>' +
+        (s.geoManual ? '<button type="button" class="btn btn-ghost" onclick="closeModal();resetPos(' + id + ')">↺ Torna alla posizione automatica</button>' : '') +
+        '</div>';
+      showModal("Indirizzo errato", html, [{ label: "Chiudi", cls: "btn-ghost" }]);
+    }
+
+    // chiede una volta sola il nome del corriere, poi esegue fn
+    function ensureCourier(fn) {
+      if (state.settings.courier) { fn(); return; }
+      showModal("Come ti chiami?", '<div class="sub" style="margin:0 0 8px;">Il nome comparirà sulle posizioni che correggi, così gli altri sanno chi è stato.</div><div class="field"><label>Nome e cognome</label><input type="text" id="courierName" placeholder="Es. Mattia Menichetti" autocomplete="name"></div>', [
+        { label: "Annulla", cls: "btn-ghost" },
+        { label: "Continua", cls: "btn-primary", keepOpen: true, onClick: function () {
+          const v = (document.getElementById("courierName").value || "").trim();
+          if (v.length < 2) { showToast("Scrivi il tuo nome"); return; }
+          state.settings.courier = v; saveState(); closeModal(); fn();
+        } }
+      ]);
+    }
+
+    function fmtWhen(ts) {
+      const d = new Date(ts), n = new Date();
+      const hm = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+      if (dayKey(ts) === dayKey(n.getTime())) return "oggi alle " + hm;
+      if (dayKey(ts) === dayKey(n.getTime() - 86400000)) return "ieri alle " + hm;
+      return d.getDate() + "/" + (d.getMonth() + 1) + " alle " + hm;
+    }
+    function fixInfo(id) {
+      const s = findStop(id); if (!s) return;
+      const log = (s.geoLog || []).slice().reverse();
+      const srcT = function (x) { return x === "gps" ? "con il GPS" : x === "mappa" ? "sulla mappa" : ""; };
+      let h = '<div style="font-size:1.05rem;font-weight:900;">' + escapeHtml((s.street + " " + (s.civic || "")).trim()) + '</div>';
+      if (!log.length) h += '<div class="sub">Posizione corretta a mano' + (s.geoSrc ? " " + srcT(s.geoSrc) : "") + '.</div>';
+      else {
+        h += '<div style="margin-top:8px;padding:10px;border-radius:12px;background:#1e293b;"><div class="sub" style="margin:0;">In uso adesso</div><div style="font-weight:900;">' +
+          escapeHtml(log[0].by || "Nome non indicato") + '</div><div class="sub" style="margin:0;">' + fmtWhen(log[0].ts) + ' · ' + srcT(log[0].src) + '</div></div>';
+        if (log.length > 1) {
+          h += '<div class="sub" style="margin:10px 0 4px;">Correzioni precedenti</div>';
+          log.slice(1).forEach(function (e) {
+            h += '<div style="padding:6px 0;border-top:1px solid #1e293b;"><b>' + escapeHtml(e.by || "Nome non indicato") + '</b> <span class="sub">· ' + fmtWhen(e.ts) + ' · ' + srcT(e.src) + '</span></div>';
+          });
+        }
+      }
+      if (s.lat != null) h += '<div style="margin-top:10px;"><a href="https://www.google.com/maps/search/?api=1&query=' + s.lat + ',' + s.lon + '" target="_blank" rel="noopener" style="color:#93c5fd;font-weight:800;">🗺 Vedi il punto su Google Maps</a></div>';
+      showModal("Posizione modificata", h, [
+        { label: "↺ Torna all'automatica", cls: "btn-ghost", onClick: function () { resetPos(id); } },
+        { label: "Chiudi", cls: "btn-primary" }
+      ]);
+    }
+
+    function setPos(s, lat, lon, src) {
+      s.lat = lat; s.lon = lon; s.geo = "ok"; s.geoApprox = false; s.geoDoubt = false;
+      s.geoManual = true; s.geoFromMemory = false; s.geoSrc = src;
+      if (!s.origKeys) s.origKeys = posKeysOf(s.street, s.civic, s.city);
+      const rec = posStore(s, lat, lon, src, state.settings.courier || "");
+      s.geoBy = rec.by; s.geoTs = rec.ts; s.geoLog = rec.log;
+      s.eta = null; state.opt = null;
+      histRecord(s); saveState(); renderAll();
+      if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+      showToast("✏ Indirizzo modificato: posizione salvata. Premi ⚡ Ottimizza per ricalcolare il giro.");
+    }
+
+    function fixHere(id) { ensureCourier(function () { fixHereGo(id); }); }
+    async function fixHereGo(id) {
+      const s = findStop(id); if (!s) return;
+      showBusy("Cerco la tua posizione…");
+      try {
+        const p = await getPosition(12000);
+        hideBusy();
+        setPos(s, p.lat, p.lon, "gps");
+      } catch (e) {
+        hideBusy();
+        showToast("Posizione non disponibile: controlla che il GPS sia attivo per Safari, oppure scegli sulla mappa");
+      }
+    }
+
+    function resetPos(id) {
+      const s = findStop(id); if (!s) return;
+      posForget(s);
+      s.geoManual = false; s.geoFromMemory = false; s.geoSrc = ""; s.geoBy = ""; s.geoLog = null; s.geo = "pending"; s.lat = null; s.lon = null; s.eta = null; state.opt = null;
+      saveState(); renderAll(); geocodeAll();
+      showToast("Torno alla posizione automatica");
+    }
+
+    function loadLeaflet() {
+      return new Promise(function (resolve, reject) {
+        if (window.L && window.L.map) { resolve(); return; }
+        const t = setTimeout(function () { reject(new Error("timeout")); }, 12000);
+        if (!document.getElementById("leafletCss")) {
+          const css = document.createElement("link");
+          css.id = "leafletCss"; css.rel = "stylesheet"; css.href = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css";
+          document.head.appendChild(css);
+        }
+        const sc = document.createElement("script");
+        sc.src = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js";
+        sc.onload = function () { clearTimeout(t); resolve(); };
+        sc.onerror = function () { clearTimeout(t); reject(new Error("rete")); };
+        document.head.appendChild(sc);
+      });
+    }
+
+    let pickMap = null, pickId = null;
+    function pickOnMap(id) { ensureCourier(function () { pickOnMapGo(id); }); }
+    async function pickOnMapGo(id) {
+      const s = findStop(id); if (!s) return;
+      showBusy("Carico la mappa…");
+      try { await loadLeaflet(); }
+      catch (e) { hideBusy(); showToast("Mappa non disponibile (serve internet). Usa “Sono qui”."); return; }
+      hideBusy();
+      pickId = id;
+      let ov = document.getElementById("mapOverlay");
+      if (!ov) {
+        ov = document.createElement("div");
+        ov.id = "mapOverlay";
+        ov.style.cssText = "position:fixed;inset:0;z-index:106;background:#0f172a;";
+        ov.innerHTML =
+          '<div id="mapBox" style="position:absolute;inset:0;"></div>' +
+          '<div style="position:absolute;left:0;right:0;top:0;z-index:1100;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:rgba(15,23,42,0.92);display:flex;gap:10px;align-items:center;">' +
+            '<div style="flex:1;min-width:0;"><div id="mapTitle" style="font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div><div class="sub" style="margin:0;">Sposta la mappa: il pin è il punto della consegna</div></div>' +
+            '<button type="button" class="pill-btn" onclick="closeMapPick()">Annulla</button></div>' +
+          '<svg style="position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);z-index:1100;pointer-events:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,0.5));" width="40" height="54" viewBox="0 0 40 54"><path d="M20 53 C20 53 3 33 3 19 A17 17 0 1 1 37 19 C37 33 20 53 20 53Z" fill="#ef4444" stroke="#fff" stroke-width="3"/><circle cx="20" cy="19" r="6" fill="#fff"/></svg>' +
+          '<div style="position:absolute;left:0;right:0;bottom:0;z-index:1100;padding:10px 12px calc(12px + env(safe-area-inset-bottom));background:rgba(15,23,42,0.92);display:grid;grid-template-columns:1fr 1.3fr;gap:8px;">' +
+            '<button type="button" class="btn btn-ghost" onclick="mapHere()">📍 Dove sono io</button>' +
+            '<button type="button" class="btn btn-success" onclick="confirmMapPick()">✓ Conferma qui</button></div>';
+        document.body.appendChild(ov);
+      }
+      ov.classList.remove("hidden");
+      document.getElementById("mapTitle").textContent = (s.street + " " + (s.civic || "")).trim() + (s.city ? ", " + s.city : "");
+      const has = s.lat != null && s.lon != null;
+      const c = has ? [s.lat, s.lon] : [state.settings.depot.lat, state.settings.depot.lon];
+      if (pickMap) { try { pickMap.remove(); } catch (e) {} pickMap = null; }
+      pickMap = L.map("mapBox", { zoomControl: false, attributionControl: true }).setView(c, has ? 18 : 14);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(pickMap);
+      setTimeout(function () { try { pickMap.invalidateSize(); } catch (e) {} }, 200);
+    }
+    function closeMapPick() {
+      const ov = document.getElementById("mapOverlay"); if (ov) ov.classList.add("hidden");
+      if (pickMap) { try { pickMap.remove(); } catch (e) {} pickMap = null; }
+    }
+    async function mapHere() {
+      try { const p = await getPosition(10000); if (pickMap) pickMap.setView([p.lat, p.lon], 18); }
+      catch (e) { showToast("Posizione non disponibile"); }
+    }
+    function confirmMapPick() {
+      const s = findStop(pickId); if (!s || !pickMap) { closeMapPick(); return; }
+      const c = pickMap.getCenter();
+      closeMapPick();
+      setPos(s, c.lat, c.lng, "mappa");
+    }
+
+    // ==========================================
+    // RESOCONTO: settimana e mese dall'archivio
+    // ==========================================
+    const rep = { mode: "week", off: 0 };
+    const MESI = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+    const MESI_L = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+    const GIORNI = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+
+    function dateOf(key) { const p = key.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+    function fmtDM(d) { return d.getDate() + " " + MESI[d.getMonth()]; }
+
+    function repRange() {
+      const now = new Date();
+      let start, end;
+      if (rep.mode === "week") {
+        start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + rep.off * 7);
+        end = new Date(start); end.setDate(start.getDate() + 6);
+      } else {
+        start = new Date(now.getFullYear(), now.getMonth() + rep.off, 1);
+        end = new Date(now.getFullYear(), now.getMonth() + rep.off + 1, 0);
+      }
+      return { start: start, end: end, a: dayKey(start), b: dayKey(end) };
+    }
+
+    function repData() {
+      const R = repRange();
+      const todayK = dayKey(Date.now());
+      const rows = hist.filter(function (r) { return r.day >= R.a && r.day <= R.b; });
+      const done = rows.filter(function (r) { return r.status === "done"; });
+      const failed = rows.filter(function (r) { return r.status === "failed"; });
+      const open = rows.filter(function (r) { return r.status === "todo" && r.day < todayK; });
+      const closed = done.concat(failed);
+
+      // colonne del grafico
+      const buckets = [];
+      if (rep.mode === "week") {
+        for (let i = 0; i < 7; i++) {
+          const d = new Date(R.start); d.setDate(R.start.getDate() + i);
+          buckets.push({ label: GIORNI[i] + " " + d.getDate(), a: dayKey(d), b: dayKey(d) });
+        }
+      } else {
+        const d = new Date(R.start);
+        d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+        while (d <= R.end) {
+          const e = new Date(d); e.setDate(d.getDate() + 6);
+          buckets.push({ label: fmtDM(d) + " – " + fmtDM(e), a: dayKey(d), b: dayKey(e) });
+          d.setDate(d.getDate() + 7);
+        }
+      }
+      buckets.forEach(function (bk) {
+        bk.done = done.filter(function (r) { return r.day >= bk.a && r.day <= bk.b; }).length;
+        bk.failed = failed.filter(function (r) { return r.day >= bk.a && r.day <= bk.b; }).length;
+      });
+
+      const days = {};
+      closed.forEach(function (r) { days[r.day] = (days[r.day] || 0) + 1; });
+      const dayKeys = Object.keys(days);
+      let topDay = null;
+      dayKeys.forEach(function (k) { if (!topDay || days[k] > days[topDay]) topDay = k; });
+
+      // zone
+      const zones = {};
+      done.forEach(function (r) {
+        const z = (r.city || "").trim() || (r.cap ? "CAP " + r.cap : "Senza zona");
+        zones[z] = (zones[z] || 0) + 1;
+      });
+      const zoneList = Object.keys(zones).map(function (k) { return { z: k, n: zones[k] }; }).sort(function (x, y) { return y.n - x.n; });
+
+      // indirizzi ricorrenti
+      const addr = {};
+      closed.forEach(function (r) {
+        const k = normKey(r.street) + "|" + normKey(r.civic);
+        const a = addr[k] || (addr[k] = { street: r.street, civic: r.civic, city: r.city, name: "", phone: "", n: 0, days: {}, ts: 0 });
+        a.n++; a.days[r.day] = true;
+        if (r.ts >= a.ts) { a.ts = r.ts; if (r.name) a.name = r.name; if (r.phone) a.phone = r.phone; }
+      });
+      const repeated = Object.keys(addr).map(function (k) { return addr[k]; }).filter(function (a) { return a.n >= 2; }).sort(function (x, y) { return y.n - x.n; });
+
+      const first = hist.length ? hist.reduce(function (m, r) { return r.ts < m ? r.ts : m; }, hist[0].ts) : 0;
+      return { R: R, rows: rows, done: done, failed: failed, open: open, buckets: buckets, workDays: dayKeys.length, topDay: topDay, topDayN: topDay ? days[topDay] : 0, zones: zoneList, repeated: repeated, first: first };
+    }
+
+    function repTitle(R) {
+      if (rep.mode === "week") return "Settimana " + fmtDM(R.start) + " – " + fmtDM(R.end) + " " + R.end.getFullYear();
+      return MESI_L[R.start.getMonth()].charAt(0).toUpperCase() + MESI_L[R.start.getMonth()].slice(1) + " " + R.start.getFullYear();
+    }
+
+    function barRow(label, n, max, color, extra) {
+      const w = max > 0 ? Math.max(n > 0 ? 3 : 0, Math.round(n / max * 100)) : 0;
+      return '<div style="display:grid;grid-template-columns:96px 1fr 38px;gap:8px;align-items:center;margin:5px 0;font-size:0.9rem;">' +
+        '<div style="color:#cbd5e1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(label) + '</div>' +
+        '<div style="background:#1e293b;border-radius:6px;height:18px;overflow:hidden;"><div style="width:' + w + '%;height:100%;background:' + (color || "#3b82f6") + ';"></div></div>' +
+        '<div style="text-align:right;font-weight:900;">' + n + (extra || "") + '</div></div>';
+    }
+
+    function openReport() {
+      let ov = document.getElementById("repOverlay");
+      if (!ov) {
+        ov = document.createElement("div");
+        ov.id = "repOverlay";
+        ov.style.cssText = "position:fixed;inset:0;z-index:104;background:#0f172a;display:flex;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));overflow-y:auto;";
+        document.body.appendChild(ov);
+      }
+      ov.classList.remove("hidden");
+      renderReport();
+    }
+    function closeReport() { const ov = document.getElementById("repOverlay"); if (ov) ov.classList.add("hidden"); }
+    function repMode(m) { rep.mode = m; rep.off = 0; renderReport(); }
+    function repMove(d) { rep.off += d; if (rep.off > 0) rep.off = 0; renderReport(); }
+
+    function renderReport() {
+      const ov = document.getElementById("repOverlay");
+      if (!ov || ov.classList.contains("hidden")) return;
+      const D = repData();
+      const nDone = D.done.length, nFail = D.failed.length;
+      const tabBtn = function (m, t) {
+        return '<button type="button" class="btn ' + (rep.mode === m ? "btn-primary" : "btn-ghost") + '" style="padding:10px;" onclick="repMode(\'' + m + '\')">' + t + '</button>';
+      };
+      let h = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><div style="font-weight:900;font-size:1.2rem;flex:1;">📊 Resoconto</div>' +
+        '<button type="button" class="pill-btn" onclick="closeReport()">Chiudi</button></div>';
+      h += '<div class="grid-2" style="margin-bottom:10px;">' + tabBtn("week", "Settimana") + tabBtn("month", "Mese") + '</div>';
+      h += '<div style="display:grid;grid-template-columns:48px 1fr 48px;gap:8px;align-items:center;margin-bottom:10px;">' +
+        '<button type="button" class="btn btn-ghost" style="padding:10px;" onclick="repMove(-1)">◀</button>' +
+        '<div style="text-align:center;font-weight:900;">' + escapeHtml(repTitle(D.R)) + (rep.off === 0 ? '<div class="sub" style="margin:0;">in corso</div>' : '') + '</div>' +
+        '<button type="button" class="btn btn-ghost" style="padding:10px;" onclick="repMove(1)"' + (rep.off >= 0 ? " disabled" : "") + '>▶</button></div>';
+
+      if (!D.rows.length) {
+        h += '<div class="card empty">Nessuna consegna in questo periodo.' + (D.first ? '<br><span class="sub">L\'archivio parte dal ' + new Date(D.first).toLocaleDateString("it-IT") + '.</span>' : '<br><span class="sub">Le consegne si salvano da sole mentre lavori.</span>') + '</div>';
+        ov.innerHTML = h; return;
+      }
+      const nb = D.buckets.filter(function (b) { return b.done + b.failed > 0; }).length;
+      const avgDay = D.workDays ? (nDone / D.workDays) : 0;
+      h += '<div class="card"><div class="sum-row">' +
+        '<span class="sum-chip ok">Consegnate ' + nDone + '</span>' +
+        (nFail ? '<span class="sum-chip bad">Non consegnate ' + nFail + '</span>' : '') +
+        (D.open.length ? '<span class="sum-chip warn">Non chiuse ' + D.open.length + '</span>' : '') +
+        '<span class="sum-chip">Giorni ' + D.workDays + '</span>' +
+        '<span class="sum-chip">Media ' + avgDay.toFixed(1).replace(".", ",") + ' al giorno</span>' +
+        (rep.mode === "month" && nb ? '<span class="sum-chip">Media ' + (nDone / nb).toFixed(0) + ' a settimana</span>' : '') +
+        '</div>' +
+        (D.topDay ? '<div class="sub" style="margin:8px 0 0;">Giorno più pieno: <b>' + dateOf(D.topDay).getDate() + " " + MESI[dateOf(D.topDay).getMonth()] + '</b> con ' + D.topDayN + ' consegne.</div>' : '') + '</div>';
+
+      const mx = D.buckets.reduce(function (m, b) { return Math.max(m, b.done); }, 0);
+      h += '<div class="card"><h2 style="margin-top:0;">' + (rep.mode === "week" ? "Giorno per giorno" : "Settimana per settimana") + '</h2>';
+      D.buckets.forEach(function (b) { h += barRow(b.label, b.done, mx, "#10b981", b.failed ? '<span style="color:#fca5a5;font-size:0.75rem;"> +' + b.failed + '</span>' : ""); });
+      h += '</div>';
+
+      if (D.zones.length) {
+        const zm = D.zones[0].n;
+        h += '<div class="card"><h2 style="margin-top:0;">Zone</h2>';
+        D.zones.slice(0, 8).forEach(function (z) { h += barRow(z.z, z.n, zm, "#3b82f6", ' <span style="color:#94a3b8;font-size:0.72rem;">' + Math.round(z.n / nDone * 100) + '%</span>'); });
+        h += '</div>';
+      }
+
+      const byGiro = {};
+      D.done.forEach(function (r) { const g = r.giro || "Senza giro"; byGiro[g] = (byGiro[g] || 0) + 1; });
+      const giroKeys = Object.keys(byGiro);
+      if (giroKeys.length > 1) {
+        const gm = Math.max.apply(null, giroKeys.map(function (k) { return byGiro[k]; }));
+        h += '<div class="card"><h2 style="margin-top:0;">Per giro</h2>';
+        giroKeys.sort(function (x, y) { return byGiro[y] - byGiro[x]; }).forEach(function (k) { h += barRow(k, byGiro[k], gm, "#a78bfa"); });
+        h += '</div>';
+      }
+      h += '<div class="card"><h2 style="margin-top:0;">Indirizzi dove sei tornato</h2>';
+      if (!D.repeated.length) h += '<div class="sub" style="margin:0;">Nessun indirizzo ripetuto in questo periodo.</div>';
+      D.repeated.slice(0, 12).forEach(function (a) {
+        const ds = Object.keys(a.days).sort().map(function (k) { const d = dateOf(k); return d.getDate() + "/" + (d.getMonth() + 1); });
+        h += '<div style="padding:8px 0;border-top:1px solid #1e293b;"><div style="display:flex;gap:8px;"><div style="flex:1;font-weight:800;">' + escapeHtml((a.street + " " + a.civic).trim()) + '</div>' +
+          '<div style="font-weight:900;color:#93c5fd;">' + a.n + (a.n === 1 ? " volta" : " volte") + '</div></div>' +
+          '<div class="sub" style="margin:2px 0 0;">' + escapeHtml([a.city, a.name].filter(Boolean).join(" · ")) + (a.phone ? ' · ' + escapeHtml(formatPhone(a.phone)) : '') + '</div>' +
+          '<div class="sub" style="margin:2px 0 0;">Giorni: ' + escapeHtml(ds.slice(0, 8).join(", ")) + '</div></div>';
+      });
+      h += '</div>';
+
+      h += '<div class="grid-2" style="margin:4px 0 8px;"><button type="button" class="btn btn-ghost" onclick="copyReport()">📋 Copia resoconto</button>' +
+        '<button type="button" class="btn btn-ghost" onclick="exportBackup()">💾 Copia di sicurezza</button></div>' +
+        '<div class="sub" style="text-align:center;">Archivio: ' + hist.length + ' consegne salvate' + (D.first ? ' dal ' + new Date(D.first).toLocaleDateString("it-IT") : '') + '</div>';
+      ov.innerHTML = h;
+    }
+
+    function reportText() {
+      const D = repData();
+      const L = [];
+      L.push("RESOCONTO " + repTitle(D.R).toUpperCase());
+      L.push("Consegnate: " + D.done.length + (D.failed.length ? " · Non consegnate: " + D.failed.length : "") + " · Giorni di lavoro: " + D.workDays);
+      L.push("");
+      L.push(rep.mode === "week" ? "GIORNO PER GIORNO" : "SETTIMANA PER SETTIMANA");
+      D.buckets.forEach(function (b) { L.push(b.label + ": " + b.done + (b.failed ? " (non consegnate " + b.failed + ")" : "")); });
+      L.push(""); L.push("ZONE");
+      D.zones.forEach(function (z) { L.push(z.z + ": " + z.n); });
+      L.push(""); L.push("INDIRIZZI RICORRENTI");
+      D.repeated.forEach(function (a) { L.push((a.street + " " + a.civic).trim() + " (" + a.city + "): " + a.n + " volte" + (a.name ? " · " + a.name : "")); });
+      return L.join("\n");
+    }
+    function copyReport() {
+      const t = reportText();
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { showToast("Resoconto copiato"); }, function () { showToast("Copia non riuscita"); });
+      else showToast("Copia non supportata");
+    }
+
+    // ---------- copia di sicurezza dell'archivio ----------
+    function exportBackup() {
+      const data = JSON.stringify({ app: "giro-consegne", v: 1, ts: Date.now(), hist: hist, pos: posFix, settings: state.settings });
+      const name = "giro-archivio-" + dayKey(Date.now()) + ".json";
+      try {
+        const f = new File([data], name, { type: "application/json" });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+          navigator.share({ files: [f], title: "Archivio Giro" }).catch(function () {});
+          return;
+        }
+      } catch (e) {}
+      try {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+        a.download = name; document.body.appendChild(a); a.click();
+        setTimeout(function () { document.body.removeChild(a); }, 500);
+        showToast("Archivio salvato nei file");
+      } catch (e) { showToast("Salvataggio non riuscito"); }
+    }
+    function importBackup() {
+      const inp = document.createElement("input");
+      inp.type = "file"; inp.accept = ".json,application/json";
+      inp.onchange = function () {
+        const f = inp.files && inp.files[0]; if (!f) return;
+        const rd = new FileReader();
+        rd.onload = function () {
+          try {
+            const j = JSON.parse(rd.result);
+            if (!j || !Array.isArray(j.hist)) throw new Error("formato");
+            const n = histMerge(j.hist);
+            if (j.pos && typeof j.pos === "object") {
+              Object.keys(j.pos).forEach(function (k) { if (!posFix[k] || (j.pos[k].ts || 0) > (posFix[k].ts || 0)) posFix[k] = j.pos[k]; });
+              posSave();
+            }
+            if (j.settings && j.settings.defaultCity && !state.settings.defaultCity) state.settings.defaultCity = j.settings.defaultCity;
+            saveState(); renderAll();
+            showToast("Ripristinate " + n + " consegne nell'archivio");
+          } catch (e) { showToast("File non valido"); }
+        };
+        rd.readAsText(f);
+      };
+      inp.click();
+    }
 
     // ==========================================
     // OTTIMIZZA IL GIRO
@@ -2355,29 +3340,59 @@
         const M = await buildMatrix(points, function (d, t) { document.getElementById("busyText").textContent = "Calcolo le distanze… " + d + "/" + t; });
 
         const startMin = strToMin(set.startTime) != null ? strToMin(set.startTime) : nowMin();
-        const P = {
-          n: ok.length, dur: M.dur, dist: M.dist,
+        // tempi realistici: traffico sulle durate, tempo di consegna per numero di colli
+        const traffic = Math.max(1, +set.traffic || 1);
+        const dur = M.dur.map(function (row) { return row.map(function (v) { return v * traffic; }); });
+        const svcBase = +set.serviceMin || 0;
+        const svcK = ok.map(function (s) { return svcBase + (s.labelsTotal > 1 ? Math.min(6, (s.labelsTotal - 1) * 0.7) : 0); });
+        const real = {
+          n: ok.length, dur: dur, dist: M.dist,
           ws: ok.map(function (s) { return s.wsMin; }), we: ok.map(function (s) { return s.weMin; }),
-          svc: +set.serviceMin || 0, startMin: startMin, hasEnd: !!endPt
+          svcK: svcK, svc: svcBase, startMin: startMin, hasEnd: !!endPt,
+          wLate: W_LATE, wWait: W_EARLY, wKm: W_KM
         };
+        // margine di sicurezza: miro ad arrivare qualche minuto prima della fine fascia
+        const P = Object.assign({}, real, {
+          we: real.we.map(function (w, i) { return (w == null) ? w : Math.max(w - ARRIVAL_BUFFER, (real.ws[i] != null ? real.ws[i] : 0) + 30); })
+        });
         document.getElementById("busyText").textContent = "Ottimizzo il giro…";
         await sleep(30);
-        const seq = solveRoute(P, 2500);
-        const sim = simulate(seq, P, true);
+        const seq = await runSolver(P, solveBudget(ok.length), function (f) {
+          document.getElementById("busyText").textContent = "Ottimizzo il giro… " + Math.round(f * 100) + "%";
+        });
+        const sim = simulate(seq, real, true);
+
+        // confronto con l'ordine in cui le hai inserite
+        const manual = ok.map(function (s, i) { return i; }).sort(function (x, y) { return ok[x].addedAt - ok[y].addedAt || x - y; });
+        const base = simulate(manual, real, true);
+        const saveKm = (base.dist - sim.dist) / 1000;
+        const saveMin = (base.endT - sim.endT);
+        const lateNow = ok.length ? sim.arr.filter(function (a) { return a.lateBy > 0.5; }).length : 0;
+        const lateBase = base.arr.filter(function (a) { return a.lateBy > 0.5; }).length;
 
         sim.arr.forEach(function (a, i) {
           const s = ok[a.k];
           s.rank = i + 1; s.eta = a.arr; s.lateBy = a.lateBy; s.earlyBy = a.earlyBy;
         });
         bad.forEach(function (s, i) { s.rank = ok.length + 1 + i; s.eta = null; s.lateBy = 0; s.earlyBy = 0; });
-        state.opt = { km: sim.dist / 1000, driveMin: sim.drive, endT: sim.endT, source: M.source, at: Date.now() };
+        state.opt = { km: sim.dist / 1000, driveMin: sim.drive, endT: sim.endT, source: M.source, at: Date.now(),
+          saveKm: saveKm, saveMin: saveMin, lateNow: lateNow, lateBase: lateBase, traffic: traffic };
         saveState(); renderAll(); hideBusy();
 
         const late = ok.filter(function (s) { return s.lateBy > 0.5; }).length;
-        let msg = "Giro ordinato: " + (sim.dist / 1000).toFixed(1) + " km, fine ~" + minToStr(sim.endT) + ".";
-        if (late) msg += " ⚠ " + late + " consegna/e non rispettano la fascia: valuta se partire prima.";
-        if (bad.length) msg += " " + bad.length + " senza posizione in fondo alla lista.";
-        showToast(msg);
+        const doubt = ok.filter(function (s) { return s.geoDoubt; });
+        const approx = ok.filter(function (s) { return s.geoApprox && s.civic; });
+        let body = '<div style="font-size:1.05rem;line-height:1.5;">' +
+          '<b>' + (sim.dist / 1000).toFixed(1) + ' km</b> · guida ' + fmtDuration(sim.drive) + ' · fine giro ~<b>' + minToStr(sim.endT) + '</b>' +
+          (saveKm > 0.5 || saveMin > 1 ? '<div style="color:#6ee7b7;font-weight:800;margin-top:6px;">Rispetto all\'ordine in cui le hai inserite: ' + (saveKm > 0.5 ? "−" + saveKm.toFixed(1) + " km" : "") + (saveKm > 0.5 && saveMin > 1 ? " e " : "") + (saveMin > 1 ? "−" + Math.round(saveMin) + " min" : "") + '</div>' : '') +
+          (late ? '<div style="color:#fca5a5;font-weight:800;margin-top:6px;">⚠ ' + late + ' consegna/e fuori fascia' + (lateBase > late ? " (erano " + lateBase + ")" : "") + ': valuta se partire prima.</div>' : '<div style="color:#6ee7b7;margin-top:6px;">Tutte le consegne dentro la fascia.</div>') +
+          '<div class="sub" style="margin:8px 0 0;">Calcolo con traffico ×' + traffic.toFixed(1) + ', ' + svcBase + ' min a consegna e ' + ARRIVAL_BUFFER + ' min di margine sulla fine fascia. Distanze ' + escapeHtml(M.source) + '.</div>';
+        if (M.source !== "stradali") body += '<div class="info-msg" style="margin-top:8px;">⚠ Non sono riuscito a leggere le strade vere (rete): distanze stimate in linea d\'aria. Riprova con ⚡ Ottimizza quando c\'è buona connessione.</div>';
+        if (bad.length) body += '<div class="info-msg" style="margin-top:8px;">📍 ' + bad.length + ' senza posizione sulla mappa: messe in fondo. Correggile con ✎.</div>';
+        if (doubt.length) body += '<div class="info-msg" style="margin-top:8px;">⚠ Posizione molto lontana dalle altre, controlla: ' + escapeHtml(doubt.map(function (x) { return x.street + " " + x.civic; }).join("; ")) + '</div>';
+        if (approx.length) body += '<div class="sub" style="margin:8px 0 0;">≈ ' + approx.length + ' indirizzi trovati solo come via (civico non sulla mappa): posizione approssimata.</div>';
+        body += '</div>';
+        showModal("Giro ottimizzato", body, [{ label: "OK, parto", cls: "btn-primary" }]);
         window.scrollTo({ top: 0, behavior: "smooth" });
       } catch (e) {
         hideBusy();
@@ -2397,9 +3412,12 @@
         '<div class="field"><label>Indirizzo di chiusura (se "altro indirizzo")</label><input type="text" id="setEndAddr" value="' + escapeHtml(s.endCustom ? s.endCustom.label : "") + '" placeholder="Via, civico, città"></div>' +
         '<div class="grid-2"><div class="field"><label>Orario di partenza</label><input type="time" id="setTime" value="' + escapeHtml(s.startTime || "") + '"></div>' +
         '<div class="field"><label>Minuti per consegna</label><input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '"></div></div>' +
+        '<div class="field"><label>Nome del giro</label><input type="text" id="setGiro" value="' + escapeHtml(s.giro || "") + '" placeholder="Es. Camion 6"></div>' +
+        '<div class="field"><label>Il tuo nome e cognome (appare sulle posizioni che correggi)</label><input type="text" id="setCourier" value="' + escapeHtml(s.courier || "") + '" placeholder="Es. Mattia Menichetti" autocomplete="name"></div>' +
+        '<div class="field"><label>Traffico nei tempi di guida</label><select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole (×1,0)</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale (×1,2)</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso (×1,4)</option></select></div>' +
         '<div class="field"><label>Magazzino: ' + escapeHtml(s.depot.lat.toFixed(5)) + ', ' + escapeHtml(s.depot.lon.toFixed(5)) + '</label>' +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button></div>' +
-        '<p class="sub">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza, poi conta la distanza.</p>';
+        '<p class="sub">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza, poi conta la distanza. I tempi tengono conto di traffico, minuti a consegna e colli.</p>';
       showModal("Impostazioni giro", html, [
         { label: "Annulla", cls: "btn-ghost" },
         { label: "Salva", cls: "btn-primary", onClick: saveSettings }
@@ -2418,6 +3436,9 @@
       const g = function (id) { return document.getElementById(id); };
       const s = state.settings;
       s.start = g("setStart").value; s.end = g("setEnd").value;
+      s.traffic = +g("setTraffic").value || 1.2;
+      s.courier = (g("setCourier").value || "").trim();
+      s.giro = (g("setGiro").value || "").trim();
       s.startTime = g("setTime").value || ""; s.serviceMin = Math.max(0, Math.min(30, +g("setSvc").value || 0));
       const addr = g("setEndAddr").value.trim();
       if (s.end === "custom") {
@@ -2452,10 +3473,13 @@
 
     function openMenu() {
       showModal("Menu", '<div style="display:grid;gap:8px;">' +
+        '<button type="button" class="btn btn-primary" onclick="closeModal();openReport()">📊 Resoconto settimana / mese</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();openLiveText()">📲 Scansione con testo iPhone</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();openScanner(true)">📷 Lettore automatico</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();addManual()">✍ Aggiungi consegna a mano</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();copyExport()">📋 Copia il giro (per Excel)</button>' +
+        '<button type="button" class="btn btn-ghost" onclick="closeModal();exportBackup()">💾 Copia di sicurezza archivio</button>' +
+        '<button type="button" class="btn btn-ghost" onclick="closeModal();importBackup()">📥 Ripristina archivio da file</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();clearClosed()">🧹 Togli le consegne chiuse</button>' +
         '<button type="button" class="btn btn-danger" onclick="closeModal();clearAll()">🗑 Nuovo giro (cancella tutto)</button></div>',
         [{ label: "Chiudi", cls: "btn-ghost" }]);
@@ -2465,7 +3489,7 @@
       saveState(); renderAll();
     }
     function clearAll() {
-      showModal("Nuovo giro", "Cancello tutte le consegne di questo giro. Vuoi continuare?", [
+      showModal("Nuovo giro", "Cancello le consegne di questo giro. L\'archivio (nomi, telefoni, resoconti) resta salvato. Vuoi continuare?", [
         { label: "No", cls: "btn-ghost" },
         { label: "Sì, cancella", cls: "btn-danger", onClick: function () { state.stops = []; state.opt = null; saveState(); renderAll(); } }
       ], true);
@@ -2479,7 +3503,11 @@
       try {
         const q = new URLSearchParams(window.location.search);
         const nome = (q.get("nome") || "").trim();
-        if (nome) document.getElementById("brandName").textContent = "Giro di " + nome;
+        const completo = (q.get("nomecompleto") || "").trim();
+        if (completo) { state.settings.courier = completo; saveState(); }
+        const giroQ = (q.get("giro") || "").trim();
+        if (giroQ) { state.settings.giro = giroQ; saveState(); }
+        if (nome) document.getElementById("brandName").textContent = (state.settings.giro ? state.settings.giro + " · " : "Giro di ") + nome;
         if (q.get("da") === "baia") {
           document.getElementById("backBaia").classList.remove("hidden");
           showToast("Scansiona le consegne, poi premi ⚡ Ottimizza");

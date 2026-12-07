@@ -987,7 +987,17 @@
           route: currentUser.route || null,
           ts: Date.now()
         }));
+        // ricordo furgone e giro anche dopo la partenza (serve a Giro Consegne)
+        if (currentUser.role === "driver" && currentUser.vanId && currentUser.route) {
+          window.localStorage.setItem("baiacarico_giro_v1", JSON.stringify({
+            name: currentUser.name, vanId: currentUser.vanId, route: currentUser.route, ts: Date.now()
+          }));
+        }
       } catch (e) {}
+    }
+
+    function lastGiro() {
+      try { return JSON.parse(window.localStorage.getItem("baiacarico_giro_v1") || "null") || {}; } catch (e) { return {}; }
     }
 
     function clearSession() {
@@ -1506,6 +1516,9 @@
     // Dopo la partenza: saluto e proposta di ottimizzare il giro
     function offerOptimize(fullName) {
       const first = String(fullName || "").trim().split(/\s+/)[0] || "";
+      const lg = lastGiro();
+      const goRoute = (currentUser && currentUser.route) || lg.route || "";
+      const goVan = (currentUser && currentUser.vanId) || lg.vanId || "";
       const backdrop = document.getElementById("modalBackdrop");
       const box = document.getElementById("modalBox");
       box.className = "modal-box";
@@ -1516,7 +1529,7 @@
         '<button type="button" class="btn btn-primary btn-sm" id="modalGoGiro">⚡ Ottimizza il giro</button>';
       document.getElementById("modalGoGiro").onclick = function () {
         closeModal();
-        window.location.href = GIRO_URL + "?nome=" + encodeURIComponent(first) + "&nomecompleto=" + encodeURIComponent(String(fullName || "").trim()) + "&giro=" + encodeURIComponent((currentUser && currentUser.route) || "") + "&van=" + encodeURIComponent((currentUser && currentUser.vanId) || "") + "&da=baia";
+        window.location.href = GIRO_URL + "?nome=" + encodeURIComponent(first) + "&nomecompleto=" + encodeURIComponent(String(fullName || "").trim()) + "&giro=" + encodeURIComponent(goRoute) + "&van=" + encodeURIComponent(goVan) + "&da=baia";
       };
       backdrop.classList.remove("hidden");
     }

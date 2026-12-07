@@ -417,6 +417,16 @@
     }
     .log-item:last-child { border-bottom: none; }
 
+    .swipe-row { position: relative; overflow: hidden; touch-action: pan-y; }
+    .swipe-bg {
+      position: absolute; inset: 0; background: var(--danger); color: #fff;
+      display: flex; align-items: center; justify-content: flex-end; padding-right: 18px;
+      font-weight: 900; font-size: 0.95rem;
+    }
+    .swipe-fg { position: relative; background: var(--surface); transition: transform .2s ease; touch-action: pan-y; }
+    .log-del { display: none; background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 2px 8px; cursor: pointer; font-size: 0.8rem; }
+    @media (hover: hover) and (pointer: fine) { .swipe-row .log-del { display: inline-block; } }
+
     .log-time {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-weight: 800;
@@ -761,9 +771,9 @@
 
       <div class="card">
         <h3>Gestione Furgoni</h3>
-        <p class="sub">Aggiungi numeri di targa o rimuovi mezzi. Ogni nuovo furgone riceve un colore ad alto contrasto.</p>
+        <p class="sub">Aggiungi un furgone con lettere e numeri (es. 715 oppure AB12): lo scrivo sempre in maiuscolo. Ogni nuovo furgone riceve un colore ad alto contrasto.</p>
         <div style="display:flex;gap:8px;">
-          <input type="text" id="newVanInput" placeholder="Numero furgone (es. 715)" />
+          <input type="text" id="newVanInput" placeholder="Nome furgone (es. 715 o AB12)" maxlength="12" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" />
           <button type="button" class="btn btn-primary btn-sm" onclick="adminAddVan()">Aggiungi</button>
         </div>
         <div class="chip-list" id="adminVanList"></div>
@@ -1477,6 +1487,7 @@
 
     function closeModal() {
       document.getElementById("modalBackdrop").classList.add("hidden");
+      if (typeof resetSwipes === "function") resetSwipes();
     }
 
     // Dopo la partenza: saluto e proposta di ottimizzare il giro
@@ -2163,10 +2174,13 @@
         el.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Nessun orario registrato.</div>';
         return;
       }
-      const limit = targetElementId === "adminHistoryList" ? appState.logs.length : 40;
+      const isAdminList = targetElementId === "adminHistoryList";
+      const limit = isAdminList ? appState.logs.length : 40;
+      if (isAdminList && !el._swipeBound) { el._swipeBound = true; bindHistorySwipe(el); }
       el.innerHTML = appState.logs.slice(0, limit).map(function (l) {
         return (
-          '<div class="log-item">' +
+          (isAdminList ? '<div class="swipe-row" data-id="' + escapeHtml(l.id) + '"><div class="swipe-bg">🗑 Elimina</div>' : '') +
+          '<div class="log-item' + (isAdminList ? ' swipe-fg' : '') + '">' +
           '<div>' +
           '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">' +
           renderVanBadgeHtml(l.vanId, l.route) +
@@ -2174,10 +2188,71 @@
           '</div>' +
           '<div style="color:#e2e8f0;">' + escapeHtml(l.label) + '</div>' +
           '</div>' +
-          '<span class="log-time">' + escapeHtml(l.timeStr) + '</span>' +
-          '</div>'
+          '<span class="log-time">' + escapeHtml(l.timeStr) + (isAdminList ? ' <button type="button" class="log-del" onclick="askDeleteLog(\'' + escapeJsStr(l.id) + '\')">✕</button>' : '') + '</span>' +
+          '</div>' +
+          (isAdminList ? '</div>' : '')
         );
       }).join("");
+    }
+
+    // scorri da destra verso sinistra per eliminare un passaggio (solo Capo)
+    function bindHistorySwipe(el) {
+      let row = null, fg = null, sx = 0, sy = 0, dx = 0, lock = null;
+      el.addEventListener("touchstart", function (e) {
+        const r = e.target.closest ? e.target.closest(".swipe-row") : null;
+        if (!r || e.touches.length !== 1) { row = null; return; }
+        row = r; fg = r.querySelector(".swipe-fg");
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; lock = null;
+        fg.style.transition = "none";
+      }, { passive: true });
+      el.addEventListener("touchmove", function (e) {
+        if (!row) return;
+        const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+        if (lock === null && (Math.abs(x) > 8 || Math.abs(y) > 8)) lock = Math.abs(x) > Math.abs(y) * 1.2 ? "h" : "v";
+        if (lock === "h") {
+          dx = Math.max(-140, Math.min(0, x));
+          fg.style.transform = "translateX(" + dx + "px)";
+          if (e.cancelable) e.preventDefault();
+        }
+      }, { passive: false });
+      const end = function () {
+        if (!row) return;
+        fg.style.transition = "transform .2s ease";
+        const id = row.getAttribute("data-id");
+        if (lock === "h" && dx < -Math.min(90, row.offsetWidth * 0.28)) {
+          fg.style.transform = "translateX(-96px)";
+          askDeleteLog(id);
+        } else {
+          fg.style.transform = "";
+        }
+        row = null; fg = null; lock = null;
+      };
+      el.addEventListener("touchend", end);
+      el.addEventListener("touchcancel", end);
+    }
+
+    function askDeleteLog(id) {
+      const l = appState.logs.find(function (x) { return x.id === id; });
+      if (!l) { resetSwipes(); return; }
+      const vanTag = String(l.vanId).startsWith("Jolly") ? l.vanId : "#" + l.vanId;
+      openConfirmModal(
+        "Eliminare questo passaggio?",
+        "<strong>" + escapeHtml(vanTag) + " · " + escapeHtml(l.driverName) + "</strong><br>" + escapeHtml(l.label) + "<br><span style=\"color:var(--muted);\">" + escapeHtml(l.timeStr) + "</span>",
+        "Sì, elimina",
+        function () {
+          mutate(function (st) {
+            const i = st.logs.findIndex(function (x) { return x.id === id; });
+            if (i === -1) return false;
+            st.logs.splice(i, 1);
+          });
+          renderAdminPanel();
+          showToast("Passaggio eliminato");
+        }
+      );
+    }
+
+    function resetSwipes() {
+      document.querySelectorAll(".swipe-fg").forEach(function (f) { f.style.transform = ""; });
     }
 
     function buildTextReport() {
@@ -2703,9 +2778,9 @@
 
     function adminAddVan() {
       const input = document.getElementById("newVanInput");
-      const raw = input.value.trim().replace(/\D/g, "");
+      const raw = input.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (!raw) {
-        openBlockModal("Inserisci solo numeri", "Scrivi il numero della targa (es. 715) senza lettere.");
+        openBlockModal("Nome furgone mancante", "Scrivi il nome del furgone con lettere e numeri, senza spazi (es. 715 oppure AB12).");
         return;
       }
       const ok = mutate(function (st) {

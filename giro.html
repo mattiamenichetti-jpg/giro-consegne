@@ -674,6 +674,7 @@
           startTime: "",       // HH:MM, vuoto = adesso
           serviceMin: 3,
           giro: "",            // nome del giro (es. "Camion 6")
+          van: "",             // furgone usato (targa / nome)
           courier: "",         // nome e cognome del corriere (per le correzioni)
           traffic: 1.2,        // moltiplicatore dei tempi di guida (1 = strade vuote)
           defaultCity: "",
@@ -692,6 +693,8 @@
         if (!Array.isArray(x.doorbell)) x.doorbell = [];
         if (!x.status) x.status = "todo";
         if (!x.geo) x.geo = (x.lat != null && x.lon != null) ? "ok" : "pending";
+        if (!x.uid) x.uid = newUid();
+        if (!x.day) x.day = dayKey(x.addedAt || Date.now());
       });
       const st = s.settings || {};
       d.settings = Object.assign(d.settings, st);
@@ -714,6 +717,7 @@
     function saveState() {
       memoryFallback = state;
       try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      if (typeof syncSoon === "function") syncSoon();
     }
 
     let geoCache = {};
@@ -735,6 +739,7 @@
 
     function histSave() { try { window.localStorage.setItem(HIST_KEY, JSON.stringify(hist)); } catch (e) {} }
     function pad2(n) { return (n < 10 ? "0" : "") + n; }
+    function newUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
     function dayKey(ts) { const d = new Date(ts); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
     function normKey(t) {
       return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -822,11 +827,18 @@
       const now = Date.now();
       log.push({ by: by || "", ts: now, src: src, lat: lat, lon: lon });
       const rec = { lat: lat, lon: lon, src: src, ts: now, by: by || "", log: log, label: (s.street + " " + (s.civic || "") + ", " + (s.city || "")).trim() };
-      posKeys(s).forEach(function (k) { posFix[k] = rec; });
+      const ks = posKeys(s);
+      ks.forEach(function (k) { posFix[k] = rec; });
       posSave();
+      if (typeof syncPosSoon === "function") syncPosSoon(ks, rec);
       return rec;
     }
-    function posForget(s) { posKeys(s).forEach(function (k) { delete posFix[k]; }); posSave(); }
+    function posForget(s) {
+      const ks = posKeys(s);
+      ks.forEach(function (k) { delete posFix[k]; });
+      posSave();
+      if (typeof syncPosSoon === "function") syncPosSoon(ks, null);
+    }
 
     let state = loadState();
 
@@ -843,6 +855,8 @@
     function makeStop(c) {
       const o = {
         id: state.nextId++,
+        uid: newUid(),
+        day: dayKey(Date.now()),
         stopNo: String(c.stopNo || "").trim(),
         orderId: String(c.orderId || "").trim(),
         labelsDone: +c.labelsDone || 0,
@@ -1538,6 +1552,7 @@
       const s = findStop(id); if (!s) return;
       s.status = status;
       s.doneAt = status === "todo" ? null : Date.now();
+      s.doneBy = status === "todo" ? "" : (state.settings.courier || "");
       if (status !== "todo") { s.eta = null; s.lateBy = 0; s.earlyBy = 0; }
       histRecord(s);
       saveState(); renderAll();
@@ -3507,6 +3522,8 @@
         if (completo) { state.settings.courier = completo; saveState(); }
         const giroQ = (q.get("giro") || "").trim();
         if (giroQ) { state.settings.giro = giroQ; saveState(); }
+        const vanQ = (q.get("van") || "").trim().toUpperCase();
+        if (vanQ) { state.settings.van = vanQ; saveState(); }
         if (nome) document.getElementById("brandName").textContent = (state.settings.giro ? state.settings.giro + " · " : "Giro di ") + nome;
         if (q.get("da") === "baia") {
           document.getElementById("backBaia").classList.remove("hidden");
@@ -3517,6 +3534,188 @@
 
     renderAll();
     if (state.stops.some(function (s) { return s.geo === "pending" && s.status === "todo"; })) geocodeAll();
+
+    // ==========================================
+    // SINCRONIZZAZIONE SUPABASE (per giro + giorno)
+    // ==========================================
+    const SB_URL = "https://eozcgkfdjuvvsanvzepq.supabase.co";
+    const SB_KEY = "sb_publishable_SRUQv4I-ZxmPaw2F9hmNJg_Rj1UJN-0";
+    const SYNC_KEY = "giro_sync_v1";
+    const SYNC_MS = 4000;
+    var syncMem = { key: "", sent: {}, posAt: 0 };
+    try { const r = JSON.parse(window.localStorage.getItem(SYNC_KEY) || "null"); if (r && r.sent) syncMem = r; } catch (e) {}
+    var syncBusy = false, syncTimer = null, syncPending = false, syncOk = null, syncKmSig = "";
+    var posQueue = {};
+
+    function giroSlug(name) { return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+    function syncSave() { try { window.localStorage.setItem(SYNC_KEY, JSON.stringify(syncMem)); } catch (e) {} }
+    function syncDot(ok) {
+      syncOk = ok;
+      const d = document.querySelector(".brand-dot");
+      if (!d) return;
+      const c = ok === false ? "#f59e0b" : "var(--success)";
+      d.style.background = c; d.style.boxShadow = "0 0 10px " + c;
+      d.title = ok === false ? "Offline: i dati restano sul telefono e partono appena torna la rete" : "Sincronizzato";
+    }
+    async function sbFetch(path, opt) {
+      opt = opt || {};
+      const ctl = new AbortController();
+      const to = setTimeout(function () { ctl.abort(); }, 12000);
+      try {
+        const r = await fetch(SB_URL + "/rest/v1/" + path, {
+          method: opt.method || "GET", signal: ctl.signal,
+          headers: Object.assign({ apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json" }, opt.headers || {}),
+          body: opt.body ? JSON.stringify(opt.body) : undefined
+        });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const t = await r.text();
+        return t ? JSON.parse(t) : null;
+      } finally { clearTimeout(to); }
+    }
+    function stopData(s) {
+      const o = {}; Object.keys(s).forEach(function (k) { if (k !== "id" && k !== "upd") o[k] = s[k]; });
+      return o;
+    }
+    function stopHash(s) { return JSON.stringify(stopData(s)); }
+    function syncSoon() {
+      if (!state.settings.giro) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(syncNow, 700);
+    }
+
+    async function syncNow() {
+      const giro = (state.settings.giro || "").trim();
+      const key = giroSlug(giro);
+      if (!key) return;
+      if (syncBusy) { syncPending = true; return; }
+      syncBusy = true;
+      try {
+        if (syncMem.key !== key) { syncMem = { key: key, sent: {}, posAt: 0 }; }
+        const today = dayKey(Date.now());
+        const live = {};
+        state.stops.forEach(function (s) { live[s.uid] = true; });
+
+        // 1) cosa e' cambiato qui
+        const rows = [];
+        state.stops.forEach(function (s) {
+          const h = stopHash(s);
+          if (syncMem.sent[s.uid] !== h) {
+            s.upd = Date.now();
+            rows.push(stopRow(s, key, giro, false));
+            s._h = h;
+          }
+        });
+        Object.keys(syncMem.sent).forEach(function (uid) {
+          if (!live[uid]) rows.push({ uid: uid, giro_key: key, giro: giro, day: today, deleted: true, upd: Date.now(), updated_at: new Date().toISOString() });
+        });
+        if (rows.length) {
+          await sbFetch("giro_consegne?on_conflict=uid", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: rows });
+          rows.forEach(function (r) {
+            if (r.deleted) delete syncMem.sent[r.uid];
+          });
+          state.stops.forEach(function (s) { if (s._h) { syncMem.sent[s.uid] = s._h; delete s._h; } });
+          syncSave();
+        }
+
+        // 2) cosa e' cambiato sugli altri telefoni
+        const remote = await sbFetch("giro_consegne?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=*&limit=1000");
+        let changed = false;
+        (remote || []).forEach(function (r) {
+          const loc = state.stops.find(function (s) { return s.uid === r.uid; });
+          if (r.deleted) {
+            if (loc) { state.stops = state.stops.filter(function (s) { return s.uid !== r.uid; }); changed = true; }
+            delete syncMem.sent[r.uid];
+            return;
+          }
+          if (loc && (loc.upd || 0) >= r.upd) return;
+          const d = Object.assign({}, r.data || {});
+          d.uid = r.uid; d.upd = r.upd;
+          if (loc) { Object.keys(loc).forEach(function (k) { if (k !== "id") delete loc[k]; }); Object.assign(loc, d); }
+          else { d.id = state.nextId++; state.stops.push(d); }
+          syncMem.sent[r.uid] = stopHash(loc || d);
+          changed = true;
+        });
+        if (changed) {
+          try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+          renderAll();
+        }
+
+        // 3) chilometri stimati (si tiene il valore piu' alto della giornata)
+        if (state.opt && state.opt.km > 0) {
+          const sig = key + today + Math.round(state.opt.km * 10) + (state.settings.van || "");
+          if (sig !== syncKmSig) {
+            const ex = await sbFetch("giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=km_plan");
+            const km = Math.max(+state.opt.km || 0, ex && ex[0] ? +ex[0].km_plan : 0);
+            await sbFetch("giro_km?on_conflict=giro_key,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: [{
+              giro_key: key, day: today, giro: giro, van: state.settings.van || "", courier: state.settings.courier || "",
+              km_plan: Math.round(km * 10) / 10, drive_min: Math.round(state.opt.driveMin || 0),
+              stops_total: state.stops.filter(function (s) { return s.day === today; }).length, updated_at: new Date().toISOString()
+            }] });
+            syncKmSig = sig;
+          }
+        }
+
+        // 4) posizioni corrette
+        await syncPosPush();
+        if (Date.now() - syncMem.posAt > 30000) { await syncPosPull(); syncMem.posAt = Date.now(); syncSave(); }
+        syncDot(true);
+      } catch (e) {
+        syncDot(false);
+      } finally {
+        syncBusy = false;
+        if (syncPending) { syncPending = false; syncSoon(); }
+      }
+    }
+    function stopRow(s, key, giro, del) {
+      return {
+        uid: s.uid, giro_key: key, giro: giro, day: s.day || dayKey(s.addedAt || Date.now()),
+        van: state.settings.van || "", status: s.status || "todo", ord: s.rank == null ? null : s.rank,
+        done_at: s.doneAt ? new Date(s.doneAt).toISOString() : null, done_by: s.doneBy || "",
+        deleted: !!del, upd: s.upd || Date.now(), data: stopData(s), updated_at: new Date().toISOString()
+      };
+    }
+
+    // posizioni: coda di invio
+    function syncPosSoon(keys, rec) {
+      keys.forEach(function (k) { posQueue[k] = rec; });
+      try { window.localStorage.setItem("giro_posq", JSON.stringify(posQueue)); } catch (e) {}
+      clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 500);
+    }
+    try { Object.assign(posQueue, JSON.parse(window.localStorage.getItem("giro_posq") || "{}")); } catch (e) {}
+    async function syncPosPush() {
+      const ks = Object.keys(posQueue);
+      if (!ks.length) return;
+      const up = [], del = [];
+      ks.forEach(function (k) {
+        const r = posQueue[k];
+        if (r) up.push({ key: k, lat: r.lat, lon: r.lon, src: r.src || "", autore: r.by || "", ts: r.ts || 0, label: r.label || "", log: r.log || [] });
+        else del.push(k);
+      });
+      if (up.length) await sbFetch("giro_posizioni?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: up });
+      for (let i = 0; i < del.length; i++) await sbFetch("giro_posizioni?key=eq." + encodeURIComponent(del[i]), { method: "DELETE" });
+      ks.forEach(function (k) { delete posQueue[k]; });
+      try { window.localStorage.setItem("giro_posq", JSON.stringify(posQueue)); } catch (e) {}
+    }
+    async function syncPosPull() {
+      const rows = await sbFetch("giro_posizioni?select=*&limit=3000");
+      let ch = false;
+      (rows || []).forEach(function (r) {
+        if (posQueue[r.key] !== undefined) return;
+        const l = posFix[r.key];
+        if (l && (l.ts || 0) >= r.ts) return;
+        posFix[r.key] = { lat: r.lat, lon: r.lon, src: r.src, ts: r.ts, by: r.autore || "", log: r.log || [], label: r.label || "" };
+        ch = true;
+      });
+      if (ch) posSave();
+    }
+
+    function syncStart() {
+      setInterval(function () { if (!document.hidden) syncNow(); }, SYNC_MS);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) syncNow(); });
+      window.addEventListener("online", syncNow);
+      setTimeout(syncNow, 400);
+    }
+    syncStart();
   </script>
 </body>
 </html>

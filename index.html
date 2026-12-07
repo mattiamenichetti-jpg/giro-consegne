@@ -802,6 +802,19 @@
       </div>
 
       <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <h3 style="margin:0;">Consegne e Chilometri</h3>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="pill-btn" id="statBtn-day" onclick="loadStats('day')">Oggi</button>
+            <button type="button" class="pill-btn" id="statBtn-week" onclick="loadStats('week')">Settimana</button>
+            <button type="button" class="pill-btn" id="statBtn-month" onclick="loadStats('month')">Mese</button>
+          </div>
+        </div>
+        <p class="sub">Dai giri registrati dall'app Giro. I chilometri sono stimati dal percorso ottimizzato.</p>
+        <div id="statsBox" style="overflow-x:auto;"></div>
+      </div>
+
+      <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <h3 style="margin:0;">Registro Completo Giornata</h3>
           <div style="display:flex;gap:6px;">
@@ -1503,7 +1516,7 @@
         '<button type="button" class="btn btn-primary btn-sm" id="modalGoGiro">⚡ Ottimizza il giro</button>';
       document.getElementById("modalGoGiro").onclick = function () {
         closeModal();
-        window.location.href = GIRO_URL + "?nome=" + encodeURIComponent(first) + "&nomecompleto=" + encodeURIComponent(String(fullName || "").trim()) + "&giro=" + encodeURIComponent((currentUser && currentUser.route) || "") + "&da=baia";
+        window.location.href = GIRO_URL + "?nome=" + encodeURIComponent(first) + "&nomecompleto=" + encodeURIComponent(String(fullName || "").trim()) + "&giro=" + encodeURIComponent((currentUser && currentUser.route) || "") + "&van=" + encodeURIComponent((currentUser && currentUser.vanId) || "") + "&da=baia";
       };
       backdrop.classList.remove("hidden");
     }
@@ -2588,6 +2601,78 @@
     function openAdminPanel() {
       showOnlyView("viewAdminPanel");
       renderAdminPanel();
+      loadStats(statsPeriod);
+    }
+
+
+    // ==========================================
+    // STATISTICHE GIRI E FURGONI (da Giro Consegne)
+    // ==========================================
+    let statsPeriod = "day";
+    function statIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+    function statFrom(period) {
+      const d = new Date();
+      if (period === "week") d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      else if (period === "month") d.setDate(1);
+      return statIso(d);
+    }
+    async function statGet(path) {
+      const r = await fetch(SUPABASE_URL + "/rest/v1/" + path, { headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY } });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }
+    async function loadStats(period) {
+      statsPeriod = period || statsPeriod;
+      ["day", "week", "month"].forEach(function (p) {
+        const b = document.getElementById("statBtn-" + p);
+        if (b) b.style.outline = p === statsPeriod ? "2px solid var(--accent, #3b82f6)" : "none";
+      });
+      const box = document.getElementById("statsBox");
+      if (!box) return;
+      box.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Carico…</div>';
+      try {
+        const from = statFrom(statsPeriod);
+        const res = await Promise.all([
+          statGet("giro_conteggi?day=gte." + from + "&select=giro_key,giro,status,n"),
+          statGet("giro_km?day=gte." + from + "&select=giro_key,giro,van,km_plan,day")
+        ]);
+        const cnt = res[0] || [], kms = res[1] || [];
+        const giri = {};
+        (appState.routes || []).forEach(function (r) { giri[r.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")] = { name: r, done: 0, failed: 0, todo: 0, km: 0 }; });
+        cnt.forEach(function (c) {
+          const g = giri[c.giro_key] || (giri[c.giro_key] = { name: c.giro || c.giro_key, done: 0, failed: 0, todo: 0, km: 0 });
+          if (c.status === "done") g.done += c.n; else if (c.status === "failed") g.failed += c.n; else g.todo += c.n;
+        });
+        const vans = {};
+        kms.forEach(function (k) {
+          const g = giri[k.giro_key] || (giri[k.giro_key] = { name: k.giro || k.giro_key, done: 0, failed: 0, todo: 0, km: 0 });
+          g.km += +k.km_plan || 0;
+          const v = (k.van || "").trim() || "(furgone non indicato)";
+          vans[v] = (vans[v] || 0) + (+k.km_plan || 0);
+        });
+        const keys = Object.keys(giri);
+        let tot = { done: 0, failed: 0, todo: 0, km: 0 };
+        const th = 'style="text-align:left;padding:6px 8px;color:var(--muted);font-weight:600;"';
+        const td = 'style="padding:6px 8px;border-top:1px solid rgba(255,255,255,0.08);"';
+        let h = '<div style="font-weight:700;margin:6px 0;">Per giro</div><table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Giro</th><th ' + th + '>Fatte</th><th ' + th + '>Non cons.</th><th ' + th + '>Da fare</th><th ' + th + '>Km</th></tr>';
+        keys.forEach(function (k) {
+          const g = giri[k]; tot.done += g.done; tot.failed += g.failed; tot.todo += g.todo; tot.km += g.km;
+          h += '<tr><td ' + td + '><b>' + escapeHtml(g.name) + '</b></td><td ' + td + '>' + g.done + '</td><td ' + td + '>' + g.failed + '</td><td ' + td + '>' + g.todo + '</td><td ' + td + '>' + g.km.toFixed(1) + '</td></tr>';
+        });
+        h += '<tr><td ' + td + '><b>Totale</b></td><td ' + td + '><b>' + tot.done + '</b></td><td ' + td + '><b>' + tot.failed + '</b></td><td ' + td + '><b>' + tot.todo + '</b></td><td ' + td + '><b>' + tot.km.toFixed(1) + '</b></td></tr></table>';
+        const vk = Object.keys(vans).sort();
+        h += '<div style="font-weight:700;margin:14px 0 6px;">Per furgone (targa)</div>';
+        if (!vk.length) h += '<div style="color:var(--muted);font-size:0.9rem;">Nessun chilometro registrato nel periodo.</div>';
+        else {
+          h += '<table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Furgone</th><th ' + th + '>Km</th></tr>';
+          vk.forEach(function (v) { h += '<tr><td ' + td + '><b>' + escapeHtml(v) + '</b></td><td ' + td + '>' + vans[v].toFixed(1) + '</td></tr>'; });
+          h += '</table>';
+        }
+        h += '<p class="sub" style="margin-top:8px;">Periodo dal ' + from.split("-").reverse().join("/") + '. Le consegne sono contate nel giorno in cui sono state chiuse.</p>';
+        box.innerHTML = h;
+      } catch (e) {
+        box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Non riesco a leggere i dati (rete o tabelle non create). Riprova.</div>';
+      }
     }
 
     function renderAdminPanel() {

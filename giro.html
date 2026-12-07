@@ -3544,7 +3544,7 @@
     const SYNC_MS = 4000;
     var syncMem = { key: "", sent: {}, posAt: 0 };
     try { const r = JSON.parse(window.localStorage.getItem(SYNC_KEY) || "null"); if (r && r.sent) syncMem = r; } catch (e) {}
-    var syncBusy = false, syncTimer = null, syncPending = false, syncOk = null, syncKmSig = "";
+    var syncErr = "", syncWarned = false, syncBusy = false, syncTimer = null, syncPending = false, syncOk = null, syncKmSig = "";
     var posQueue = {};
 
     function giroSlug(name) { return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
@@ -3567,8 +3567,8 @@
           headers: Object.assign({ apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json" }, opt.headers || {}),
           body: opt.body ? JSON.stringify(opt.body) : undefined
         });
-        if (!r.ok) throw new Error("HTTP " + r.status);
         const t = await r.text();
+        if (!r.ok) throw new Error("HTTP " + r.status + " " + t.slice(0, 160));
         return t ? JSON.parse(t) : null;
       } finally { clearTimeout(to); }
     }
@@ -3606,7 +3606,7 @@
           }
         });
         Object.keys(syncMem.sent).forEach(function (uid) {
-          if (!live[uid]) rows.push({ uid: uid, giro_key: key, giro: giro, day: today, deleted: true, upd: Date.now(), updated_at: new Date().toISOString() });
+          if (!live[uid]) rows.push({ uid: uid, giro_key: key, giro: giro, day: today, van: state.settings.van || "", status: "todo", ord: null, done_at: null, done_by: "", deleted: true, upd: Date.now(), data: {}, updated_at: new Date().toISOString() });
         });
         if (rows.length) {
           await sbFetch("giro_consegne?on_conflict=uid", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: rows });
@@ -3658,9 +3658,11 @@
         // 4) posizioni corrette
         await syncPosPush();
         if (Date.now() - syncMem.posAt > 30000) { await syncPosPull(); syncMem.posAt = Date.now(); syncSave(); }
-        syncDot(true);
+        syncDot(true); syncErr = ""; syncWarned = false;
       } catch (e) {
+        syncErr = String(e && e.message || e);
         syncDot(false);
+        if (!syncWarned) { syncWarned = true; showToast("⚠ Non riesco a sincronizzare: tocca il pallino per i dettagli"); }
       } finally {
         syncBusy = false;
         if (syncPending) { syncPending = false; syncSoon(); }
@@ -3709,7 +3711,17 @@
       if (ch) posSave();
     }
 
+    function syncInfo() {
+      const giro = (state.settings.giro || "").trim();
+      if (!giro) { showModal("Sincronizzazione ferma", "Manca il <b>nome del giro</b> (es. Camion 6). Aprilo da BaiaCarico con ⚡ Ottimizza il giro, oppure scrivilo in ⚙ Impostazioni.", [{ label: "OK", cls: "btn-primary" }], true); return; }
+      const msg = syncOk === false
+        ? "Giro <b>" + escapeHtml(giro) + "</b>: non sincronizzato.<br><br><span style='font-size:.85rem;word-break:break-word;'>" + escapeHtml(syncErr || "rete assente") + "</span>"
+        : "Giro <b>" + escapeHtml(giro) + "</b>: sincronizzato con il gestionale.";
+      showModal("Sincronizzazione", msg, [{ label: "Riprova ora", cls: "btn-primary", onClick: function () { syncWarned = false; syncNow(); } }, { label: "Chiudi", cls: "btn-ghost" }], true);
+    }
     function syncStart() {
+      const d = document.querySelector(".brand-dot");
+      if (d) { d.style.cursor = "pointer"; d.style.padding = "8px"; d.style.backgroundClip = "content-box"; d.addEventListener("click", syncInfo); }
       setInterval(function () { if (!document.hidden) syncNow(); }, SYNC_MS);
       document.addEventListener("visibilitychange", function () { if (!document.hidden) syncNow(); });
       window.addEventListener("online", syncNow);

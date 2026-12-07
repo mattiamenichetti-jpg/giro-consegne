@@ -2634,7 +2634,10 @@
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }
-    async function loadStats(period) {
+    let statsBusy = false, statsHtml = "";
+    async function loadStats(period, silent) {
+      if (statsBusy) return;
+      statsBusy = true;
       statsPeriod = period || statsPeriod;
       ["day", "week", "month"].forEach(function (p) {
         const b = document.getElementById("statBtn-" + p);
@@ -2642,7 +2645,7 @@
       });
       const box = document.getElementById("statsBox");
       if (!box) return;
-      box.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Carico…</div>';
+      if (!silent || !statsHtml) box.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Carico…</div>';
       try {
         const from = statFrom(statsPeriod);
         const res = await Promise.all([
@@ -2683,11 +2686,27 @@
           h += '</table>';
         }
         h += '<p class="sub" style="margin-top:8px;">Periodo dal ' + from.split("-").reverse().join("/") + '. Le consegne sono contate nel giorno in cui sono state chiuse.</p>';
-        box.innerHTML = h;
+        const now = new Date();
+        const stamp = String(now.getHours()).padStart(2, "0") + ':' + String(now.getMinutes()).padStart(2, "0") + ':' + String(now.getSeconds()).padStart(2, "0");
+        if (h !== statsHtml) {
+          box.innerHTML = h + '<p class="sub" style="margin-top:2px;">Si aggiorna da solo · ultimo controllo <span id="statsStamp">' + stamp + '</span></p>';
+          statsHtml = h;
+        } else {
+          const st = document.getElementById("statsStamp"); if (st) st.textContent = stamp;
+        }
       } catch (e) {
-        box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Non riesco a leggere i dati (rete o tabelle non create). Riprova.</div>';
-      }
+        if (!silent || !statsHtml) box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Non riesco a leggere i dati (rete o tabelle non create). Riprova.</div>';
+      } finally { statsBusy = false; }
     }
+    // aggiornamento automatico (PC e telefono): ogni 5 secondi finché il pannello Capo è aperto
+    setInterval(function () {
+      const v = document.getElementById("viewAdminPanel");
+      if (v && !v.classList.contains("hidden") && !document.hidden) loadStats(statsPeriod, true);
+    }, 5000);
+    document.addEventListener("visibilitychange", function () {
+      const v = document.getElementById("viewAdminPanel");
+      if (!document.hidden && v && !v.classList.contains("hidden")) loadStats(statsPeriod, true);
+    });
 
     function renderAdminPanel() {
       document.getElementById("adminCapacityVal").textContent = appState.capacity;
@@ -3095,6 +3114,27 @@
         renderDriverApp();
       }
     }, 30000);
-    </script>
+    
+    // ==========================================
+    // SCHERMO SEMPRE ACCESO finche' la pagina e' aperta (si spegne solo se blocchi tu il telefono)
+    // ==========================================
+    (function () {
+      let lock = null, busy = false;
+      async function acquire() {
+        if (busy || lock || document.hidden || !("wakeLock" in navigator)) return;
+        busy = true;
+        try {
+          lock = await navigator.wakeLock.request("screen");
+          lock.addEventListener("release", function () { lock = null; });
+        } catch (e) { lock = null; }
+        busy = false;
+      }
+      ["click", "touchstart", "keydown"].forEach(function (ev) { document.addEventListener(ev, acquire, { passive: true }); });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) acquire(); });
+      window.addEventListener("focus", acquire);
+      setInterval(acquire, 10000);
+      acquire();
+    })();
+  </script>
 </body>
 </html>

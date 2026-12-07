@@ -3807,6 +3807,27 @@
       setTimeout(syncNow, 400);
     }
     syncStart();
+
+    // ==========================================
+    // SCHERMO SEMPRE ACCESO finche' la pagina e' aperta (si spegne solo se blocchi tu il telefono)
+    // ==========================================
+    (function () {
+      let lock = null, busy = false;
+      async function acquire() {
+        if (busy || lock || document.hidden || !("wakeLock" in navigator)) return;
+        busy = true;
+        try {
+          lock = await navigator.wakeLock.request("screen");
+          lock.addEventListener("release", function () { lock = null; });
+        } catch (e) { lock = null; }
+        busy = false;
+      }
+      ["click", "touchstart", "keydown"].forEach(function (ev) { document.addEventListener(ev, acquire, { passive: true }); });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) acquire(); });
+      window.addEventListener("focus", acquire);
+      setInterval(acquire, 10000);
+      acquire();
+    })();
   </script>
 </body>
 </html>

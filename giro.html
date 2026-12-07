@@ -1521,6 +1521,10 @@
       } else if (todo.length > 1) {
         h += '<p class="sub" style="margin:10px 0 0;">Premi ⚡ Ottimizza per ordinare il giro: prima le fasce orarie, poi i chilometri.</p>';
       }
+      const kp = (typeof kmProgress === "function") ? kmProgress() : null;
+      if (kp && kp.km > 0) {
+        h += '<div class="sum-row"><span class="sum-chip ok">🛣 Fatti ' + kp.km.toFixed(1) + ' km' + (kp.final ? ' (totale giro)' : ' finora') + '</span></div>';
+      }
       h += '</div>';
       document.getElementById("summaryBox").innerHTML = h;
     }
@@ -2916,7 +2920,8 @@
         '<div class="finish-sub">Hai completato tutte le consegne.</div>' +
         '<div class="finish-chips"><span class="sum-chip ok">✓ ' + done + (done === 1 ? " consegnata" : " consegnate") + '</span>' +
         (failed ? '<span class="sum-chip bad">' + failed + ' non consegnat' + (failed === 1 ? "a" : "e") + '</span>' : '') +
-        (state.settings.giro ? '<span class="sum-chip">' + escapeHtml(state.settings.giro) + '</span>' : '') + '</div>' +
+        (state.settings.giro ? '<span class="sum-chip">' + escapeHtml(state.settings.giro) + '</span>' : '') +
+        ((typeof kmProgress === "function" && kmProgress().km > 0) ? '<span class="sum-chip">🛣 ' + kmProgress().km.toFixed(1) + ' km totali</span>' : '') + '</div>' +
         '<div class="finish-bye">' + bye + ' 🌙</div>' +
         '<div class="grid-2" style="margin-top:14px;"><button type="button" class="btn btn-ghost" onclick="finishToReport()">📊 Resoconto</button><button type="button" class="btn btn-success" onclick="closeFinish()">Chiudi</button></div></div>';
       document.body.appendChild(ov);
@@ -3391,7 +3396,8 @@
         });
         bad.forEach(function (s, i) { s.rank = ok.length + 1 + i; s.eta = null; s.lateBy = 0; s.earlyBy = 0; });
         state.opt = { km: sim.dist / 1000, driveMin: sim.drive, endT: sim.endT, source: M.source, at: Date.now(),
-          saveKm: saveKm, saveMin: saveMin, lateNow: lateNow, lateBase: lateBase, traffic: traffic };
+          saveKm: saveKm, saveMin: saveMin, lateNow: lateNow, lateBase: lateBase, traffic: traffic,
+          start: { lat: start.lat, lon: start.lon }, endPt: endPt ? { lat: endPt.lat, lon: endPt.lon } : null };
         saveState(); renderAll(); hideBusy();
 
         const late = ok.filter(function (s) { return s.lateBy > 0.5; }).length;
@@ -3559,9 +3565,33 @@
     const SYNC_MS = 4000;
     var syncMem = { key: "", sent: {}, posAt: 0 };
     try { const r = JSON.parse(window.localStorage.getItem(SYNC_KEY) || "null"); if (r && r.sent) syncMem = r; } catch (e) {}
-    var syncLast = { t: 0, n: 0, km: 0 }, syncErr = "", syncWarned = false, syncBusy = false, syncTimer = null, syncPending = false, syncOk = null, syncKmSig = "";
+    var syncNote = "", syncLast = { t: 0, n: 0, km: 0, done: 0 }, syncErr = "", syncWarned = false, syncBusy = false, syncTimer = null, syncPending = false, syncOk = null, syncKmSig = "";
     var posQueue = {};
 
+    // Km fatti finora: percorso stimato tra le consegne chiuse, nell'ordine in cui le hai chiuse
+    function kmProgress() {
+      const today = dayKey(Date.now());
+      const mine = state.stops.filter(function (s) { return s.day === today; });
+      const closed = mine.filter(function (s) { return s.status !== "todo" && s.doneAt && s.lat != null && s.lon != null; })
+        .sort(function (a, b) { return a.doneAt - b.doneAt; });
+      if (!closed.length) return { km: 0, final: false };
+      const set = state.settings;
+      const start = (state.opt && state.opt.start) || { lat: set.depot.lat, lon: set.depot.lon };
+      const endPt = state.opt ? state.opt.endPt : (set.end === "depot" ? { lat: set.depot.lat, lon: set.depot.lon } : null);
+      let f = ROAD_FACTOR;
+      if (state.opt && state.opt.km > 0) {
+        const planned = mine.filter(function (s) { return s.rank != null && s.lat != null; }).sort(function (a, b) { return a.rank - b.rank; });
+        let raw = 0, pv = start;
+        planned.forEach(function (s) { raw += distM(pv, s); pv = s; });
+        if (endPt) raw += distM(pv, endPt);
+        if (raw > 500) f = Math.max(1.1, Math.min(1.9, state.opt.km * 1000 / raw));
+      }
+      let m = 0, prev = start;
+      closed.forEach(function (s) { m += distM(prev, s); prev = s; });
+      const finished = mine.length > 0 && mine.every(function (s) { return s.status !== "todo"; });
+      if (finished && endPt) m += distM(prev, endPt);
+      return { km: Math.round(m * f / 100) / 10, final: finished };
+    }
     function giroSlug(name) { return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
     function syncSave() { try { window.localStorage.setItem(SYNC_KEY, JSON.stringify(syncMem)); } catch (e) {} }
     function syncDot(ok) {
@@ -3663,18 +3693,31 @@
           if (!kl[kk] || state.opt.km > kl[kk].km) kl[kk] = { km: state.opt.km, drive: state.opt.driveMin || 0 };
           try { window.localStorage.setItem("giro_kmloc", JSON.stringify(kl)); } catch (e) {}
         }
+        const kp = kmProgress();
+        if (kp.km > 0) {
+          const kk2 = key + "|" + today;
+          kl[kk2] = kl[kk2] || { km: 0, drive: 0 };
+          if (kp.km > (kl[kk2].done || 0)) kl[kk2].done = kp.km;
+          try { window.localStorage.setItem("giro_kmloc", JSON.stringify(kl)); } catch (e) {}
+        }
         const kloc = kl[key + "|" + today];
-        if (kloc && kloc.km > 0) {
-          const sig = key + today + Math.round(kloc.km * 10) + (state.settings.van || "");
+        if (kloc && (kloc.km > 0 || kloc.done > 0)) {
+          const sig = key + today + Math.round((kloc.km || 0) * 10) + "d" + Math.round((kloc.done || 0) * 10) + (state.settings.van || "");
           if (sig !== syncKmSig) {
-            const ex = await sbFetch("giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=km_plan");
+            let ex = null, hasDone = true;
+            try { ex = await sbFetch("giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=km_plan,km_done"); }
+            catch (e1) { hasDone = false; ex = await sbFetch("giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=km_plan"); }
             const km = Math.max(+kloc.km || 0, ex && ex[0] ? +ex[0].km_plan : 0);
-            await sbFetch("giro_km?on_conflict=giro_key,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: [{
+            const kd = Math.max(+kloc.done || 0, ex && ex[0] && ex[0].km_done ? +ex[0].km_done : 0);
+            const row = {
               giro_key: key, day: today, giro: giro, van: state.settings.van || "", courier: state.settings.courier || "",
               km_plan: Math.round(km * 10) / 10, drive_min: Math.round(kloc.drive || 0),
               stops_total: state.stops.filter(function (s) { return s.day === today; }).length, updated_at: new Date().toISOString()
-            }] });
-            syncKmSig = sig; syncLast.km = Math.round(km * 10) / 10;
+            };
+            if (hasDone) row.km_done = Math.round(kd * 10) / 10;
+            await sbFetch("giro_km?on_conflict=giro_key,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: [row] });
+            if (!hasDone) syncNote = "Manca la colonna km_done: esegui in Supabase il file supabase_km_fatti.sql";
+            syncKmSig = sig; syncLast.km = Math.round(km * 10) / 10; syncLast.done = Math.round(kd * 10) / 10;
           }
         }
 
@@ -3744,7 +3787,7 @@
       else {
         const d = new Date(syncLast.t);
         msg = "Giro <b>" + escapeHtml(giro) + "</b>" + (state.settings.van ? " · furgone <b>" + escapeHtml(state.settings.van) + "</b>" : " · <span style='color:#fca5a5'>furgone non indicato</span>") +
-          "<br>Ultimo invio: " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + "<br>Consegne di oggi: <b>" + syncLast.n + "</b><br>Km inviati al gestionale: <b>" + (syncLast.km ? syncLast.km.toFixed(1) : "0 (premi ⚡ Ottimizza)") + "</b>";
+          "<br>Ultimo invio: " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + "<br>Consegne di oggi: <b>" + syncLast.n + "</b><br>Km previsti inviati: <b>" + (syncLast.km ? syncLast.km.toFixed(1) : "0 (premi ⚡ Ottimizza)") + "</b><br>Km fatti inviati: <b>" + (syncLast.done ? syncLast.done.toFixed(1) : "0") + "</b>" + (syncNote ? "<br><span style='color:#fca5a5;font-size:.85rem;'>" + escapeHtml(syncNote) + "</span>" : "");
       }
       showModal("Sincronizzazione", msg, [{ label: "Reinvia tutto", cls: "btn-primary", onClick: function () { syncForce(); } }, { label: "Chiudi", cls: "btn-ghost" }], true);
     }

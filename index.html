@@ -248,6 +248,13 @@
 
     .van-card-btn:active { transform: scale(0.96); }
     .van-card-btn.long { font-size: 1.05rem; }
+    .van-card-btn.locked { background: #17212f !important; border: 2px dashed #475569; box-shadow: none; cursor: not-allowed; }
+    .van-card-btn.locked .vn { font-size: 1.3rem; opacity: 0.9; }
+    .van-card-btn.locked .vl { opacity: 0.8; }
+    .van-card-btn.locked .who { margin-top: 4px; font-size: 0.78rem; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+    .van-card-btn .who, .route-btn .who { margin-top: 6px; font-size: 0.8rem; font-weight: 800; color: #fca5a5; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .route-btn.locked { background: #17212f; color: #94a3b8; border-style: dashed; cursor: not-allowed; }
+    .route-btn.locked .rn { opacity: 0.6; }
     .van-card-btn .vn { font-size: 1.7rem; font-weight: 900; line-height: 1; }
     .van-card-btn .vl { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8; margin-bottom: 3px; }
     #viewSelectVan h2, #viewSelectRoute h2 { margin-bottom: 14px; }
@@ -1903,9 +1910,9 @@
         const lab = jm ? '<span class="vl">Jolly</span><span class="vn">' + escapeHtml(jm[2]) + '</span>' : '<span class="vn"' + (String(v.id).length > 4 ? ' style="font-size:1.05rem;"' : '') + '>' + escapeHtml(v.id) + '</span>';
         if (holder) {
           return (
-            '<button type="button" class="' + cls + '" disabled style="background:' + st.bg + ';color:' + st.text + ';opacity:0.3;filter:grayscale(0.8);cursor:not-allowed;">' +
+            '<button type="button" class="' + cls + ' locked" disabled style="color:' + st.bg + ';">' +
             lab +
-            '<small style="display:block;font-size:0.6rem;font-weight:700;margin-top:3px;">🔒 ' + escapeHtml(String(holder).split(/\s+/)[0]) + '</small>' +
+            '<span class="who">🔒<br>' + escapeHtml(String(holder).split(/\s+/)[0]) + '</span>' +
             '</button>'
           );
         }
@@ -1954,9 +1961,9 @@
         const holder = routeTakenBy(appState, r, currentUser.driverId);
         if (holder) {
           return (
-            '<button type="button" class="route-btn" disabled style="opacity:0.3;filter:grayscale(0.8);cursor:not-allowed;">' +
-            '<span>' + escapeHtml(r) + '</span>' +
-            '<small style="font-size:0.7rem;margin-top:3px;">🔒 ' + escapeHtml(String(holder).split(/\s+/)[0]) + '</small>' +
+            '<button type="button" class="route-btn locked" disabled>' +
+            '<span class="rn">' + escapeHtml(r) + '</span>' +
+            '<span class="who">🔒 In uso: ' + escapeHtml(String(holder).split(/\s+/)[0]) + '</span>' +
             '</button>'
           );
         }
@@ -3409,7 +3416,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-08-1930";
+    var APP_VER = "2026-12-08-1955";
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

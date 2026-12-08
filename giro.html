@@ -462,7 +462,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-08-1530";
+    var APP_VER = "2026-12-08-1555";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -3471,7 +3471,7 @@
         else if (set.end === "custom" && set.endCustom && set.endCustom.lat != null) endPt = { lat: set.endCustom.lat, lon: set.endCustom.lon };
 
         const points = [start].concat(ok.map(function (s) { return { lat: s.lat, lon: s.lon }; }));
-        if (endPt) points.push(endPt);
+        points.push(endPt || start);   // il calcolo vuole sempre un punto finale; se non conta ("finisco all'ultima") non pesa
         document.getElementById("busyText").textContent = "Calcolo le distanze…";
         const M = await buildMatrix(points, function (d, t) { document.getElementById("busyText").textContent = "Calcolo le distanze… " + d + "/" + t; });
 
@@ -3496,10 +3496,42 @@
         });
         document.getElementById("busyText").textContent = "Ottimizzo il giro…";
         await sleep(30);
-        const seq = await runSolver(P, solveBudget(ok.length), function (f) {
+        let seq = await runSolver(P, solveBudget(ok.length), function (f) {
           document.getElementById("busyText").textContent = "Ottimizzo il giro… " + Math.round(f * 100) + "%";
         });
-        const sim = simulate(seq, real, true);
+        let sim = simulate(seq, real, true);
+
+        // consegne che arriverebbero in ritardo: calcolo anche il giro piu' corto e faccio scegliere
+        if (ok.length > 1 && sim.arr.some(function (a) { return a.lateBy > 0.5; })) {
+          document.getElementById("busyText").textContent = "Calcolo anche il giro più corto…";
+          const seq2 = await runSolver(Object.assign({}, P, { wLate: 0.05 }), solveBudget(ok.length), function (f) {
+            document.getElementById("busyText").textContent = "Calcolo anche il giro più corto… " + Math.round(f * 100) + "%";
+          });
+          const sim2 = simulate(seq2, real, true);
+          const diff = seq2.join(",") !== seq.join(",") && (Math.abs(sim2.dist - sim.dist) > 300 || Math.abs(sim2.endT - sim.endT) > 2);
+          if (diff) {
+            const lateInfo = function (x) {
+              const l = x.arr.filter(function (a) { return a.lateBy > 0.5; });
+              if (!l.length) return "nessuna consegna in ritardo";
+              const mx = Math.round(Math.max.apply(null, l.map(function (a) { return a.lateBy; })));
+              return l.length + " in ritardo (al massimo " + mx + " min)";
+            };
+            const card = function (t, x, hint) {
+              return '<div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:10px 12px;margin-top:8px;"><b>' + t + '</b><div style="margin-top:4px;">' + (x.dist / 1000).toFixed(1) + ' km · fine ~' + minToStr(x.endT) + '</div><div style="color:#fcd34d;font-weight:700;">' + lateInfo(x) + '</div><div class="sub" style="margin:4px 0 0;">' + hint + '</div></div>';
+            };
+            hideBusy();
+            const choice = await new Promise(function (resolve) {
+              showModal("Alcune consegne sono in ritardo", '<div style="line-height:1.45;">Come vuoi fare il giro?</div>' +
+                card("⏱ Prima quelle in ritardo", sim, "Le consegne fuori fascia passano avanti.") +
+                card("🛣 Il giro più corto", sim2, "Segue la strada più breve, anche se qualcuna arriva più tardi."), [
+                { label: "🛣 Più corto", cls: "btn-ghost", onClick: function () { resolve("short"); } },
+                { label: "⏱ Prima i ritardi", cls: "btn-primary", onClick: function () { resolve("late"); } }
+              ]);
+            });
+            showBusy("Applico il giro…");
+            if (choice === "short") { seq = seq2; sim = sim2; }
+          }
+        }
 
         // confronto con l'ordine in cui le hai inserite
         const manual = ok.map(function (s, i) { return i; }).sort(function (x, y) { return ok[x].addedAt - ok[y].addedAt || x - y; });

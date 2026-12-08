@@ -800,7 +800,8 @@
             <button type="button" class="pill-btn" id="statBtn-month" onclick="loadStats('month')">Mese</button>
           </div>
         </div>
-        <div style="margin:2px 0 8px;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button><button type="button" class="pill-btn danger" onclick="svuotaKm()">🧹 Svuota km</button></div>
+        <div style="margin:2px 0 8px;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button><button type="button" class="pill-btn danger" onclick="svuotaDati('km')">🧹 Svuota km</button><button type="button" class="pill-btn danger" onclick="svuotaDati('consegne')">🗑 Svuota consegne</button></div>
+        <div id="cestinoBox"></div>
         <p class="sub">I km sono una stima lungo le strade.</p>
         <div id="statsBox" style="overflow-x:auto;"></div>
       </div>
@@ -2724,7 +2725,7 @@
         if (p) p.classList.toggle("hidden", k !== n);
         if (t) t.classList.toggle("on", k === n);
       });
-      if (n === "res") loadStats(statsPeriod);
+      if (n === "res") { loadStats(statsPeriod); renderCestino(); }
     }
     function openAdminPanel() {
       showOnlyView("viewAdminPanel");
@@ -2792,18 +2793,89 @@
         document.body.appendChild(a); a.click(); a.remove();
       } catch (e) { alert("Non riesco a scaricare i numeri (tabella non creata o rete assente)."); }
     }
-    function svuotaKm() {
+    // ---- Svuota km / consegne, con CESTINO per recuperare tutto ----
+    const CESTINO_KEY = "gest_cestino_v1";
+    function cestinoGet() { try { return JSON.parse(window.localStorage.getItem(CESTINO_KEY) || "[]") || []; } catch (e) { return []; } }
+    function cestinoSet(a) {
+      a = a.slice(0, 10);
+      try { window.localStorage.setItem(CESTINO_KEY, JSON.stringify(a)); }
+      catch (e) { try { window.localStorage.setItem(CESTINO_KEY, JSON.stringify(a.slice(0, 3))); } catch (e2) {} }
+    }
+    function sbReq(method, path, body, prefer) {
+      const h = codiceHeaders(); h["Content-Type"] = "application/json"; if (prefer) h["Prefer"] = prefer;
+      return fetch(SUPABASE_URL + "/rest/v1/" + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.status === 204 ? null : r.text().then(function (t) { return t ? JSON.parse(t) : null; });
+      });
+    }
+    function slugGiro(n) { return String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+    function svuotaDati(tipo) {
       const nomi = { day: "di oggi", week: "di questa settimana", month: "di questo mese" };
       const from = statFrom(statsPeriod);
-      openConfirmModal("Svuota km", "Metto a <strong>zero</strong> i chilometri <strong>" + nomi[statsPeriod] + "</strong> (dal " + from.split("-").reverse().join("/") + ").<br>Le consegne non si toccano.", "Sì, svuota", async function () {
-        try {
-          const h = codiceHeaders(); h["Content-Type"] = "application/json"; h["Prefer"] = "return=minimal";
-          const r = await fetch(SUPABASE_URL + "/rest/v1/giro_km?day=gte." + from, { method: "PATCH", headers: h, body: JSON.stringify({ km_plan: 0, km_done: 0, drive_min: 0 }) });
-          if (!r.ok) throw new Error("HTTP " + r.status);
-          showToast("Chilometri azzerati");
-        } catch (e) { alert("Non sono riuscito a svuotare i km (" + e.message + ")."); }
-        statsHtml = ""; loadStats(statsPeriod);
-      });
+      const isKm = tipo === "km";
+      const opts = '<option value="">Tutti i giri</option>' + (appState.routes || []).map(function (r) { return '<option value="' + escapeHtml(slugGiro(r)) + '">' + escapeHtml(r) + '</option>'; }).join("");
+      openConfirmModal(isKm ? "Svuota km" : "Svuota consegne",
+        (isKm ? "Metto a <strong>zero</strong> i chilometri " : "Cancello le <strong>consegne</strong> ") + "<strong>" + nomi[statsPeriod] + "</strong> (dal " + from.split("-").reverse().join("/") + ").<br>" +
+        '<label style="display:block;margin:10px 0 4px;font-weight:700;">Di quale giro?</label><select id="svuotaGiro" style="width:100%;padding:10px;border-radius:10px;">' + opts + '</select>' +
+        '<div style="margin-top:10px;color:var(--muted);font-size:0.9rem;">Prima faccio una copia: potrai recuperare tutto dal <b>Cestino</b>.</div>',
+        "Sì, " + (isKm ? "svuota" : "cancella"), async function () {
+          const el = document.getElementById("svuotaGiro");
+          const gk = el ? el.value : "";
+          const filtro = "day=gte." + from + (gk ? "&giro_key=eq." + encodeURIComponent(gk) : "");
+          try {
+            let rows, n;
+            if (isKm) {
+              rows = (await sbReq("GET", "giro_km?" + filtro + "&select=*")) || [];
+              rows = rows.filter(function (r) { return (+r.km_plan || 0) > 0 || (+r.km_done || 0) > 0 || (+r.drive_min || 0) > 0; });
+              if (rows.length) await sbReq("PATCH", "giro_km?" + filtro, { km_plan: 0, km_done: 0, drive_min: 0 }, "return=minimal");
+            } else {
+              rows = (await sbReq("GET", "giro_consegne?" + filtro + "&deleted=eq.false&select=*&limit=5000")) || [];
+              if (rows.length) await sbReq("PATCH", "giro_consegne?" + filtro + "&deleted=eq.false", { deleted: true, upd: Date.now(), updated_at: new Date().toISOString() }, "return=minimal");
+            }
+            n = rows.length;
+            if (!n) { showToast(isKm ? "Nessun chilometro da svuotare" : "Nessuna consegna da cancellare"); }
+            else {
+              const c = cestinoGet();
+              const now = new Date();
+              c.unshift({ id: String(Date.now()), ts: Date.now(), tipo: tipo, label: (isKm ? "Km " : "Consegne ") + nomi[statsPeriod] + " · " + (gk ? ((appState.routes || []).filter(function (r) { return slugGiro(r) === gk; })[0] || gk) : "tutti i giri") + " · " + n + (isKm ? " righe" : " consegne"), rows: rows });
+              cestinoSet(c);
+              showToast("Fatto. Puoi annullare dal Cestino");
+            }
+          } catch (e) { alert("Non sono riuscito (" + e.message + "). Non è stato cambiato niente, oppure solo in parte: controlla il Cestino."); }
+          statsHtml = ""; loadStats(statsPeriod); renderCestino(true);
+        });
+    }
+    async function cestinoRipristina(id) {
+      const c = cestinoGet(), it = c.filter(function (x) { return x.id === id; })[0];
+      if (!it) return;
+      try {
+        if (it.tipo === "km") await sbReq("POST", "giro_km?on_conflict=giro_key,day", it.rows, "resolution=merge-duplicates,return=minimal");
+        else {
+          const rows = it.rows.map(function (r) { const o = Object.assign({}, r); o.deleted = false; o.upd = Date.now(); o.updated_at = new Date().toISOString(); return o; });
+          await sbReq("POST", "giro_consegne?on_conflict=uid", rows, "resolution=merge-duplicates,return=minimal");
+        }
+        cestinoSet(c.filter(function (x) { return x.id !== id; }));
+        showToast("Recuperato ✓");
+      } catch (e) { alert("Non sono riuscito a recuperare (" + e.message + "). La copia resta nel Cestino: riprova."); }
+      statsHtml = ""; loadStats(statsPeriod); renderCestino();
+    }
+    function cestinoElimina(id) { cestinoSet(cestinoGet().filter(function (x) { return x.id !== id; })); renderCestino(true); }
+    function cestinoScarica(id) {
+      const it = cestinoGet().filter(function (x) { return x.id === id; })[0]; if (!it) return;
+      const blob = new Blob([JSON.stringify(it, null, 1)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "copia-" + it.tipo + "-" + statIso(new Date(it.ts)) + ".json";
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    function renderCestino(open) {
+      const box = document.getElementById("cestinoBox"); if (!box) return;
+      const c = cestinoGet();
+      if (!c.length) { box.innerHTML = ""; return; }
+      box.innerHTML = '<details class="adm-more" ' + (open ? "open" : "") + '><summary>↩ Cestino: recupera (' + c.length + ')</summary>' +
+        c.map(function (x) {
+          const d = new Date(x.ts), t = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+          return '<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,0.08);"><div style="font-size:0.9rem;"><b>' + escapeHtml(x.label) + '</b><br><span style="color:var(--muted);">cancellato il ' + t + '</span></div>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><button type="button" class="pill-btn" style="border-color:rgba(34,197,94,0.6);color:#86efac;" onclick="cestinoRipristina(\'' + x.id + '\')">↩ Annulla: recupera</button><button type="button" class="pill-btn" onclick="cestinoScarica(\'' + x.id + '\')">⬇ Copia</button><button type="button" class="pill-btn danger" onclick="cestinoElimina(\'' + x.id + '\')">Elimina per sempre</button></div></div>';
+        }).join("") + '<p class="sub" style="margin-top:6px;">La copia è su questo telefono/computer. Tienine un\'altra con "⬇ Copia" se è importante.</p></details>';
     }
     let statsBusy = false, statsHtml = "";
     async function loadStats(period, silent) {
@@ -3340,7 +3412,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-08-1830";
+    var APP_VER = "2026-12-08-1850";
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

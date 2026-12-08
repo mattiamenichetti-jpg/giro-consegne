@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
+  <meta name="app-version" content="2026-12-08-2050">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -249,12 +250,13 @@
     .van-card-btn:active { transform: scale(0.96); }
     .van-card-btn.long { font-size: 1.05rem; }
     .van-card-btn.locked { background: #17212f !important; border: 2px dashed #475569; box-shadow: none; cursor: not-allowed; }
-    .van-card-btn.locked .vn { font-size: 1.3rem; opacity: 0.9; }
+    .van-card-btn.locked .vn { opacity: 0.9; }
     .van-card-btn.locked .vl { opacity: 0.8; }
-    .van-card-btn.locked .who { margin-top: 4px; font-size: 0.78rem; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+    .van-card-btn.locked .who { margin-top: 4px; font-size: 0.78rem; line-height: 1.25; }
     .van-card-btn .who, .route-btn .who { margin-top: 6px; font-size: 0.8rem; font-weight: 800; color: #fca5a5; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .route-btn.locked { background: #17212f; color: #94a3b8; border-style: dashed; cursor: not-allowed; }
     .route-btn.locked .rn { opacity: 0.6; }
+    .van-card-btn .vn, .van-card-btn .who { max-width: 100%; white-space: nowrap; text-align: center; }
     .van-card-btn .vn { font-size: 1.7rem; font-weight: 900; line-height: 1; }
     .van-card-btn .vl { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8; margin-bottom: 3px; }
     #viewSelectVan h2, #viewSelectRoute h2 { margin-bottom: 14px; }
@@ -1899,6 +1901,24 @@
       showOnlyView("viewSelectRoute");
     }
 
+    // il nome del furgone deve stare SEMPRE intero dentro il quadrato: più è lungo, più piccolo
+    function vanFont(id, locked) {
+      const n = String(id).length;
+      const rem = n <= 3 ? 1.7 : n === 4 ? 1.55 : n <= 6 ? 1.25 : n === 7 ? 1.05 : n <= 9 ? 0.88 : 0.74;
+      return (locked ? rem * 0.85 : rem).toFixed(2) + "rem";
+    }
+    function whoFont(name) { const n = String(name).length; return n <= 8 ? "0.78rem" : n <= 11 ? "0.68rem" : "0.6rem"; }
+    // rimpicciolisce i testi finché entrano interi nel quadrato (mai tagliati, mai su due righe)
+    function fitVanTiles() {
+      document.querySelectorAll("#vanSelectionGrid .van-card-btn").forEach(function (b) {
+        const room = b.clientWidth - 14;
+        b.querySelectorAll(".vn, .who").forEach(function (e) {
+          let fs = parseFloat(getComputedStyle(e).fontSize);
+          let guard = 40;
+          while (e.scrollWidth > room && fs > 7 && guard--) { fs -= 0.5; e.style.fontSize = fs + "px"; }
+        });
+      });
+    }
     function goToSelectVan() {
       if (!currentUser.route) { goToSelectRoute(); return; }
       document.getElementById("chosenRouteBadge").textContent = "🚚 " + currentUser.route;
@@ -1908,12 +1928,12 @@
         const holder = vanTakenBy(appState, v.id, currentUser.driverId);
         const jm = String(v.id).match(/^(jolly)\s*(\d+)$/i);
         const cls = "van-card-btn";
-        const lab = jm ? '<span class="vl">Jolly</span><span class="vn">' + escapeHtml(jm[2]) + '</span>' : '<span class="vn"' + (String(v.id).length > 4 ? ' style="font-size:1.05rem;"' : '') + '>' + escapeHtml(v.id) + '</span>';
+        const lab = jm ? '<span class="vl">Jolly</span><span class="vn">' + escapeHtml(jm[2]) + '</span>' : '<span class="vn" style="font-size:' + vanFont(v.id, !!holder) + ';">' + escapeHtml(v.id) + '</span>';
         if (holder) {
           return (
             '<button type="button" class="' + cls + ' locked" disabled style="color:' + st.bg + ';">' +
             lab +
-            '<span class="who">🔒<br>' + escapeHtml(String(holder).split(/\s+/)[0]) + '</span>' +
+            '<span class="who" style="font-size:' + whoFont(String(holder).split(/\s+/)[0]) + ';">🔒<br>' + escapeHtml(String(holder).split(/\s+/)[0]) + '</span>' +
             '</button>'
           );
         }
@@ -1924,6 +1944,7 @@
         );
       }).join("");
       showOnlyView("viewSelectVan");
+      fitVanTiles();
     }
 
     function selectVan(vanId) {
@@ -3417,7 +3438,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-08-2010";
+    var APP_VER = "2026-12-08-2050";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================
@@ -3433,37 +3454,47 @@
         var b = document.createElement("div");
         b.id = "updBar";
         b.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:200;background:#1d4ed8;color:#fff;border-radius:14px;padding:12px 14px;font-weight:800;display:flex;gap:10px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.5);";
-        b.innerHTML = '<span style="flex:1">🔄 Nuova versione disponibile</span><button type="button" style="background:#fff;color:#1d4ed8;border:0;border-radius:10px;padding:9px 14px;font-weight:900;">Aggiorna</button>';
+        b.innerHTML = '<span style="flex:1">🔄 Nuova versione pronta</span><button type="button" style="background:#fff;color:#1d4ed8;border:0;border-radius:10px;padding:10px 16px;font-weight:900;">Aggiorna</button>';
         b.querySelector("button").onclick = function () { goNew(v); };
         document.body.appendChild(b);
       }
-      // posso ricaricare senza disturbare? (nessuna finestra aperta, nessun campo in uso, nessun tocco da 20 secondi)
+      // posso ricaricare senza disturbare? (nessuna finestra aperta, nessun campo in uso, nessun tocco da 8 secondi)
       function quiet() {
         var a = document.activeElement;
         if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
         var mb = document.getElementById("modalBackdrop");
         if (mb && !mb.classList.contains("hidden")) return false;
-        return Date.now() - lastTouch > 20000;
+        return Date.now() - lastTouch > 8000;
       }
-      // mode: "start" e "back" = ricarico subito; "tick" = ricarico solo se nessuno sta usando l'app
+      // leggo solo l'inizio del file (poche migliaia di byte): controllo leggero, si può fare spesso
+      function verOf(t) {
+        var m = t.match(/name="app-version" content="([^"]+)"/) || t.match(new RegExp("APP_VER" + ' = "([^"]+)"'));
+        return m ? m[1] : null;
+      }
       async function chk(mode) {
         try {
-          var r = await fetch(FILE + "?c=" + Date.now(), { cache: "no-store" });
-          if (!r.ok) return;
+          var r = await fetch(FILE + "?c=" + Date.now(), { cache: "no-store", headers: { Range: "bytes=0-4000" } });
+          if (!r.ok && r.status !== 206) return;
           var t = await r.text();
-          var m = t.match(new RegExp("APP_VER" + ' = "([^"]+)"'));
-          if (!m || m[1] === APP_VER) return;
-          var k = "upd_n_" + m[1], n = 0;
+          var nv = verOf(t);
+          if (!nv) {   // file senza la riga in testa: lo leggo tutto
+            var r2 = await fetch(FILE + "?c=" + Date.now(), { cache: "no-store" });
+            if (!r2.ok) return;
+            nv = verOf(await r2.text());
+          }
+          if (!nv || nv === APP_VER) return;
+          var k = "upd_n_" + nv, n = 0;
           try { n = +(window.sessionStorage.getItem(k) || 0); } catch (e) {}
-          var go = n < 3 && (mode !== "tick" || quiet());
-          if (go) { try { window.sessionStorage.setItem(k, String(n + 1)); } catch (e) {} goNew(m[1]); }
-          else banner(m[1]);
+          var go = n < 4 && (mode !== "tick" || quiet());
+          if (go) { try { window.sessionStorage.setItem(k, String(n + 1)); } catch (e) {} goNew(nv); }
+          else banner(nv);
         } catch (e) {}
       }
-      setTimeout(function () { chk("start"); }, 1200);
-      setInterval(function () { chk("tick"); }, 2 * 60 * 1000);
+      setTimeout(function () { chk("start"); }, 800);
+      setInterval(function () { if (!document.hidden) chk("tick"); }, 30 * 1000);
       document.addEventListener("visibilitychange", function () { if (!document.hidden) chk("back"); });
       window.addEventListener("pageshow", function (e) { if (e.persisted) chk("back"); });
+      window.addEventListener("online", function () { chk("back"); });
     })();
   </script>
 </body>

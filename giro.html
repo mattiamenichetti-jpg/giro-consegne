@@ -462,7 +462,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-08-1515";
+    var APP_VER = "2026-12-08-1530";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -4290,11 +4290,12 @@
     }
     function floorText(s) {
       const r = infoRec(s); const f = floorFor(s);
-      const a = r && r.as === "si" ? "con ascensore" : r && r.as === "no" ? "senza ascensore" : "";
+      const pt = !!(f && f.exact && f.pis[0] === "PT");   // al piano terra l'ascensore non serve
+      const a = pt ? "" : r && r.as === "si" ? "con ascensore" : r && r.as === "no" ? "senza ascensore" : "";
       let p = "";
       if (f) p = f.exact || f.pis.length === 1 ? (f.exact ? "" : "di solito ") + floorPiText(f.pis[0]) : "piani visti: " + f.pis.map(function (x) { return x === "PT" || x === "4+" ? x : x + "°"; }).join(" · ");
       if (!a && !p) return "";
-      return (r && r.as === "no" ? "🪜 " : r && r.as === "si" ? "🛗 " : "🏢 ") + [p, a].filter(Boolean).join(" · ");
+      return (pt ? "🏢 " : r && r.as === "no" ? "🪜 " : r && r.as === "si" ? "🛗 " : "🏢 ") + [p, a].filter(Boolean).join(" · ");
     }
     function infoLine(s) {
       const t = floorText(s);
@@ -4322,18 +4323,29 @@
       floorShow('<span class="fl-t">Piano</span><select id="floorSel" onchange="floorSetPi(this.value)">' + o + '</select><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>', 40000);
       setTimeout(function () { const el = document.getElementById("floorSel"); if (el && el.focus) el.focus(); }, 50);
     }
-    function floorAsk(s, soloPiano) {
+    function floorAsk(s) {
       if (!infoKey(s)) return;
       floorSid = s.id;
-      const r = infoRec(s);
-      if (soloPiano || (r && r.as)) { floorPiBar(); return; }
+      floorPiBar();
+    }
+    function floorLiftBar() {
       floorShow('<span class="fl-t">Com\'era?</span><button type="button" onclick="floorSetAs(\'si\')">🛗 Ascensore</button><button type="button" onclick="floorSetAs(\'no\')">🪜 Scale</button><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>');
     }
     function floorAfterDone(s) {
+      if (!infoKey(s)) return;
+      const r = infoRec(s), f = floorFor(s);
+      floorSid = s.id;
+      if (!(f && f.exact)) { floorPiBar(); return; }
+      floorLastPi = f.pis[0];
+      if (!(r && r.as) && f.pis[0] !== "PT") floorLiftBar();
+    }
+    // dopo il piano: ascensore (solo se non e' piano terra e non e' noto), poi cognome (solo se manca)
+    function floorNext() {
+      const s = findStop(floorSid); if (!s) return floorHide();
       const r = infoRec(s);
-      const f = floorFor(s);
-      if (r && r.as && f && f.exact) return;   // stabile e cliente gia' noti
-      floorAsk(s);
+      if (floorLastPi && floorLastPi !== "PT" && !(r && r.as)) { floorLiftBar(); return; }
+      if (!nameTokens(s.name).length && floorLastPi) { floorNameBar(); return; }
+      floorHide(); showToast("Salvato");
     }
     function floorEdit(id) { const s = findStop(id); if (s) { floorSid = id; floorShow('<span class="fl-t">Cambia:</span><button type="button" onclick="floorSetAsFromEdit()">🛗 Ascensore</button><button type="button" onclick="floorPiBar()">Piano</button><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>'); } }
     function floorSetAsFromEdit() {
@@ -4344,7 +4356,7 @@
       const s = findStop(floorSid); if (!s) return floorHide();
       infoEdit(s, function (r) { r.as = v; r.fu = Date.now(); });
       renderAll();
-      floorPiBar();
+      floorNext();
     }
     function floorSetPi(v) {
       const s = findStop(floorSid); if (!s) return floorHide();
@@ -4356,7 +4368,7 @@
       });
       renderAll();
       floorLastPi = v;
-      if (!nameTokens(s.name).length) floorNameBar(); else { floorHide(); showToast("Salvato"); }
+      floorNext();
     }
     var floorLastPi = "";
     // cliente senza nome: chiedo (facoltativo) il cognome sul campanello, cosi' la prossima volta lo riconosco

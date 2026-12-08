@@ -220,25 +220,31 @@
 
     .van-grid {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-      margin-bottom: 14px;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 4px;
     }
 
     .van-card-btn {
       border: 2px solid rgba(255,255,255,0.2);
       border-radius: 16px;
-      padding: 22px 14px;
-      font-size: 1.55rem;
+      padding: 6px;
+      aspect-ratio: 1 / 1;
+      font-size: 1.5rem;
       font-weight: 900;
       cursor: pointer;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      text-align: center;
+      line-height: 1.1;
+      overflow: hidden;
       box-shadow: 0 6px 16px rgba(0,0,0,0.28);
     }
 
     .van-card-btn:active { transform: scale(0.96); }
+    .van-card-btn.long { font-size: 1.05rem; }
 
     .route-grid {
       display: grid;
@@ -251,8 +257,13 @@
       border: 2px solid var(--border);
       color: var(--text);
       border-radius: 14px;
-      padding: 20px 12px;
-      font-size: 1.15rem;
+      padding: 8px 12px;
+      min-height: 84px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
       font-weight: 800;
       cursor: pointer;
       text-align: center;
@@ -622,34 +633,39 @@
       </div>
     </section>
 
-    <!-- SELEZIONA FURGONE -->
-    <section id="viewSelectVan" class="hidden">
+    <!-- 1) SELEZIONA CAMION / GIRO -->
+    <section id="viewSelectRoute" class="hidden">
       <div class="card">
         <h2 id="welcomeDriverTitle">Ciao!</h2>
-        <p class="sub">Seleziona il <strong>numero del furgone</strong> oppure <strong>Jolly 1</strong> / <strong>Jolly 2</strong> in caso di avaria.</p>
-        <div class="van-grid" id="vanSelectionGrid"></div>
+        <p class="sub">Per prima cosa scegli il tuo <strong>giro / camion</strong>.</p>
+        <div class="route-grid" id="routeSelectionGrid"></div>
         <div style="margin-top:14px;">
           <button type="button" class="btn btn-ghost btn-sm" onclick="openChangeMyPasswordModal()">🔑 Cambia la mia password</button>
         </div>
       </div>
       <div class="card">
         <h3 style="margin-top:0;">Il tuo giro di consegne</h3>
-        <p class="sub">Scansiona le consegne e mettile in ordine prima di caricare il furgone.</p>
+        <p class="sub">Puoi già inserire le consegne, anche mentre carichi. BaiaCarico resta attivo.</p>
         <button type="button" class="btn btn-primary giro-btn" style="width:100%;" onclick="openGiro()">⚡ Ottimizza il giro</button>
-        <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:6px;text-align:center;">Facoltativo: metti in ordine le consegne prima di caricare.</div>
+        <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:6px;text-align:center;"></div>
       </div>
     </section>
 
-    <!-- SELEZIONA CAMION / GIRO -->
-    <section id="viewSelectRoute" class="hidden">
+    <!-- 2) SELEZIONA FURGONE -->
+    <section id="viewSelectVan" class="hidden">
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-          <span id="chosenVanBadge"></span>
-          <button type="button" class="pill-btn" onclick="goToSelectVan()">← Cambia Furgone</button>
+          <span id="chosenRouteBadge" style="font-weight:900;font-size:1.05rem;"></span>
+          <button type="button" class="pill-btn" onclick="goToSelectRoute()">← Cambia giro</button>
         </div>
-        <h2>Seleziona Giro / Camion</h2>
-        <p class="sub">Scegli la denominazione del giro assegnato per questo carico.</p>
-        <div class="route-grid" id="routeSelectionGrid"></div>
+        <h2>Targa del furgone</h2>
+        <div class="van-grid" id="vanSelectionGrid"></div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">Il tuo giro di consegne</h3>
+        <p class="sub">Puoi già inserire le consegne, anche mentre carichi. BaiaCarico resta attivo.</p>
+        <button type="button" class="btn btn-primary giro-btn" style="width:100%;" onclick="openGiro()">⚡ Ottimizza il giro</button>
+        <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:6px;text-align:center;"></div>
       </div>
     </section>
 
@@ -1069,7 +1085,7 @@
       if (saved.role === "driver" && saved.driverId) {
         const drv = appState.drivers.find(function (d) { return d.id === saved.driverId; });
         if (!drv || !drv.active) { clearSession(); return; }
-        currentUser = { role: "driver", driverId: drv.id, name: drv.name, vanId: null, route: null };
+        currentUser = { role: "driver", driverId: drv.id, name: drv.name, vanId: null, route: saved.route || null };
         goToDriverStart();
         return;
       }
@@ -1487,14 +1503,9 @@
             renderDriverApp();
           }
         } else if (onRoute) {
-          if (!asg || asg.vanId !== currentUser.vanId) {
-            showToast("Il furgone non è più assegnato a te: riscegli");
-            goToSelectVan();
-          } else {
-            renderRouteScreen();
-          }
+          renderRouteScreen();
         } else if (onVan) {
-          goToSelectVan();
+          if (currentUser.route) goToSelectVan(); else goToSelectRoute();
         }
       } else if (currentUser.role === "admin") {
         if (!document.getElementById("viewAdminPanel").classList.contains("hidden")) {
@@ -1765,10 +1776,10 @@
       const sess = getMyActiveSession();
       const asg = appState.assignments.find(function (a) { return a.driverId === currentUser.driverId; });
       currentUser.vanId = sess ? sess.vanId : (asg ? asg.vanId : null);
-      currentUser.route = sess ? sess.route : (asg ? asg.route : null);
+      currentUser.route = sess ? sess.route : ((asg && asg.route) ? asg.route : (currentUser.route || null));
       if (currentUser.vanId && currentUser.route) openDriverApp();
-      else if (currentUser.vanId) { renderRouteScreen(); showOnlyView("viewSelectRoute"); }
-      else goToSelectVan();
+      else if (currentUser.route) goToSelectVan();
+      else goToSelectRoute();
     }
 
     async function handleAdminLogin() {
@@ -1878,22 +1889,30 @@
     // ==========================================
     // SCELTA FURGONE / GIRO
     // ==========================================
-    function goToSelectVan() {
+    function goToSelectRoute() {
       document.getElementById("welcomeDriverTitle").textContent = "Ciao " + currentUser.name + "!";
+      renderRouteScreen();
+      showOnlyView("viewSelectRoute");
+    }
+
+    function goToSelectVan() {
+      if (!currentUser.route) { goToSelectRoute(); return; }
+      document.getElementById("chosenRouteBadge").textContent = "🚚 " + currentUser.route;
       const grid = document.getElementById("vanSelectionGrid");
       grid.innerHTML = appState.vans.map(function (v) {
         const st = getVanStyle(v.id);
         const holder = vanTakenBy(appState, v.id, currentUser.driverId);
+        const cls = "van-card-btn" + (String(v.id).length > 4 ? " long" : "");
         if (holder) {
           return (
-            '<button type="button" class="van-card-btn" disabled style="background:' + st.bg + ';color:' + st.text + ';opacity:0.3;filter:grayscale(0.8);cursor:not-allowed;">' +
+            '<button type="button" class="' + cls + '" disabled style="background:' + st.bg + ';color:' + st.text + ';opacity:0.3;filter:grayscale(0.8);cursor:not-allowed;">' +
             '<span>' + escapeHtml(v.id) + '</span>' +
-            '<small style="display:block;font-size:0.68rem;font-weight:700;margin-top:2px;">🔒 In uso: ' + escapeHtml(holder) + '</small>' +
+            '<small style="display:block;font-size:0.6rem;font-weight:700;margin-top:3px;">🔒 ' + escapeHtml(String(holder).split(/\s+/)[0]) + '</small>' +
             '</button>'
           );
         }
         return (
-          '<button type="button" class="van-card-btn" style="background:' + st.bg + ';color:' + st.text + ';" onclick="selectVan(\'' + escapeJsStr(v.id) + '\')">' +
+          '<button type="button" class="' + cls + '" style="background:' + st.bg + ';color:' + st.text + ';" onclick="selectVan(\'' + escapeJsStr(v.id) + '\')">' +
           '<span>' + escapeHtml(v.id) + '</span>' +
           '</button>'
         );
@@ -1903,38 +1922,43 @@
 
     function selectVan(vanId) {
       const me = { id: currentUser.driverId, name: currentUser.name };
+      const route = currentUser.route;
       const holder = vanTakenBy(appState, vanId, me.id);
       if (holder) {
         openBlockModal("Furgone già in uso", "Il furgone <strong>" + escapeHtml(vanId) + "</strong> è già stato scelto da <strong>" + escapeHtml(holder) + "</strong>. Scegline un altro.");
         goToSelectVan();
         return;
       }
+      const rHolder = routeTakenBy(appState, route, me.id);
+      if (rHolder) {
+        openBlockModal("Giro già in uso", "<strong>" + escapeHtml(route) + "</strong> è stato appena scelto da <strong>" + escapeHtml(rHolder) + "</strong>. Scegli un altro giro.");
+        currentUser.route = null;
+        goToSelectRoute();
+        return;
+      }
       const ok = mutate(function (st) {
-        if (vanTakenBy(st, vanId, me.id)) return false;
+        if (vanTakenBy(st, vanId, me.id) || routeTakenBy(st, route, me.id)) return false;
         st.assignments = st.assignments.filter(function (a) { return a.driverId !== me.id; });
-        st.assignments.push({ driverId: me.id, driverName: me.name, vanId: vanId, route: null });
+        st.assignments.push({ driverId: me.id, driverName: me.name, vanId: vanId, route: route });
       });
       if (!ok) {
-        openBlockModal("Furgone appena preso", "Un altro corriere ha scelto questo furgone un attimo prima di te. Scegline un altro.");
+        openBlockModal("Scelta non riuscita", "Un altro corriere ha scelto furgone o giro un attimo prima di te. Riprova.");
         goToSelectVan();
         return;
       }
       currentUser.vanId = vanId;
-      currentUser.route = null;
-      renderRouteScreen();
-      showOnlyView("viewSelectRoute");
+      openDriverApp();
     }
 
     function renderRouteScreen() {
-      document.getElementById("chosenVanBadge").innerHTML = renderVanBadgeHtml(currentUser.vanId);
       const grid = document.getElementById("routeSelectionGrid");
       grid.innerHTML = appState.routes.map(function (r) {
         const holder = routeTakenBy(appState, r, currentUser.driverId);
         if (holder) {
           return (
             '<button type="button" class="route-btn" disabled style="opacity:0.3;filter:grayscale(0.8);cursor:not-allowed;">' +
-            escapeHtml(r) +
-            '<br><small style="font-size:0.7rem;">🔒 In uso: ' + escapeHtml(holder) + '</small>' +
+            '<span>' + escapeHtml(r) + '</span>' +
+            '<small style="font-size:0.7rem;margin-top:3px;">🔒 ' + escapeHtml(String(holder).split(/\s+/)[0]) + '</small>' +
             '</button>'
           );
         }
@@ -1943,29 +1967,29 @@
     }
 
     function selectRoute(routeName) {
-      const me = { id: currentUser.driverId, vanId: currentUser.vanId };
+      const me = { id: currentUser.driverId };
       const holder = routeTakenBy(appState, routeName, me.id);
       if (holder) {
         openBlockModal("Giro già in uso", "<strong>" + escapeHtml(routeName) + "</strong> è già stato scelto da <strong>" + escapeHtml(holder) + "</strong>. Scegli un altro giro.");
         renderRouteScreen();
         return;
       }
-      const ok = mutate(function (st) {
-        const a = st.assignments.find(function (x) { return x.driverId === me.id && x.vanId === me.vanId; });
-        if (!a) return false;
-        if (routeTakenBy(st, routeName, me.id)) return false;
-        a.route = routeName;
-      });
-      if (!ok) {
-        const stillMine = appState.assignments.some(function (x) { return x.driverId === me.id && x.vanId === me.vanId; });
-        openBlockModal("Scelta non riuscita", stillMine
-          ? "Un altro corriere ha scelto questo giro un attimo prima di te. Scegline un altro."
-          : "Il furgone non risulta più assegnato a te. Riscegli il furgone.");
-        if (stillMine) renderRouteScreen(); else goToSelectVan();
+      // caso di una vecchia scelta (furgone già preso, giro mancante)
+      const old = appState.assignments.find(function (x) { return x.driverId === me.id && x.vanId && !x.route; });
+      if (old) {
+        const ok = mutate(function (st) {
+          const a = st.assignments.find(function (x) { return x.driverId === me.id && x.vanId === old.vanId; });
+          if (!a || routeTakenBy(st, routeName, me.id)) return false;
+          a.route = routeName;
+        });
+        if (!ok) { openBlockModal("Scelta non riuscita", "Un altro corriere ha scelto questo giro un attimo prima di te. Scegline un altro."); renderRouteScreen(); return; }
+        currentUser.vanId = old.vanId;
+        currentUser.route = routeName;
+        openDriverApp();
         return;
       }
       currentUser.route = routeName;
-      openDriverApp();
+      goToSelectVan();
     }
 
     function tryChangeVanOrRoute() {
@@ -1976,7 +2000,9 @@
         );
         return;
       }
-      goToSelectVan();
+      currentUser.vanId = null;
+      currentUser.route = null;
+      goToSelectRoute();
     }
 
     function getMyActiveSession() {
@@ -3301,7 +3327,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-08-1720";
+    var APP_VER = "2026-12-08-1750";
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

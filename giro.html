@@ -822,8 +822,10 @@
     try { posFix = JSON.parse(window.localStorage.getItem(POS_KEY) || "{}") || {}; } catch (e) { posFix = {}; }
     function posSave() { try { window.localStorage.setItem(POS_KEY, JSON.stringify(posFix)); } catch (e) {} }
     function posKeysOf(street, civic, city) {
+      // la posizione si riconosce con via + civico (senza civico non si riconosce nulla, per non mischiare indirizzi diversi)
+      if (!normKey(street) || !normKey(civic)) return [];
       const a = normKey(street) + "|" + normKey(civic);
-      return a === "|" ? [] : [a + "|" + normKey(city), a];
+      return [a + "|" + normKey(city), a];
     }
     function posKeys(s) {
       let ks = posKeysOf(s.street, s.civic, s.city);
@@ -1496,7 +1498,7 @@
       if (s.status === "todo") {
         const call = s.phone
           ? '<a class="btn btn-ghost" href="tel:' + escapeHtml(s.phone) + '">📞 Chiama</a>'
-          : '<button type="button" class="btn btn-ghost" disabled>📞 Nessun numero</button>';
+          : '<button type="button" class="btn btn-ghost" onclick="addPhone(' + s.id + ')">📞 Nessun numero · aggiungi</button>';
         h += '<div class="stop-actions"><a class="btn btn-primary" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener">🧭 Naviga</a>' + call + '</div>';
         h += '<div class="stop-foot">' +
           '<button type="button" class="btn btn-success" onclick="askStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
@@ -2959,6 +2961,23 @@
     }
 
     // chiede una volta sola il nome del corriere, poi esegue fn
+    // aggiungere o cambiare il numero di telefono di una consegna
+    function addPhone(id) {
+      const s = findStop(id); if (!s) return;
+      showModal(s.phone ? "Cambia numero" : "Aggiungi il numero", '<div style="font-weight:800;margin-bottom:8px;">' + escapeHtml((s.street + (s.civic ? ", " + s.civic : "")).trim()) + (s.name ? ' · ' + escapeHtml(s.name) : '') + '</div><div class="field"><label>Numero di telefono</label><input type="tel" id="phoneNew" inputmode="tel" autocomplete="tel" placeholder="Es. 348 1234567" value="' + escapeHtml(s.phone || "") + '"></div>', [
+        { label: "Annulla", cls: "btn-ghost" },
+        { label: "Salva", cls: "btn-primary", keepOpen: true, onClick: function () {
+          const raw = (document.getElementById("phoneNew").value || "").trim();
+          const v = raw.replace(/[^\d+]/g, "");
+          if (raw && v.replace(/\D/g, "").length < 6) { showToast("Numero troppo corto"); return; }
+          s.phone = v; s.upd = Date.now();
+          histRecord(s); saveState(); renderAll(); closeModal();
+          showToast(v ? "Numero salvato: ora puoi chiamare" : "Numero tolto");
+        } }
+      ]);
+      setTimeout(function () { const el = document.getElementById("phoneNew"); if (el) el.focus(); }, 150);
+    }
+
     function ensureCourier(fn) {
       if (state.settings.courier) { fn(); return; }
       showModal("Come ti chiami?", '<div class="sub" style="margin:0 0 8px;">Il nome comparirà sulle posizioni che correggi, così gli altri sanno chi è stato.</div><div class="field"><label>Nome e cognome</label><input type="text" id="courierName" placeholder="Es. Mattia Menichetti" autocomplete="name"></div>', [
@@ -3365,6 +3384,7 @@
           document.getElementById("busyText").textContent = "Cerco la tua posizione…";
           try { start = await getPosition(9000); } catch (e) { showToast("GPS non disponibile: parto dal magazzino"); }
         }
+        if (typeof trackGet === "function") { const tk0 = trackGet(); if (!tk0.start) { tk0.start = { lat: start.lat, lon: start.lon }; trackSave(tk0); } }
         const midRoute = state.stops.some(function (x) { return x.day === dayKey(Date.now()) && x.status !== "todo"; });
         // se riottimizzo a giro già iniziato, il ritorno resta il punto di partenza di stamattina
         if (!(midRoute && set.lastStart)) set.lastStart = { lat: start.lat, lon: start.lon };
@@ -3600,9 +3620,11 @@
       const mine = state.stops.filter(function (s) { return s.day === today; });
       if (typeof trackGet === "function") {
         const tr = trackGet();
-        if (tr.km > 0) {
+        if (tr.km > 0 || (tr.peak || 0) > 0) {
           const fin = mine.length > 0 && mine.every(function (s) { return s.status !== "todo"; });
-          return { km: Math.round(tr.km * 10) / 10, final: fin && tr.retDone };
+          const km = Math.round(Math.max(tr.km, tr.peak || 0) * 10) / 10;
+          if (km > (tr.peak || 0)) { tr.peak = km; trackSave(tr); }
+          return { km: km, final: fin && tr.retDone };
         }
       }
       const closed = mine.filter(function (s) { return s.status !== "todo" && s.doneAt && s.lat != null && s.lon != null; })
@@ -3610,7 +3632,8 @@
       if (!closed.length) return { km: 0, final: false };
       const set = state.settings;
       const dep = { lat: set.depot.lat, lon: set.depot.lon };
-      const start = (state.opt && state.opt.start) || set.lastStart || dep;
+      const trk = (typeof trackGet === "function") ? trackGet() : null;
+      const start = (trk && trk.start) || (state.opt && state.opt.start) || set.lastStart || dep;
       const endPt = state.opt ? state.opt.endPt : (set.end === "start" ? start : (set.end === "depot" ? dep : null));
       let f = ROAD_FACTOR;
       if (state.opt && state.opt.km > 0) {
@@ -3873,7 +3896,7 @@
       const today = dayKey(Date.now());
       let t = null;
       try { t = JSON.parse(window.localStorage.getItem(TRACK_KEY) || "null"); } catch (e) {}
-      if (!t || t.key !== key || t.day !== today) t = { key: key, day: today, km: 0, n: 0, last: null, retDone: false };
+      if (!t || t.day !== today) t = { key: key, day: today, km: 0, n: 0, last: null, retDone: false, start: null, peak: 0 };
       return t;
     }
     function trackSave(t) { try { window.localStorage.setItem(TRACK_KEY, JSON.stringify(t)); } catch (e) {} }
@@ -3922,7 +3945,7 @@
         let pt = (p && p.acc <= 100) ? { lat: p.lat, lon: p.lon } : null, viaStop = false;
         if (!pt && stop && stop.lat != null) { pt = { lat: stop.lat, lon: stop.lon }; viaStop = true; }
         if (!pt) return;
-        if (!t.last) t.last = (state.opt && state.opt.start) || state.settings.lastStart || null;
+        if (!t.last) t.last = t.start || (state.opt && state.opt.start) || state.settings.lastStart || null;
         if (!t.last) { t.last = { lat: pt.lat, lon: pt.lon }; trackSave(t); return; }
         const d = distM(t.last, pt);
         if (d >= 30 && d < 150000) {
@@ -3944,6 +3967,105 @@
     }
     document.addEventListener("visibilitychange", function () { if (!document.hidden) trackFix(null); });
     setTimeout(function () { trackFix(null); }, 2500);
+
+    // ==========================================
+    // SUGGERIMENTI PER LA VIA (mentre scrivi a mano)
+    // ==========================================
+    var sugTimer = null, sugCtl = null, sugSeq = 0;
+    function sugBox(input) {
+      let box = input.parentNode.querySelector(".sug-box");
+      if (!box) {
+        box = document.createElement("div");
+        box.className = "sug-box";
+        box.style.cssText = "margin-top:4px;border:1px solid rgba(148,163,184,.35);border-radius:12px;overflow:hidden;background:#0f172a;display:none;";
+        input.insertAdjacentElement("afterend", box);
+      }
+      return box;
+    }
+    function sugHide(input) { const b = input.parentNode.querySelector(".sug-box"); if (b) b.style.display = "none"; }
+    function sugFill(input, it) {
+      const m = /^f(\d+)_street$/.exec(input.id); if (!m) return;
+      const id = function (k) { return document.getElementById("f" + m[1] + "_" + k); };
+      input.value = it.street;
+      if (it.civic && id("civic") && !id("civic").value) id("civic").value = it.civic;
+      if (it.city && id("city")) id("city").value = it.city;
+      if (it.cap && id("cap") && !id("cap").value) id("cap").value = it.cap;
+      sugHide(input);
+      const next = id("civic"); if (next && !next.value) next.focus();
+    }
+    function sugRender(input, items) {
+      const box = sugBox(input);
+      if (!items.length) { box.style.display = "none"; return; }
+      box.innerHTML = "";
+      items.forEach(function (it) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.style.cssText = "display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid rgba(148,163,184,.18);background:transparent;color:#f1f5f9;font-size:1rem;";
+        b.innerHTML = '<b>' + escapeHtml(it.street + (it.civic ? " " + it.civic : "")) + '</b><span style="color:#94a3b8;"> · ' + escapeHtml(it.city || "") + (it.cap ? " " + escapeHtml(it.cap) : "") + (it.local ? "  ★" : "") + '</span>';
+        b.addEventListener("pointerdown", function (e) { e.preventDefault(); sugFill(input, it); });
+        box.appendChild(b);
+      });
+      box.style.display = "block";
+    }
+    function sugLocal(q) {
+      const k = normKey(q); if (k.length < 2) return [];
+      const cityOf = {};
+      hist.forEach(function (r) { if (r.street && r.city) cityOf[normKey(r.street)] = { city: r.city, cap: r.cap || "" }; });
+      state.stops.forEach(function (x) { if (x.street && x.city) cityOf[normKey(x.street)] = { city: x.city, cap: x.cap || "" }; });
+      return knownList("street").filter(function (e) { return e.k.indexOf(k) !== -1; })
+        .sort(function (a, b) { return (b.k.indexOf(k) === 0) - (a.k.indexOf(k) === 0) || b.n - a.n; })
+        .slice(0, 4).map(function (e) { const c = cityOf[e.k] || {}; return { street: e.v, civic: "", city: c.city || "", cap: c.cap || "", local: true }; });
+    }
+    async function sugRemote(input, q, mySeq) {
+      const m = /^f(\d+)_street$/.exec(input.id);
+      const cityEl = document.getElementById("f" + m[1] + "_city"), civEl = document.getElementById("f" + m[1] + "_civic");
+      const city = (cityEl && cityEl.value) || state.settings.defaultCity || "";
+      const ref = state.settings.lastStart || (state.settings.depot ? { lat: state.settings.depot.lat, lon: state.settings.depot.lon } : null);
+      const text = [q, civEl && civEl.value, city].filter(Boolean).join(" ");
+      let url = "https://photon.komoot.io/api/?limit=8&q=" + encodeURIComponent(text);
+      if (ref) url += "&lat=" + ref.lat + "&lon=" + ref.lon;
+      if (sugCtl) sugCtl.abort();
+      sugCtl = new AbortController();
+      const to = setTimeout(function () { sugCtl.abort(); }, 5000);
+      try {
+        const r = await fetch(url, { signal: sugCtl.signal });
+        const j = await r.json();
+        if (mySeq !== sugSeq) return [];
+        const out = [], seen = {};
+        (j.features || []).forEach(function (f) {
+          const p = f.properties || {};
+          if (p.countrycode && p.countrycode !== "IT") return;
+          const street = p.street || (p.osm_key === "highway" ? p.name : "");
+          if (!street) return;
+          const it = { street: street, civic: p.housenumber || "", city: p.city || p.town || p.village || p.county || "", cap: p.postcode || "" };
+          const k = normKey(it.street) + "|" + it.civic + "|" + normKey(it.city);
+          if (!seen[k]) { seen[k] = 1; out.push(it); }
+        });
+        return out.slice(0, 5);
+      } catch (e) { return []; } finally { clearTimeout(to); }
+    }
+    document.addEventListener("input", function (e) {
+      const el = e.target;
+      if (!el || !/^f\d+_street$/.test(el.id || "")) return;
+      const q = (el.value || "").trim();
+      clearTimeout(sugTimer);
+      if (q.length < 2) { sugHide(el); return; }
+      const local = sugLocal(q);
+      sugRender(el, local);
+      if (q.length < 3) return;
+      const mySeq = ++sugSeq;
+      sugTimer = setTimeout(async function () {
+        const rem = await sugRemote(el, q, mySeq);
+        if (mySeq !== sugSeq || !rem) return;
+        const seen = {}; const all = [];
+        local.concat(rem).forEach(function (it) { const k = normKey(it.street) + "|" + it.civic + "|" + normKey(it.city); if (!seen[k]) { seen[k] = 1; all.push(it); } });
+        sugRender(el, all.slice(0, 7));
+      }, 380);
+    });
+    document.addEventListener("focusout", function (e) {
+      const el = e.target;
+      if (el && /^f\d+_street$/.test(el.id || "")) setTimeout(function () { sugHide(el); }, 250);
+    });
   </script>
 </body>
 </html>

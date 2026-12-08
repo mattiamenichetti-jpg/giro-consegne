@@ -1572,6 +1572,7 @@
       if (status !== "todo") { s.eta = null; s.lateBy = 0; s.earlyBy = 0; }
       histRecord(s);
       saveState(); renderAll();
+      if (status !== "todo" && typeof trackFix === "function") trackFix(s, true);
       checkFinished();
     }
 
@@ -3586,6 +3587,13 @@
     function kmProgress() {
       const today = dayKey(Date.now());
       const mine = state.stops.filter(function (s) { return s.day === today; });
+      if (typeof trackGet === "function") {
+        const tr = trackGet();
+        if (tr.km > 0) {
+          const fin = mine.length > 0 && mine.every(function (s) { return s.status !== "todo"; });
+          return { km: Math.round(tr.km * 10) / 10, final: fin && tr.retDone };
+        }
+      }
       const closed = mine.filter(function (s) { return s.status !== "todo" && s.doneAt && s.lat != null && s.lon != null; })
         .sort(function (a, b) { return a.doneAt - b.doneAt; });
       if (!closed.length) return { km: 0, final: false };
@@ -3843,6 +3851,88 @@
       setInterval(acquire, 10000);
       acquire();
     })();
+
+    // ==========================================
+    // KM FATTI: tratti su strada tra le posizioni GPS (a ogni consegna chiusa e a ogni riapertura)
+    // ==========================================
+    var TRACK_KEY = "giro_track_v1";
+    var trackBusy = false, trackLastCall = 0;
+    function trackGet() {
+      const key = giroSlug(state.settings.giro) || "locale";
+      const today = dayKey(Date.now());
+      let t = null;
+      try { t = JSON.parse(window.localStorage.getItem(TRACK_KEY) || "null"); } catch (e) {}
+      if (!t || t.key !== key || t.day !== today) t = { key: key, day: today, km: 0, n: 0, last: null, retDone: false };
+      return t;
+    }
+    function trackSave(t) { try { window.localStorage.setItem(TRACK_KEY, JSON.stringify(t)); } catch (e) {} }
+    function gpsNow(timeoutMs) {
+      return new Promise(function (res) {
+        if (!navigator.geolocation) { res(null); return; }
+        navigator.geolocation.getCurrentPosition(
+          function (p) { res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }); },
+          function () { res(null); },
+          { enableHighAccuracy: true, maximumAge: 3000, timeout: timeoutMs || 8000 }
+        );
+      });
+    }
+    async function roadKm(a, b) {
+      const hosts = ["https://router.project-osrm.org/route/v1/driving/", "https://routing.openstreetmap.de/routed-car/route/v1/driving/"];
+      for (let i = 0; i < hosts.length; i++) {
+        const ctl = new AbortController();
+        const to = setTimeout(function () { ctl.abort(); }, 6000);
+        try {
+          const r = await fetch(hosts[i] + a.lon + "," + a.lat + ";" + b.lon + "," + b.lat + "?overview=false", { signal: ctl.signal });
+          const j = await r.json();
+          if (j && j.routes && j.routes[0] && j.routes[0].distance >= 0) return j.routes[0].distance / 1000;
+        } catch (e) {} finally { clearTimeout(to); }
+      }
+      return distM(a, b) * ROAD_FACTOR / 1000;
+    }
+    function trackEndPoint() {
+      const set = state.settings;
+      if (state.opt && state.opt.endPt) return state.opt.endPt;
+      if (set.end === "start") return (state.opt && state.opt.start) || set.lastStart || null;
+      if (set.end === "depot") return { lat: set.depot.lat, lon: set.depot.lon };
+      if (set.end === "custom" && set.endCustom && set.endCustom.lat != null) return { lat: set.endCustom.lat, lon: set.endCustom.lon };
+      return null;
+    }
+    async function trackFix(stop, force) {
+      const today = dayKey(Date.now());
+      const mine = state.stops.filter(function (s) { return s.day === today; });
+      if (!mine.length) return;
+      if (trackBusy) return;
+      if (!force && Date.now() - trackLastCall < 20000) return;
+      trackBusy = true; trackLastCall = Date.now();
+      try {
+        const t = trackGet();
+        if (t.retDone && !stop) return;
+        const p = await gpsNow(8000);
+        let pt = (p && p.acc <= 100) ? { lat: p.lat, lon: p.lon } : null, viaStop = false;
+        if (!pt && stop && stop.lat != null) { pt = { lat: stop.lat, lon: stop.lon }; viaStop = true; }
+        if (!pt) return;
+        if (!t.last) t.last = (state.opt && state.opt.start) || state.settings.lastStart || null;
+        if (!t.last) { t.last = { lat: pt.lat, lon: pt.lon }; trackSave(t); return; }
+        const d = distM(t.last, pt);
+        if (d >= 30 && d < 150000) {
+          t.km += viaStop ? d * ROAD_FACTOR / 1000 : await roadKm(t.last, pt);
+          t.n++; t.last = { lat: pt.lat, lon: pt.lon };
+        }
+        // giro finito: aggiungo il ritorno al punto di fine
+        const finished = mine.every(function (s) { return s.status !== "todo"; });
+        if (finished && !t.retDone) {
+          const ep = trackEndPoint();
+          if (ep && distM(t.last, ep) >= 30) { t.km += await roadKm(t.last, ep); t.last = { lat: ep.lat, lon: ep.lon }; t.n++; }
+          t.retDone = true;
+        }
+        trackSave(t);
+        renderAll();
+        if (typeof syncSoon === "function") syncSoon();
+      } catch (e) {
+      } finally { trackBusy = false; }
+    }
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) trackFix(null); });
+    setTimeout(function () { trackFix(null); }, 2500);
   </script>
 </body>
 </html>

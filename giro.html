@@ -462,7 +462,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-08-1625";
+    var APP_VER = "2026-12-08-1650";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2547,7 +2547,7 @@
     }
 
     // ==========================================
-    // DETTATURA CONTINUA: "via della Maddalena 19 dalle 18 alle 20" -> "È questa?" -> "sì"
+    // DETTATURA CONTINUA: "via Garibaldi 12 dalle 14 alle 16" -> "È questa?" -> "sì"
     // ==========================================
     const IT_UNITS = { zero: 0, uno: 1, una: 1, un: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11, dodici: 12, tredici: 13, quattordici: 14, quindici: 15, sedici: 16, diciassette: 17, diciotto: 18, diciannove: 19, venti: 20, trenta: 30, quaranta: 40, cinquanta: 50, sessanta: 60 };
     const MONTHS_RE = "gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre";
@@ -2957,9 +2957,9 @@
         h += '<div class="grid-2" style="margin-bottom:10px;"><button type="button" class="btn btn-danger" style="padding:18px;font-size:1.15rem;" onclick="dictReject()">✗ No</button>' +
           '<button type="button" class="btn btn-success" style="padding:18px;font-size:1.15rem;" onclick="dictAccept()">✓ Sì</button></div>';
       } else {
-        h += '<div class="card"><div style="font-size:1.05rem;font-weight:800;line-height:1.4;">Detta una via e l\'orario,<br><span style="color:#93c5fd;">“via della Maddalena 19 dalle 18 alle 20”</span></div>' +
+        h += '<div class="card"><div style="font-size:1.05rem;font-weight:800;line-height:1.4;">Detta una via e l\'orario,<br><span style="color:#93c5fd;">“via Garibaldi 12 Livorno, dalle 14 alle 16”</span></div>' +
           '<div class="sub" style="margin:8px 0 0;">Poi dì <b>“sì”</b> per confermare o <b>“no”</b> per rifare. Resto in ascolto.</div>' +
-          '<div class="sub" style="margin:8px 0 0;">Puoi aggiungere: <i>signor Rossi · telefono 348… · campanello Bianchi · interno 3 · del pomeriggio</i>. Per correggere dì solo la parte giusta (“civico 21”, “dalle 17 alle 19”). “Ottimizza” o “fine” per chiudere.</div></div>';
+          '<div class="sub" style="margin:8px 0 0;">Puoi aggiungere cose, in qualsiasi ordine. Esempio completo:<br><span style="color:#93c5fd;font-weight:800;">“via Garibaldi 12 Livorno, signora Bianchi, telefono 333 1234567, terzo piano, dalle 14 alle 16”</span><br><i>Altre parole utili: campanello Rossi · interno 3 · del pomeriggio · del mattino</i>. Per correggere dì solo la parte giusta (“civico 21”, “dalle 17 alle 19”). “Ottimizza” o “fine” per chiudere.</div></div>';
       }
       if (dict.msg) h += '<div class="info-msg" style="margin:0 0 10px;font-size:0.95rem;">' + escapeHtml(dict.msg) + '</div>';
       if (dict.interim) h += '<div style="color:#94a3b8;font-style:italic;margin-bottom:10px;">“' + escapeHtml(dict.interim) + '”</div>';

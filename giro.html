@@ -395,6 +395,11 @@
     .stop-one { display: grid; grid-template-columns: 46px 46px 1fr 46px 46px; gap: 6px; margin-top: 10px; }
     .stop-one .btn { padding: 10px 0; font-size: 0.9rem; white-space: nowrap; }
     .stop-actions .btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stop-floor { margin-top: 6px; display: inline-block; font-size: 0.82rem; font-weight: 800; color: #fcd34d; background: rgba(245,158,11,0.12); border-radius: 8px; padding: 4px 8px; }
+    #floorBar { position: fixed; left: 10px; right: 10px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 60; display: flex; gap: 8px; align-items: center; background: #0f172a; border: 1px solid #3b82f6; border-radius: 16px; padding: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+    #floorBar .fl-t { font-weight: 900; margin: 0 4px; }
+    #floorBar button { flex: 1; background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 12px; padding: 12px 4px; font-weight: 800; font-size: 0.95rem; }
+    #floorBar button.x { flex: 0 0 44px; color: #94a3b8; }
     details.more { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 10px; }
     details.more summary { font-weight: 800; color: #93c5fd; cursor: pointer; padding: 6px 0 12px; }
 </style>
@@ -888,6 +893,12 @@
       if (typeof syncPosSoon === "function") syncPosSoon(ks, null);
     }
 
+    // info per indirizzo (numeri, piano, ascensore): caricate qui perche' il primo disegno della lista le usa
+    var INFO_LS = "giro_info_v1", INFOQ_LS = "giro_infoq";
+    var infoStore = {}, infoQueue = {}, infoAt = 0, floorTimer = null;
+    try { infoStore = JSON.parse(window.localStorage.getItem(INFO_LS) || "{}") || {}; } catch (e) { infoStore = {}; }
+    try { infoQueue = JSON.parse(window.localStorage.getItem(INFOQ_LS) || "{}") || {}; } catch (e) { infoQueue = {}; }
+
     let state = loadState();
 
     // ==========================================
@@ -930,8 +941,12 @@
       if (!o.name || !o.phone) {
         const h = histLookup(o);
         if (h) {
-          if (!o.name && h.name) o.name = h.name;
-          if (!o.phone && h.phone) o.phone = h.phone;
+          // il telefono si riprende dall'archivio solo se e' lo stesso cliente (nome in comune);
+          // altrimenti ci pensano i numeri salvati per indirizzo (chiedono "Chi chiami?")
+          const tk = function (t) { return normKey(t).split(" ").filter(function (x) { return x.length >= 3; }); };
+          const same = o.name && h.name && tk(o.name).some(function (x) { return tk(h.name).indexOf(x) >= 0; });
+          if (!o.name && h.name && !h.phone) o.name = h.name;
+          if (!o.phone && h.phone && same) o.phone = h.phone;
         }
       }
       return o;
@@ -1517,6 +1532,7 @@
       const addrSub = [s.name, s.city].filter(Boolean).join(" · ");
       h += '<div class="stop-addr2">' + escapeHtml(addrMain) + '</div>';
       if (addrSub) h += '<div class="stop-sub">' + escapeHtml(addrSub) + '</div>';
+      if (s.status === "todo") h += infoLine(s);
       if (!compact && (s.stopNo || s.orderId)) h += '<div class="stop-meta">' + (s.stopNo ? 'Fermata ' + escapeHtml(s.stopNo) : '') + (s.stopNo && s.orderId ? ' · ' : '') + (s.orderId ? 'Ordine ' + escapeHtml(s.orderId) : '') + '</div>';
       if (s.status === "todo") {
         const vis = histVisits(s, s.addedAt + "_" + s.id);
@@ -1532,14 +1548,12 @@
       if (s.status === "todo" && compact) {
         h += '<div class="stop-one">' +
           '<a class="btn btn-primary" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener" aria-label="Naviga">🧭</a>' +
-          (s.phone ? '<a class="btn btn-ghost" href="tel:' + escapeHtml(s.phone) + '" aria-label="Chiama">📞</a>' : '<button type="button" class="btn btn-ghost" onclick="addPhone(' + s.id + ')" aria-label="Aggiungi numero">📞+</button>') +
+          callBtn(s, true) +
           '<button type="button" class="btn btn-success" onclick="askStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
           '<button type="button" class="btn btn-ghost" onclick="askStatus(' + s.id + ',\'failed\')" aria-label="Non consegnata">✗</button>' +
           '<button type="button" class="btn btn-ghost" onclick="editStop(' + s.id + ')" aria-label="Modifica">✎</button></div>';
       } else if (s.status === "todo") {
-        const call = s.phone
-          ? '<a class="btn btn-ghost" href="tel:' + escapeHtml(s.phone) + '">📞 ' + escapeHtml(formatPhone(s.phone)) + '</a>'
-          : '<button type="button" class="btn btn-ghost" onclick="addPhone(' + s.id + ')">📞 Aggiungi numero</button>';
+        const call = callBtn(s, false);
         h += '<div class="stop-actions"><a class="btn btn-primary" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener">🧭 Naviga</a>' + call + '</div>';
         h += '<div class="stop-foot">' +
           '<button type="button" class="btn btn-success" onclick="askStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
@@ -1585,6 +1599,7 @@
     }
 
     function renderAll() {
+      if (typeof infoApply === "function") infoApply();
       renderSummary();
       const box = document.getElementById("listBox");
       const todo = pendingList();
@@ -1617,6 +1632,7 @@
       saveState(); renderAll();
       if (status !== "todo" && typeof trackFix === "function") trackFix(s, true);
       checkFinished();
+      if (status === "done" && typeof floorAfterDone === "function") floorAfterDone(s);
     }
 
     // "Confermi?" prima di chiudere una consegna
@@ -3003,15 +3019,22 @@
     // aggiungere o cambiare il numero di telefono di una consegna
     function addPhone(id) {
       const s = findStop(id); if (!s) return;
-      showModal(s.phone ? "Cambia numero" : "Aggiungi il numero", '<div style="font-weight:800;margin-bottom:8px;">' + escapeHtml((s.street + (s.civic ? ", " + s.civic : "")).trim()) + (s.name ? ' · ' + escapeHtml(s.name) : '') + '</div><div class="field"><label>Numero di telefono</label><input type="tel" id="phoneNew" inputmode="tel" autocomplete="tel" placeholder="Es. 348 1234567" value="' + escapeHtml(s.phone || "") + '"></div>', [
+      const oldTel = s.phone || "";
+      let nm = s.name || "";
+      if (oldTel) { infoContacts(s).forEach(function (c) { if (c.t === oldTel) nm = c.n || nm; }); }
+      const canSave = !!infoKey(s);
+      showModal(s.phone ? "Cambia numero" : "Aggiungi il numero", '<div style="font-weight:800;margin-bottom:8px;">' + escapeHtml((s.street + (s.civic ? ", " + s.civic : "")).trim()) + '</div><div class="field"><label>Numero di telefono</label><input type="tel" id="phoneNew" inputmode="tel" autocomplete="tel" placeholder="Es. 348 1234567" value="' + escapeHtml(s.phone || "") + '"></div>' +
+        (canSave ? '<div class="field"><label>Cognome o interno (facoltativo)</label><input type="text" id="phoneWho" autocomplete="off" placeholder="Es. Bianchi oppure int. 3" value="' + escapeHtml(nm) + '"></div><div class="sub" style="margin:0;">Il numero resta salvato per questo indirizzo: la prossima volta compare da solo.</div>' : '<div class="sub" style="margin:0;">Senza civico il numero vale solo per oggi.</div>'), [
         { label: "Annulla", cls: "btn-ghost" },
         { label: "Salva", cls: "btn-primary", keepOpen: true, onClick: function () {
           const raw = (document.getElementById("phoneNew").value || "").trim();
           const v = raw.replace(/[^\d+]/g, "");
           if (raw && v.replace(/\D/g, "").length < 6) { showToast("Numero troppo corto"); return; }
-          s.phone = v; s.upd = Date.now();
+          const who = canSave ? (document.getElementById("phoneWho").value || "").trim() : "";
+          s.phone = v; s.noAuto = !v; s.upd = Date.now();
+          if (canSave) infoSetContact(s, oldTel, who, v);
           histRecord(s); saveState(); renderAll(); closeModal();
-          showToast(v ? "Numero salvato: ora puoi chiamare" : "Numero tolto");
+          showToast(v ? "Numero salvato per questo indirizzo" : "Numero tolto");
         } }
       ]);
       setTimeout(function () { const el = document.getElementById("phoneNew"); if (el) el.focus(); }, 150);
@@ -3698,6 +3721,13 @@
       d.style.background = c; d.style.boxShadow = "0 0 10px " + c;
       d.title = ok === false ? "Offline: i dati restano sul telefono e partono appena torna la rete" : "Sincronizzato";
     }
+    function sbHeaders(extra) {
+      let code = "";
+      try { code = window.localStorage.getItem("giro_codice") || ""; } catch (e) {}
+      const h = { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json" };
+      if (code) h["x-client-info"] = code;
+      return Object.assign(h, extra || {});
+    }
     async function sbFetch(path, opt) {
       opt = opt || {};
       const ctl = new AbortController();
@@ -3705,11 +3735,14 @@
       try {
         const r = await fetch(SB_URL + "/rest/v1/" + path, {
           method: opt.method || "GET", signal: ctl.signal,
-          headers: Object.assign({ apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json" }, opt.headers || {}),
+          headers: sbHeaders(opt.headers),
           body: opt.body ? JSON.stringify(opt.body) : undefined
         });
         const t = await r.text();
-        if (!r.ok) throw new Error("HTTP " + r.status + " " + t.slice(0, 160));
+        if (!r.ok) {
+          if ((r.status === 401 || r.status === 403) && typeof codiceCheck === "function") codiceCheck();
+          throw new Error("HTTP " + r.status + " " + t.slice(0, 160));
+        }
         return t ? JSON.parse(t) : null;
       } finally { clearTimeout(to); }
     }
@@ -3819,6 +3852,7 @@
 
         // 4) posizioni corrette
         await syncPosPush();
+        await syncInfoAll();
         if (Date.now() - syncMem.posAt > 30000) { await syncPosPull(); syncMem.posAt = Date.now(); syncSave(); }
         syncDot(true); syncErr = ""; syncWarned = false;
         syncLast.t = Date.now(); syncLast.n = state.stops.filter(function (s) { return s.day === today; }).length;
@@ -4105,6 +4139,241 @@
       const el = e.target;
       if (el && /^f\d+_street$/.test(el.id || "")) setTimeout(function () { sugHide(el); }, 250);
     });
+
+    // ==========================================
+    // INFO PER INDIRIZZO (via + civico): numeri di telefono, piano, ascensore
+    // Tutto condiviso tra i corrieri tramite la tabella giro_info
+    // ==========================================
+    function infoPersist() {
+      try { window.localStorage.setItem(INFO_LS, JSON.stringify(infoStore)); window.localStorage.setItem(INFOQ_LS, JSON.stringify(infoQueue)); } catch (e) {}
+    }
+    function infoKeys(s) { return posKeysOf(s.street, s.civic, s.city); }   // [via|civico|città, via|civico]
+    function infoKey(s) { const k = infoKeys(s); return k.length ? k[0] : null; }
+    function infoRec(s) {
+      const ks = infoKeys(s);
+      for (let i = 0; i < ks.length; i++) { if (infoStore[ks[i]]) return infoStore[ks[i]]; }
+      return null;
+    }
+    function infoContacts(s) {
+      const out = [], seen = {};
+      infoKeys(s).forEach(function (k) {
+        const r = infoStore[k]; if (!r || !r.c) return;
+        r.c.forEach(function (c) { if (!c.d && c.t && !seen[c.t]) { seen[c.t] = 1; out.push(c); } });
+      });
+      return out;
+    }
+    function nameTokens(t) { return normKey(t).split(" ").filter(function (x) { return x.length >= 3; }); }
+    function infoMatch(s) {
+      const list = infoContacts(s);
+      if (!list.length) return null;
+      const nt = nameTokens(s.name);
+      if (list.length === 1) {
+        const ct1 = nameTokens(list[0].n);
+        // un solo numero: lo uso, a meno che nomi chiaramente diversi (altro cliente)
+        if (!nt.length || !ct1.length || ct1.every(function (x) { return nt.indexOf(x) >= 0; })) return list[0];
+        return null;
+      }
+      if (!nt.length) return null;
+      const hit = list.filter(function (c) {
+        const ct = nameTokens(c.n);
+        return ct.length && ct.every(function (x) { return nt.indexOf(x) >= 0; });
+      });
+      return hit.length === 1 ? hit[0] : null;
+    }
+    function infoTouch(key, rec) {
+      infoStore[key] = rec; infoQueue[key] = 1; infoPersist();
+      clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 500);
+    }
+    function infoEdit(s, fn) {
+      const key = infoKey(s); if (!key) return false;
+      const r = infoStore[key] || { lab: (s.street + " " + (s.civic || "") + ", " + (s.city || "")).trim(), c: [] };
+      if (!r.c) r.c = [];
+      fn(r); infoTouch(key, r); return true;
+    }
+    // salva / cambia / toglie un numero (oldTel = numero precedente della stessa persona)
+    function infoSetContact(s, oldTel, name, tel) {
+      const now = Date.now();
+      return infoEdit(s, function (r) {
+        if (oldTel && oldTel !== tel) {
+          r.c.forEach(function (c) { if (c.t === oldTel) { c.d = 1; c.u = now; } });
+        }
+        if (!tel) return;
+        let f = null; r.c.forEach(function (c) { if (c.t === tel) f = c; });
+        if (f) { f.n = name || f.n || ""; f.d = 0; f.u = now; } else r.c.push({ n: name || "", t: tel, u: now, d: 0 });
+      });
+    }
+    // all'inizio di ogni disegno della lista: numero in automatico se c'e' una sola scelta ovvia
+    function infoApply() {
+      let ch = false;
+      state.stops.forEach(function (s) {
+        if (s.status !== "todo" || s.phone || s.noAuto) return;
+        const m = infoMatch(s);
+        if (m) { s.phone = m.t; s.upd = Date.now(); ch = true; }
+      });
+      if (ch) saveState();
+    }
+    function callBtn(s, compact) {
+      if (s.phone) {
+        return compact
+          ? '<a class="btn btn-ghost" href="tel:' + escapeHtml(s.phone) + '" aria-label="Chiama">📞</a>'
+          : '<a class="btn btn-ghost" href="tel:' + escapeHtml(s.phone) + '">📞 ' + escapeHtml(formatPhone(s.phone)) + '</a>';
+      }
+      if (infoContacts(s).length >= 1) {
+        return '<button type="button" class="btn btn-ghost" onclick="chooseContact(' + s.id + ')">' + (compact ? '📞?' : '📞 Chi chiami?') + '</button>';
+      }
+      return '<button type="button" class="btn btn-ghost" onclick="addPhone(' + s.id + ')">' + (compact ? '📞+' : '📞 Aggiungi numero') + '</button>';
+    }
+    function chooseContact(id) {
+      const s = findStop(id); if (!s) return;
+      const list = infoContacts(s);
+      let h = '<div style="font-weight:800;margin-bottom:10px;">' + escapeHtml((s.street + (s.civic ? " " + s.civic : "")).trim()) + '</div>';
+      list.forEach(function (c, i) {
+        h += '<a class="btn btn-ghost" style="width:100%;justify-content:flex-start;margin-bottom:8px;" href="tel:' + escapeHtml(c.t) + '" onclick="pickContact(' + id + ',' + i + ')">📞 <b style="margin:0 6px;">' + escapeHtml(c.n || "senza nome") + '</b> ' + escapeHtml(formatPhone(c.t)) + '</a>';
+      });
+      showModal("Chi chiami?", h, [
+        { label: "Chiudi", cls: "btn-ghost" },
+        { label: "＋ Nuovo numero", cls: "btn-primary", onClick: function () { setTimeout(function () { addPhone(id); }, 50); } }
+      ]);
+    }
+    function pickContact(id, i) {
+      const s = findStop(id); if (!s) return;
+      const c = infoContacts(s)[i]; if (!c) return;
+      s.phone = c.t; s.upd = Date.now(); saveState();
+      setTimeout(function () { closeModal(); renderAll(); }, 300);
+    }
+
+    // ---- piano / ascensore ----
+    function floorText(r) {
+      if (!r || (!r.pi && !r.as)) return "";
+      const p = r.pi === "PT" ? "piano terra" : r.pi === "4+" ? "4° piano o più" : r.pi ? r.pi + "° piano" : "";
+      const a = r.as === "si" ? "con ascensore" : r.as === "no" ? "senza ascensore" : "";
+      return (r.as === "no" ? "🪜 " : r.as === "si" ? "🛗 " : "🏢 ") + [p, a].filter(Boolean).join(" · ");
+    }
+    function infoLine(s) {
+      const t = floorText(infoRec(s));
+      return t ? '<div class="stop-floor" onclick="floorEdit(' + s.id + ')">' + escapeHtml(t) + '</div>' : "";
+    }
+    function floorHide() {
+      clearTimeout(floorTimer);
+      const el = document.getElementById("floorBar"); if (el) el.remove();
+    }
+    function floorShow(html, ms) {
+      clearTimeout(floorTimer);
+      let el = document.getElementById("floorBar");
+      if (!el) { el = document.createElement("div"); el.id = "floorBar"; document.body.appendChild(el); }
+      el.innerHTML = html;
+      floorTimer = setTimeout(floorHide, ms || 10000);
+    }
+    var floorSid = null;
+    function floorAsk(s) {
+      if (!infoKey(s)) return;
+      floorSid = s.id;
+      floorShow('<span class="fl-t">Com\'era?</span><button type="button" onclick="floorSetAs(\'si\')">🛗 Ascensore</button><button type="button" onclick="floorSetAs(\'no\')">🪜 Scale</button><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>');
+    }
+    function floorAfterDone(s) {
+      const r = infoRec(s);
+      if (r && r.pi && r.as) return;   // gia' noto
+      floorAsk(s);
+    }
+    function floorEdit(id) { const s = findStop(id); if (s) floorAsk(s); }
+    function floorSetAs(v) {
+      const s = findStop(floorSid); if (!s) return floorHide();
+      infoEdit(s, function (r) { r.as = v; r.fu = Date.now(); });
+      renderAll();
+      floorShow('<span class="fl-t">Piano?</span>' + ["PT", "1", "2", "3", "4+"].map(function (p) { return '<button type="button" onclick="floorSetPi(\'' + p + '\')">' + p + '</button>'; }).join("") + '<button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>', 15000);
+    }
+    function floorSetPi(v) {
+      const s = findStop(floorSid); if (!s) return floorHide();
+      infoEdit(s, function (r) { r.pi = v; r.fu = Date.now(); });
+      renderAll(); floorHide(); showToast("Salvato: la prossima volta si vede subito");
+    }
+
+    // ---- unione con quello che hanno salvato gli altri telefoni ----
+    function infoMergeRec(l, r) {
+      l = l || { c: [] }; r = r || { c: [] };
+      const by = {};
+      (l.c || []).concat(r.c || []).forEach(function (c) {
+        const p = by[c.t];
+        if (!p || (c.u || 0) > (p.u || 0)) by[c.t] = { n: c.n || (p && p.n) || "", t: c.t, u: c.u || 0, d: c.d ? 1 : 0 };
+      });
+      const o = { lab: l.lab || r.lab || "", c: Object.keys(by).map(function (k) { return by[k]; }) };
+      const lf = (l.fu || 0) >= (r.fu || 0) ? l : r;
+      if (lf.pi) o.pi = lf.pi; else if (r.pi || l.pi) o.pi = r.pi || l.pi;
+      if (lf.as) o.as = lf.as; else if (r.as || l.as) o.as = r.as || l.as;
+      o.fu = Math.max(l.fu || 0, r.fu || 0);
+      return o;
+    }
+    async function syncInfoPush() {
+      const ks = Object.keys(infoQueue);
+      for (let i = 0; i < ks.length; i++) {
+        const k = ks[i];
+        let rem = null;
+        try {
+          const rows = await sbFetch("giro_info?select=dati&key=eq." + encodeURIComponent(k));
+          if (rows && rows[0]) rem = rows[0].dati;
+        } catch (e) { throw e; }
+        const m = infoMergeRec(infoStore[k], rem);
+        infoStore[k] = m;
+        await sbFetch("giro_info?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: [{ key: k, upd: Date.now(), dati: m }] });
+        delete infoQueue[k];
+      }
+      if (ks.length) infoPersist();
+    }
+    async function syncInfoPull() {
+      const rows = await sbFetch("giro_info?select=key,dati&limit=5000");
+      let ch = false;
+      (rows || []).forEach(function (r) {
+        if (infoQueue[r.key]) return;
+        const m = infoMergeRec(infoStore[r.key], r.dati);
+        if (JSON.stringify(m) !== JSON.stringify(infoStore[r.key])) { infoStore[r.key] = m; ch = true; }
+        if (JSON.stringify(m) !== JSON.stringify(r.dati)) infoQueue[r.key] = 1;
+      });
+      if (ch || Object.keys(infoQueue).length) infoPersist();
+      if (ch) { try { renderAll(); } catch (e) {} }
+    }
+    async function syncInfoAll() {
+      try {
+        await syncInfoPush();
+        if (Date.now() - infoAt > 60000) { await syncInfoPull(); infoAt = Date.now(); }
+      } catch (e) {
+        if (!/HTTP 404|relation|PGRST205/.test(String(e && e.message || e))) throw e;
+        syncNote = "Manca la tabella giro_info: esegui in Supabase il file supabase_info.sql";
+      }
+    }
+
+    // ==========================================
+    // CODICE D'ACCESSO (protegge i dati su Supabase)
+    // ==========================================
+    var codiceBusy = false;
+    async function codiceCheck(silent) {
+      if (codiceBusy) return true;
+      codiceBusy = true;
+      try {
+        const r = await fetch(SB_URL + "/rest/v1/rpc/verifica_codice", { method: "POST", headers: sbHeaders({}), body: "{}" });
+        if (r.status === 404) return true;            // protezione non ancora attivata
+        if (!r.ok) return true;
+        const ok = await r.json();
+        if (ok === true) return true;
+        if (!silent) codicePrompt();
+        return false;
+      } catch (e) { return true; }
+      finally { codiceBusy = false; }
+    }
+    function codicePrompt(wrong) {
+      showModal("Codice d'accesso", '<div class="sub" style="margin:0 0 10px;">Per vedere le consegne serve il codice del team. Lo inserisci una volta sola su questo telefono.' + (wrong ? '<br><b style="color:#fca5a5;">Codice non corretto, riprova.</b>' : '') + '</div><div class="field"><label>Codice</label><input type="password" id="codiceIn" autocomplete="off" autocapitalize="off" placeholder="Codice"></div>', [
+        { label: "Dopo", cls: "btn-ghost" },
+        { label: "Entra", cls: "btn-primary", keepOpen: true, onClick: async function () {
+          const v = (document.getElementById("codiceIn").value || "").trim();
+          if (!v) return;
+          try { window.localStorage.setItem("giro_codice", v); } catch (e) {}
+          const ok = await codiceCheck(true);
+          if (ok) { closeModal(); showToast("Codice accettato"); infoAt = 0; syncMem.posAt = 0; syncSoon(); }
+          else setTimeout(function () { codicePrompt(true); }, 50);
+        } }
+      ]);
+      setTimeout(function () { const el = document.getElementById("codiceIn"); if (el) el.focus(); }, 150);
+    }
+    setTimeout(function () { codiceCheck(); }, 2500);
   </script>
 </body>
 </html>

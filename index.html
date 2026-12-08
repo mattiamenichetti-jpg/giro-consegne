@@ -834,6 +834,7 @@
             <button type="button" class="pill-btn" id="statBtn-month" onclick="loadStats('month')">Mese</button>
           </div>
         </div>
+        <div style="margin:2px 0 8px;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button></div>
         <p class="sub">Dai giri registrati dall'app Giro. I km fatti crescono a ogni consegna chiusa (stima lungo le strade); i km previsti sono quelli dell'ottimizzazione.</p>
         <div id="statsBox" style="overflow-x:auto;"></div>
       </div>
@@ -2689,9 +2690,52 @@
       return statIso(d);
     }
     async function statGet(path) {
-      const r = await fetch(SUPABASE_URL + "/rest/v1/" + path, { headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY } });
+      const r = await fetch(SUPABASE_URL + "/rest/v1/" + path, { headers: codiceHeaders() });
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
+    }
+    // codice d'accesso del team (lo stesso usato dall'app Giro: stesso telefono = lo inserisci una volta)
+    function codiceHeaders() {
+      const h = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY };
+      let c = ""; try { c = window.localStorage.getItem("giro_codice") || ""; } catch (e) {}
+      if (c) h["x-client-info"] = c;
+      return h;
+    }
+    async function codiceVerifica(chiedi) {
+      for (let tent = 0; tent < 3; tent++) {
+        try {
+          const r = await fetch(SUPABASE_URL + "/rest/v1/rpc/verifica_codice", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, codiceHeaders()), body: "{}" });
+          if (r.status === 404 || !r.ok) return true;      // protezione non attiva
+          if ((await r.json()) === true) return true;
+        } catch (e) { return true; }
+        if (!chiedi) return false;
+        const c = window.prompt(tent ? "Codice non corretto. Riprova:" : "Inserisci il codice del team per vedere i dati:");
+        if (c === null) return false;
+        try { window.localStorage.setItem("giro_codice", c.trim()); } catch (e) {}
+      }
+      return false;
+    }
+    function csvCell(v) { v = String(v == null ? "" : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    async function exportInfo() {
+      try {
+        if (!(await codiceVerifica(true))) { alert("Serve il codice del team."); return; }
+        const rows = await statGet("giro_info?select=key,dati&limit=10000");
+        const lines = [["Indirizzo", "Cognome/interno", "Telefono", "Piano", "Ascensore"].join(";")];
+        (rows || []).forEach(function (r) {
+          const d = r.dati || {};
+          const addr = d.lab || r.key;
+          const cs = (d.c || []).filter(function (c) { return !c.d && c.t; });
+          const pi = d.pi === "PT" ? "piano terra" : (d.pi || "");
+          const as = d.as === "si" ? "sì" : d.as === "no" ? "no" : "";
+          if (!cs.length && (pi || as)) lines.push([addr, "", "", pi, as].map(csvCell).join(";"));
+          cs.forEach(function (c) { lines.push([addr, c.n || "", c.t, pi, as].map(csvCell).join(";")); });
+        });
+        if (lines.length < 2) { alert("Non ci sono ancora numeri salvati."); return; }
+        const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = "numeri-clienti-" + statIso(new Date()) + ".csv";
+        document.body.appendChild(a); a.click(); a.remove();
+      } catch (e) { alert("Non riesco a scaricare i numeri (tabella non creata o rete assente)."); }
     }
     let statsBusy = false, statsHtml = "";
     async function loadStats(period, silent) {
@@ -2706,6 +2750,7 @@
       if (!box) return;
       if (!silent || !statsHtml) box.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Carico…</div>';
       try {
+        if (!silent && !(await codiceVerifica(true))) { box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Serve il codice del team. Premi Oggi per riprovare.</div>'; statsBusy = false; return; }
         const from = statFrom(statsPeriod);
         const res = await Promise.all([
           statGet("giro_conteggi?day=gte." + from + "&select=giro_key,giro,status,n"),

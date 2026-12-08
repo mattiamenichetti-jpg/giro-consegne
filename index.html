@@ -874,7 +874,8 @@
     const GEO = {
       wait: { lat: 43.674528, lon: 10.475889, r: 50 },  // punto di attesa (giù), raggio in metri
       load: { lat: 43.673250, lon: 10.474917, r: 30 },  // punto di carico (su), raggio in metri
-      farMeters: 150,    // distanza da ENTRAMBI i punti oltre la quale si considera "partito"
+      departMeters: 50,  // dopo la salita: se ti allontani oltre questi metri dal punto di carico, scatta "Parto ora"
+      farMeters: 150,    // distanza da ENTRAMBI i punti oltre la quale si considera "partito" (se non eri ancora salito)
       maxAccuracy: 80,   // le posizioni meno precise di così (in metri) vengono ignorate
       pollMs: 8000       // ogni quanto controllare la posizione mentre la pagina è aperta
     };
@@ -2459,8 +2460,12 @@
         setGpsStatus("🟡 Segnale GPS debole (±" + Math.round(acc) + " m)");
         return;
       }
-      const zone = classifyZone(dW, dL);
+      let zone = classifyZone(dW, dL);
+      // già salito in baia e ora ti allontani dal punto di carico: è la partenza
+      const curStep = (typeof getMyActiveSession === "function" && getMyActiveSession()) ? getMyActiveSession().step : "NONE";
+      if ((curStep === "UP" || curStep === "LOADING") && dL > GEO.departMeters && acc <= 50) zone = "DEPART";
       const names = {
+        DEPART: "🚚 Ti stai allontanando: sto segnando la partenza",
         LOAD: "🟢 In zona carico",
         WAIT: "🟢 In zona attesa",
         MID: "⚪ Tra le zone",
@@ -2473,7 +2478,7 @@
 
       if (zone === gpsLastZone) gpsZoneCount += 1;
       else { gpsLastZone = zone; gpsZoneCount = 1; }
-      const need = zone === "FAR" ? 3 : 2; // la partenza richiede più conferme
+      const need = zone === "FAR" ? 3 : 2; // la partenza richiede più conferme (2 posizioni di fila oltre il raggio)
       if (gpsZoneCount >= need) applyZone(zone, now - gpsResumedAt < 60000);
     }
 
@@ -2539,8 +2544,9 @@
           }
         }
         if (changed) renderDriverApp();
-      } else if (zone === "FAR") {
+      } else if (zone === "FAR" || zone === "DEPART") {
         let left = false;
+        if (zone === "DEPART" && ["UP", "LOADING"].indexOf(step) === -1) return;
         if (step === "ARRIVED") left = autoStep("LEAVE", estimated);
         else if (["UP", "WAIT", "LOADING"].indexOf(step) !== -1) left = autoStep("DEPART", estimated);
         if (left) {

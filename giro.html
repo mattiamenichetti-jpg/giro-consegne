@@ -462,7 +462,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-08-1650";
+    var APP_VER = "2026-12-08-1810";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -753,6 +753,7 @@
       }
       d.settings.depot = Object.assign({}, d.settings.depot, st.depot || {});
       d.opt = s.opt || null;
+      d.stopsGiro = s.stopsGiro || "";
       let maxId = 0;
       d.stops.forEach(function (x) { if (x.id > maxId) maxId = x.id; });
       d.nextId = Math.max(+s.nextId || 1, maxId + 1);
@@ -766,6 +767,34 @@
         if (raw) return normalizeState(JSON.parse(raw));
       } catch (e) {}
       return memoryFallback ? normalizeState(memoryFallback) : defaultState();
+    }
+    // Le consegne appartengono a UN giro. Se cambio giro (es. da Camion 6 a Camion 4) metto da parte
+    // quelle del vecchio giro e carico quelle del nuovo: non si mescolano mai.
+    function giroSwitchKey(n) { return String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+    const PARK_KEY = "giro_parcheggio_v1";
+    function giroSwitch(name) {
+      name = String(name || "").trim();
+      if (!name) return;
+      const slug = function (n) { return String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); };
+      const oldName = String(state.settings.giro || "").trim();
+      const oldKey = state.stopsGiro || slug(oldName), newKey = slug(name);
+      if (!newKey) return;
+      if (oldKey === newKey) { state.settings.giro = name; state.stopsGiro = newKey; return; }
+      let park = {};
+      try { park = JSON.parse(window.localStorage.getItem(PARK_KEY) || "{}") || {}; } catch (e) { park = {}; }
+      const today = dayKey(Date.now());
+      if (oldKey) park[oldKey] = { day: today, stops: state.stops, opt: state.opt, nextId: state.nextId };
+      const p = park[newKey];
+      if (oldKey) {
+        state.stops = (p && p.day === today && Array.isArray(p.stops)) ? p.stops : [];
+        state.opt = (p && p.day === today) ? (p.opt || null) : null;
+        if (p && p.nextId > state.nextId) state.nextId = p.nextId;
+      }
+      delete park[newKey];
+      Object.keys(park).forEach(function (k) { if (!park[k] || park[k].day !== today) delete park[k]; });
+      try { window.localStorage.setItem(PARK_KEY, JSON.stringify(park)); } catch (e) {}
+      state.settings.giro = name;
+      state.stopsGiro = newKey;
     }
     function saveState() {
       memoryFallback = state;
@@ -3723,7 +3752,7 @@
         const completo = (q.get("nomecompleto") || "").trim();
         if (completo) { state.settings.courier = completo; saveState(); }
         const giroQ = (q.get("giro") || "").trim();
-        if (giroQ) { state.settings.giro = giroQ; saveState(); }
+        if (giroQ) { giroSwitch(giroQ); saveState(); }
         const vanQ = (q.get("van") || "").trim().toUpperCase();
         if (vanQ) { state.settings.van = vanQ; saveState(); }
         // quello che manca nel link lo prendo da BaiaCarico (stesso sito, stesso telefono)
@@ -3733,7 +3762,7 @@
           const fresh = function (o) { return o && (Date.now() - (o.ts || 0)) < 18 * 3600 * 1000; };
           const src = fresh(ls) ? ls : (fresh(ss) && ss.role === "driver" ? ss : null);
           if (src) {
-            if (!giroQ && src.route) state.settings.giro = String(src.route);
+            if (!giroQ && src.route) giroSwitch(String(src.route));
             if (!vanQ && src.vanId) state.settings.van = String(src.vanId).toUpperCase();
             if (!completo && src.name) state.settings.courier = String(src.name);
             saveState();
@@ -3741,6 +3770,7 @@
             if (fn && !nome && state.settings.giro) setBrand(state.settings.giro, fn);
           }
         } catch (e) {}
+        if (state.settings.giro && !state.stopsGiro) { state.stopsGiro = giroSwitchKey(state.settings.giro); saveState(); }
         if (nome) setBrand(state.settings.giro || "Giro", nome);
         if (q.get("da") === "baia") {
           document.getElementById("backBaia").classList.remove("hidden");

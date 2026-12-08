@@ -402,6 +402,7 @@
     #floorBar button.x { flex: 0 0 44px; color: #94a3b8; }
     details.more { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 10px; }
     details.more summary { font-weight: 800; color: #93c5fd; cursor: pointer; padding: 6px 0 12px; }
+    #floorBar select { flex: 1; background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 12px; padding: 12px 8px; font-weight: 800; font-size: 1rem; }
 </style>
 </head>
 <body>
@@ -4311,7 +4312,14 @@
     }
     var floorSid = null;
     function floorPiBar() {
-      floorShow('<span class="fl-t">Piano?</span>' + ["PT", "1", "2", "3", "4+"].map(function (p) { return '<button type="button" onclick="floorSetPi(\'' + p + '\')">' + p + '</button>'; }).join("") + '<button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>', 15000);
+      floorShow('<span class="fl-t">Piano?</span>' + ["PT", "1", "2", "3", "4"].map(function (p) { return '<button type="button" onclick="floorSetPi(\'' + p + '\')">' + p + '</button>'; }).join("") + '<button type="button" onclick="floorMore()">5+</button><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>', 15000);
+    }
+    // piani alti: scegli il numero esatto dalla lista (5 ... 30)
+    function floorMore() {
+      let o = '<option value="" disabled selected>Scegli il piano…</option>';
+      for (let n = 5; n <= 30; n++) o += '<option value="' + n + '">' + n + '° piano</option>';
+      floorShow('<span class="fl-t">Piano</span><select id="floorSel" onchange="floorSetPi(this.value)">' + o + '</select><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>', 40000);
+      setTimeout(function () { const el = document.getElementById("floorSel"); if (el && el.focus) el.focus(); }, 50);
     }
     function floorAsk(s, soloPiano) {
       if (!infoKey(s)) return;

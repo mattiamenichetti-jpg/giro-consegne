@@ -3544,7 +3544,7 @@
         f("Anticipo consentito (minuti)", '<input type="number" id="setEarlyTol" min="0" max="60" value="' + (s.earlyTol != null ? s.earlyTol : 15) + '">') +
         f("Traffico", '<select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso</option></select>') +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button>' +
-        '<p class="sub" style="margin-top:10px;">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza.</p></details>';
+        '<p class="sub" style="margin-top:10px;">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza.</p><p class="sub">Versione app: 08/12 ore 14:40</p></details>';
       showModal("Impostazioni giro", html, [
         { label: "Annulla", cls: "btn-ghost" },
         { label: "Salva", cls: "btn-primary", onClick: saveSettings }
@@ -4162,7 +4162,11 @@
       });
       return out;
     }
-    function nameTokens(t) { return normKey(t).split(" ").filter(function (x) { return x.length >= 3; }); }
+    function nameTokens(t) {
+      const w = normKey(t).split(" ").filter(Boolean);
+      const big = w.filter(function (x) { return x.length >= 3; });
+      return big.length ? big : w;   // nomi cortissimi ("Ale", "A", "1") contano comunque come nome
+    }
     function infoMatch(s) {
       const list = infoContacts(s);
       if (!list.length) return null;

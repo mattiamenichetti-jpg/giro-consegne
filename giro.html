@@ -4243,14 +4243,42 @@
     }
 
     // ---- piano / ascensore ----
-    function floorText(r) {
-      if (!r || (!r.pi && !r.as)) return "";
-      const p = r.pi === "PT" ? "piano terra" : r.pi === "4+" ? "4° piano o più" : r.pi ? r.pi + "° piano" : "";
-      const a = r.as === "si" ? "con ascensore" : r.as === "no" ? "senza ascensore" : "";
-      return (r.as === "no" ? "🪜 " : r.as === "si" ? "🛗 " : "🏢 ") + [p, a].filter(Boolean).join(" · ");
+    // ascensore = dello stabile (uno per indirizzo). Piano = del cliente (uno per cliente).
+    function nameKeyOf(t) { return nameTokens(t).sort().join(" "); }
+    function sameName(a, b) {
+      const x = nameTokens(a), y = nameTokens(b);
+      if (!x.length || !y.length) return false;
+      const sm = x.length <= y.length ? x : y, bg = x.length <= y.length ? y : x;
+      return sm.every(function (t) { return bg.indexOf(t) >= 0; });
+    }
+    function floorEntries(r) {
+      const out = (r && r.p) ? r.p.slice() : [];
+      if (r && r.pi && !out.some(function (e) { return e.pi === r.pi; })) out.push({ k: "#" + r.pi, n: "", pi: r.pi, u: r.fu || 0 });   // vecchio formato
+      return out;
+    }
+    function floorPiText(pi) { return pi === "PT" ? "piano terra" : pi === "4+" ? "4° piano o più" : pi + "° piano"; }
+    // piano per questo cliente: esatto se il nome combacia, altrimenti i piani gia' visti (incerti)
+    function floorFor(s) {
+      const es = floorEntries(infoRec(s));
+      if (!es.length) return null;
+      if (nameTokens(s.name).length) {
+        const hit = es.filter(function (e) { return e.n && sameName(e.n, s.name); });
+        if (hit.length) return { exact: true, pis: [hit[0].pi] };
+        if (es.some(function (e) { return e.n; })) return null;   // altri clienti con nome: non so quale sia questo
+      }
+      const pis = []; es.forEach(function (e) { if (pis.indexOf(e.pi) < 0) pis.push(e.pi); });
+      return { exact: false, pis: pis };
+    }
+    function floorText(s) {
+      const r = infoRec(s); const f = floorFor(s);
+      const a = r && r.as === "si" ? "con ascensore" : r && r.as === "no" ? "senza ascensore" : "";
+      let p = "";
+      if (f) p = f.exact || f.pis.length === 1 ? (f.exact ? "" : "di solito ") + floorPiText(f.pis[0]) : "piani visti: " + f.pis.map(function (x) { return x === "PT" || x === "4+" ? x : x + "°"; }).join(" · ");
+      if (!a && !p) return "";
+      return (r && r.as === "no" ? "🪜 " : r && r.as === "si" ? "🛗 " : "🏢 ") + [p, a].filter(Boolean).join(" · ");
     }
     function infoLine(s) {
-      const t = floorText(infoRec(s));
+      const t = floorText(s);
       return t ? '<div class="stop-floor" onclick="floorEdit(' + s.id + ')">' + escapeHtml(t) + '</div>' : "";
     }
     function floorHide() {
@@ -4265,27 +4293,42 @@
       floorTimer = setTimeout(floorHide, ms || 10000);
     }
     var floorSid = null;
-    function floorAsk(s) {
+    function floorPiBar() {
+      floorShow('<span class="fl-t">Piano?</span>' + ["PT", "1", "2", "3", "4+"].map(function (p) { return '<button type="button" onclick="floorSetPi(\'' + p + '\')">' + p + '</button>'; }).join("") + '<button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>', 15000);
+    }
+    function floorAsk(s, soloPiano) {
       if (!infoKey(s)) return;
       floorSid = s.id;
+      const r = infoRec(s);
+      if (soloPiano || (r && r.as)) { floorPiBar(); return; }
       floorShow('<span class="fl-t">Com\'era?</span><button type="button" onclick="floorSetAs(\'si\')">🛗 Ascensore</button><button type="button" onclick="floorSetAs(\'no\')">🪜 Scale</button><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>');
     }
     function floorAfterDone(s) {
       const r = infoRec(s);
-      if (r && r.pi && r.as) return;   // gia' noto
+      const f = floorFor(s);
+      if (r && r.as && f && f.exact) return;   // stabile e cliente gia' noti
       floorAsk(s);
     }
-    function floorEdit(id) { const s = findStop(id); if (s) floorAsk(s); }
+    function floorEdit(id) { const s = findStop(id); if (s) { floorSid = id; floorShow('<span class="fl-t">Cambia:</span><button type="button" onclick="floorSetAsFromEdit()">🛗 Ascensore</button><button type="button" onclick="floorPiBar()">Piano</button><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>'); } }
+    function floorSetAsFromEdit() {
+      const s = findStop(floorSid); if (!s) return floorHide();
+      floorShow('<span class="fl-t">Com\'è?</span><button type="button" onclick="floorSetAs(\'si\')">🛗 Con</button><button type="button" onclick="floorSetAs(\'no\')">🪜 Senza</button><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>');
+    }
     function floorSetAs(v) {
       const s = findStop(floorSid); if (!s) return floorHide();
       infoEdit(s, function (r) { r.as = v; r.fu = Date.now(); });
       renderAll();
-      floorShow('<span class="fl-t">Piano?</span>' + ["PT", "1", "2", "3", "4+"].map(function (p) { return '<button type="button" onclick="floorSetPi(\'' + p + '\')">' + p + '</button>'; }).join("") + '<button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>', 15000);
+      floorPiBar();
     }
     function floorSetPi(v) {
       const s = findStop(floorSid); if (!s) return floorHide();
-      infoEdit(s, function (r) { r.pi = v; r.fu = Date.now(); });
-      renderAll(); floorHide(); showToast("Salvato: la prossima volta si vede subito");
+      infoEdit(s, function (r) {
+        const es = floorEntries(r).filter(function (e) { return nameTokens(s.name).length ? !(e.n && sameName(e.n, s.name)) : e.pi !== v; });
+        const nk = nameKeyOf(s.name);
+        es.push({ k: nk ? nk : "#" + v, n: nk ? s.name : "", pi: v, u: Date.now() });
+        r.p = es; delete r.pi; r.fu = Date.now();
+      });
+      renderAll(); floorHide(); showToast("Salvato");
     }
 
     // ---- unione con quello che hanno salvato gli altri telefoni ----
@@ -4298,8 +4341,12 @@
       });
       const o = { lab: l.lab || r.lab || "", c: Object.keys(by).map(function (k) { return by[k]; }) };
       const lf = (l.fu || 0) >= (r.fu || 0) ? l : r;
-      if (lf.pi) o.pi = lf.pi; else if (r.pi || l.pi) o.pi = r.pi || l.pi;
       if (lf.as) o.as = lf.as; else if (r.as || l.as) o.as = r.as || l.as;
+      const pk = {};
+      floorEntries(l).concat(floorEntries(r)).forEach(function (e) {
+        const q = pk[e.k]; if (!q || (e.u || 0) > (q.u || 0)) pk[e.k] = e;
+      });
+      o.p = Object.keys(pk).map(function (k) { return pk[k]; });
       o.fu = Math.max(l.fu || 0, r.fu || 0);
       return o;
     }

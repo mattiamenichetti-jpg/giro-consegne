@@ -800,7 +800,7 @@
             <button type="button" class="pill-btn" id="statBtn-month" onclick="loadStats('month')">Mese</button>
           </div>
         </div>
-        <div style="margin:2px 0 8px;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button></div>
+        <div style="margin:2px 0 8px;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button><button type="button" class="pill-btn danger" onclick="svuotaKm()">🧹 Svuota km</button></div>
         <p class="sub">I km sono una stima lungo le strade.</p>
         <div id="statsBox" style="overflow-x:auto;"></div>
       </div>
@@ -2792,6 +2792,19 @@
         document.body.appendChild(a); a.click(); a.remove();
       } catch (e) { alert("Non riesco a scaricare i numeri (tabella non creata o rete assente)."); }
     }
+    function svuotaKm() {
+      const nomi = { day: "di oggi", week: "di questa settimana", month: "di questo mese" };
+      const from = statFrom(statsPeriod);
+      openConfirmModal("Svuota km", "Metto a <strong>zero</strong> i chilometri <strong>" + nomi[statsPeriod] + "</strong> (dal " + from.split("-").reverse().join("/") + ").<br>Le consegne non si toccano.", "Sì, svuota", async function () {
+        try {
+          const h = codiceHeaders(); h["Content-Type"] = "application/json"; h["Prefer"] = "return=minimal";
+          const r = await fetch(SUPABASE_URL + "/rest/v1/giro_km?day=gte." + from, { method: "PATCH", headers: h, body: JSON.stringify({ km_plan: 0, km_done: 0, drive_min: 0 }) });
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          showToast("Chilometri azzerati");
+        } catch (e) { alert("Non sono riuscito a svuotare i km (" + e.message + ")."); }
+        statsHtml = ""; loadStats(statsPeriod);
+      });
+    }
     let statsBusy = false, statsHtml = "";
     async function loadStats(period, silent) {
       if (statsBusy) return;
@@ -3327,7 +3340,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-08-1750";
+    var APP_VER = "2026-12-08-1830";
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

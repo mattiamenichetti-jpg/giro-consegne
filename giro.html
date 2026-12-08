@@ -462,7 +462,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-08-1810";
+    var APP_VER = "2026-12-08-1830";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -775,9 +775,8 @@
     function giroSwitch(name) {
       name = String(name || "").trim();
       if (!name) return;
-      const slug = function (n) { return String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); };
       const oldName = String(state.settings.giro || "").trim();
-      const oldKey = state.stopsGiro || slug(oldName), newKey = slug(name);
+      const oldKey = state.stopsGiro || giroSwitchKey(oldName), newKey = giroSwitchKey(name);
       if (!newKey) return;
       if (oldKey === newKey) { state.settings.giro = name; state.stopsGiro = newKey; return; }
       let park = {};
@@ -3737,7 +3736,7 @@
     function clearAll() {
       showModal("Nuovo giro", "Cancello le consegne di questo giro. L\'archivio (nomi, telefoni, resoconti) resta salvato. Vuoi continuare?", [
         { label: "No", cls: "btn-ghost" },
-        { label: "Sì, cancella", cls: "btn-danger", onClick: function () { state.stops = []; state.opt = null; saveState(); renderAll(); } }
+        { label: "Sì, cancella", cls: "btn-danger", onClick: function () { state.stops = []; state.opt = null; try { window.localStorage.removeItem(TRACK_KEY); const kl = JSON.parse(window.localStorage.getItem("giro_kmloc") || "{}") || {}; delete kl[giroSlug(state.settings.giro) + "|" + dayKey(Date.now())]; window.localStorage.setItem("giro_kmloc", JSON.stringify(kl)); } catch (e) {} saveState(); renderAll(); } }
       ], true);
     }
 
@@ -4087,7 +4086,7 @@
       const today = dayKey(Date.now());
       let t = null;
       try { t = JSON.parse(window.localStorage.getItem(TRACK_KEY) || "null"); } catch (e) {}
-      if (!t || t.day !== today) t = { key: key, day: today, km: 0, n: 0, last: null, retDone: false, start: null, peak: 0 };
+      if (!t || t.day !== today || (t.key && t.key !== key)) t = { key: key, day: today, km: 0, n: 0, last: null, retDone: false, start: null, peak: 0 };
       return t;
     }
     function trackSave(t) { try { window.localStorage.setItem(TRACK_KEY, JSON.stringify(t)); } catch (e) {} }

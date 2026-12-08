@@ -1664,14 +1664,27 @@
     // ==========================================
     // SCHEDA: modifica / controllo dati
     // ==========================================
+    // scelta orario a mezz'ora (se il valore salvato e' fuori griglia, resta tra le scelte)
+    function timeSelect(id, val, empty) {
+      let h = '<select id="' + id + '"><option value="">' + (empty || "—") + '</option>';
+      let found = !val;
+      for (let m = 5 * 60; m <= 23 * 60 + 30; m += 30) {
+        const t = minToStr(m);
+        if (t === val) found = true;
+        h += '<option value="' + t + '"' + (t === val ? " selected" : "") + '>' + t + '</option>';
+      }
+      if (!found) h += '<option value="' + escapeHtml(val) + '" selected>' + escapeHtml(val) + '</option>';
+      return h + '</select>';
+    }
+
     function cardFormHtml(c, i) {
       const v = function (x) { return escapeHtml(x == null ? "" : x); };
       const req = ' <span style="color:#fca5a5;">*</span>';
       return '<div class="ed-card" style="border-color:rgba(59,130,246,0.6);"><h4>Obbligatori' + req + '</h4>' +
         '<div class="grid-2" style="grid-template-columns:2fr 1fr;"><div class="field"><label>Via' + req + '</label><input type="text" id="f' + i + '_street" value="' + v(c.street) + '" placeholder="Via Roma"></div>' +
         '<div class="field"><label>Civico</label><input type="text" id="f' + i + '_civic" value="' + v(c.civic) + '"></div></div>' +
-        '<div class="grid-2"><div class="field"><label>Orario dalle' + req + '</label><input type="time" id="f' + i + '_ws" value="' + (c.wsMin != null ? minToStr(c.wsMin) : "") + '"></div>' +
-        '<div class="field"><label>alle</label><input type="time" id="f' + i + '_we" value="' + (c.weMin != null ? minToStr(c.weMin) : "") + '"></div></div>' +
+        '<div class="grid-2"><div class="field"><label>Orario dalle' + req + '</label>' + timeSelect("f" + i + "_ws", c.wsMin != null ? minToStr(c.wsMin) : "", "Scegli") + '</div>' +
+        '<div class="field"><label>alle</label>' + timeSelect("f" + i + "_we", c.weMin != null ? minToStr(c.weMin) : "", "Scegli") + '</div></div>' +
         '<div class="field"><label>Città</label><input type="text" id="f' + i + '_city" value="' + v(c.city || state.settings.defaultCity || "") + '"></div></div>' +
         '<div class="ed-card"><h4>Facoltativi</h4>' +
         '<div class="field"><label>Nome</label><input type="text" id="f' + i + '_name" value="' + v(c.name) + '"></div>' +
@@ -3540,7 +3553,7 @@
         f("Chiudo il giro", '<select id="setEnd"><option value="start"' + sel("start", s.end) + '>Dove sono partito</option><option value="depot"' + sel("depot", s.end) + '>Al magazzino</option><option value="last"' + sel("last", s.end) + '>All\'ultima consegna</option><option value="custom"' + sel("custom", s.end) + '>In un altro indirizzo</option></select>') +
         '<details class="more"' + (s.end === "custom" ? " open" : "") + '><summary>Altre impostazioni</summary>' +
         f("Indirizzo di chiusura (solo per \"altro indirizzo\")", '<input type="text" id="setEndAddr" value="' + escapeHtml(s.endCustom ? s.endCustom.label : "") + '" placeholder="Via, civico, città">') +
-        '<div class="grid-2">' + f("Orario di partenza", '<input type="time" id="setTime" value="' + escapeHtml(s.startTime || "") + '">') + f("Minuti per consegna", '<input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '">') + '</div>' +
+        '<div class="grid-2">' + f("Orario di partenza", timeSelect("setTime", s.startTime || "", "Adesso")) + f("Minuti per consegna", '<input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '">') + '</div>' +
         f("Anticipo consentito (minuti)", '<input type="number" id="setEarlyTol" min="0" max="60" value="' + (s.earlyTol != null ? s.earlyTol : 15) + '">') +
         f("Traffico", '<select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso</option></select>') +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button>' +

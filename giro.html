@@ -462,7 +462,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-08-1610";
+    var APP_VER = "2026-12-08-1625";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2376,10 +2376,11 @@
     function openLiveText() {
       const quick = !!state.settings.liveQuick;
       const html =
-        '<div style="font-size:0.9rem;line-height:1.45;margin-bottom:8px;">Tocca il riquadro → icona <b>fotocamera con testo</b> → inquadra lo schermo del palmare (anche 2-3 schede insieme) → <b>Inserisci</b>.</div>' +
+        '<div style="font-size:0.9rem;line-height:1.45;margin-bottom:8px;">Tocca l\'icona <b>fotocamera con testo</b> sulla tastiera → inquadra il palmare (anche 2-3 schede) → <b>Inserisci</b>.</div>' +
         '<textarea id="liveText" rows="4" placeholder="Il testo letto compare qui" style="font-size:0.9rem;"></textarea>' +
         '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:0.88rem;color:#cbd5e1;font-weight:600;">' +
         '<input type="checkbox" id="liveQuick" ' + (quick ? "checked" : "") + ' style="width:20px;height:20px;"> Aggiungi subito, senza chiedere (solo schede complete)</label>' +
+        '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-top:10px;" onclick="closeModal();openScanner(true)">📷 Apri subito la fotocamera dell\'app</button>' +
         '<div id="liveInfo" class="sub" style="margin:8px 0 0;"></div>';
       showModal("Scansiona" + (liveAdded ? " · " + liveAdded + " aggiunte" : ""), html, [
         { label: "✍ A mano", cls: "btn-ghost", onClick: function () { addManual(); } },

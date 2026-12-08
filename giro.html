@@ -684,6 +684,8 @@
           van: "",             // furgone usato (targa / nome)
           courier: "",         // nome e cognome del corriere (per le correzioni)
           traffic: 1.2,        // moltiplicatore dei tempi di guida (1 = strade vuote)
+          priority: "fast",    // fast = finire prima | orari = evita al massimo le attese
+          earlyTol: 15,        // minuti di anticipo consentiti rispetto all'inizio fascia
           defaultCity: "",
           liveQuick: false
         },
@@ -3363,9 +3365,11 @@
           document.getElementById("busyText").textContent = "Cerco la tua posizione…";
           try { start = await getPosition(9000); } catch (e) { showToast("GPS non disponibile: parto dal magazzino"); }
         }
-        set.lastStart = { lat: start.lat, lon: start.lon };
+        const midRoute = state.stops.some(function (x) { return x.day === dayKey(Date.now()) && x.status !== "todo"; });
+        // se riottimizzo a giro già iniziato, il ritorno resta il punto di partenza di stamattina
+        if (!(midRoute && set.lastStart)) set.lastStart = { lat: start.lat, lon: start.lon };
         let endPt = null;
-        if (set.end === "start") endPt = { lat: start.lat, lon: start.lon };
+        if (set.end === "start") endPt = { lat: set.lastStart.lat, lon: set.lastStart.lon };
         else if (set.end === "depot") endPt = { lat: set.depot.lat, lon: set.depot.lon };
         else if (set.end === "custom" && set.endCustom && set.endCustom.lat != null) endPt = { lat: set.endCustom.lat, lon: set.endCustom.lon };
 
@@ -3380,11 +3384,14 @@
         const dur = M.dur.map(function (row) { return row.map(function (v) { return v * traffic; }); });
         const svcBase = +set.serviceMin || 0;
         const svcK = ok.map(function (s) { return svcBase + (s.labelsTotal > 1 ? Math.min(6, (s.labelsTotal - 1) * 0.7) : 0); });
+        // "finire prima": l'attesa pesa come un minuto di guida (conta il tempo totale) e si può consegnare un po' in anticipo
+        const fast = set.priority !== "orari";
+        const tol = fast ? Math.max(0, Math.min(60, +set.earlyTol || 0)) : 0;
         const real = {
           n: ok.length, dur: dur, dist: M.dist,
-          ws: ok.map(function (s) { return s.wsMin; }), we: ok.map(function (s) { return s.weMin; }),
+          ws: ok.map(function (s) { return s.wsMin == null ? s.wsMin : Math.max(0, s.wsMin - tol); }), we: ok.map(function (s) { return s.weMin; }),
           svcK: svcK, svc: svcBase, startMin: startMin, hasEnd: !!endPt,
-          wLate: W_LATE, wWait: W_EARLY, wKm: W_KM
+          wLate: W_LATE, wWait: fast ? 1.0 : W_EARLY, wKm: fast ? 0.3 : W_KM
         };
         // margine di sicurezza: miro ad arrivare qualche minuto prima della fine fascia
         const P = Object.assign({}, real, {
@@ -3450,6 +3457,8 @@
         '<div class="field"><label>Minuti per consegna</label><input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '"></div></div>' +
         '<div class="field"><label>Nome del giro</label><input type="text" id="setGiro" value="' + escapeHtml(s.giro || "") + '" placeholder="Es. Camion 6"></div>' +
         '<div class="field"><label>Il tuo nome e cognome (appare sulle posizioni che correggi)</label><input type="text" id="setCourier" value="' + escapeHtml(s.courier || "") + '" placeholder="Es. Mattia Menichetti" autocomplete="name"></div>' +
+        '<div class="field"><label>Priorità del giro</label><select id="setPriority"><option value="fast"' + sel("fast", s.priority || "fast") + '>Finire prima (consigliato)</option><option value="orari"' + sel("orari", s.priority) + '>Evitare le attese davanti ai clienti</option></select></div>' +
+        '<div class="field"><label>Posso consegnare in anticipo fino a (minuti)</label><input type="number" id="setEarlyTol" min="0" max="60" value="' + (s.earlyTol != null ? s.earlyTol : 15) + '"></div>' +
         '<div class="field"><label>Traffico nei tempi di guida</label><select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole (×1,0)</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale (×1,2)</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso (×1,4)</option></select></div>' +
         '<div class="field"><label>Magazzino: ' + escapeHtml(s.depot.lat.toFixed(5)) + ', ' + escapeHtml(s.depot.lon.toFixed(5)) + '</label>' +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button></div>' +
@@ -3473,6 +3482,8 @@
       const s = state.settings;
       s.start = g("setStart").value; s.end = g("setEnd").value;
       s.traffic = +g("setTraffic").value || 1.2;
+      s.priority = g("setPriority").value;
+      s.earlyTol = Math.max(0, Math.min(60, parseInt(g("setEarlyTol").value, 10) || 0));
       s.courier = (g("setCourier").value || "").trim();
       s.giro = (g("setGiro").value || "").trim();
       s.startTime = g("setTime").value || ""; s.serviceMin = Math.max(0, Math.min(30, +g("setSvc").value || 0));

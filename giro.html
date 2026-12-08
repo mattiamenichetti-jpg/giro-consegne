@@ -4336,8 +4336,10 @@
         await syncInfoPush();
         if (Date.now() - infoAt > 60000) { await syncInfoPull(); infoAt = Date.now(); }
       } catch (e) {
-        if (!/HTTP 404|relation|PGRST205/.test(String(e && e.message || e))) throw e;
-        syncNote = "Manca la tabella giro_info: esegui in Supabase il file supabase_info.sql";
+        // un problema sui numeri/piani non deve fermare la sincronizzazione delle consegne
+        syncNote = /HTTP 404|relation|PGRST205/.test(String(e && e.message || e))
+          ? "Manca la tabella giro_info: esegui in Supabase il file supabase_info.sql"
+          : "Numeri e piani non sincronizzati (" + String(e && e.message || e).slice(0, 90) + ")";
       }
     }
 

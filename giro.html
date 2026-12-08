@@ -462,7 +462,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-08-1555";
+    var APP_VER = "2026-12-08-1610";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1041,6 +1041,32 @@
 
     function geoKey(s) { return fullAddress(s).toLowerCase().replace(/\s+/g, " "); }
 
+    // seconda fonte (Photon / OpenStreetMap): trova spesso indirizzi che Nominatim non conosce
+    async function photonGeocode(s) {
+      const text = [s.street, s.civic, s.cap, s.city].filter(Boolean).join(" ");
+      if (!text) return null;
+      const ref = (state.settings && (state.settings.lastStart || state.settings.depot)) || null;
+      let url = "https://photon.komoot.io/api/?limit=8&lang=it&q=" + encodeURIComponent(text);
+      if (ref) url += "&lat=" + ref.lat + "&lon=" + ref.lon;
+      const j = await fetchJson(url, 9000);
+      let best = null, bs = -1;
+      ((j && j.features) || []).forEach(function (f) {
+        const p = f.properties || {};
+        if (p.countrycode && p.countrycode !== "IT") return;
+        const road = p.street || (p.osm_key === "highway" ? p.name : "");
+        if (!road || !f.geometry || !f.geometry.coordinates) return;
+        const sim = simText(s.street, road);
+        if (sim < 0.7) return;
+        const hn = normKey(p.housenumber || "") === normKey(s.civic || "") && !!p.housenumber;
+        const cityOk = !s.city || simText(s.city, p.city || p.town || p.village || p.county || "") >= 0.6;
+        const score = sim + (hn ? 1 : 0) + (cityOk ? 0.5 : 0);
+        if (score > bs) { bs = score; best = { f: f, p: p, road: road, hn: hn }; }
+      });
+      if (!best) return null;
+      const c = best.f.geometry.coordinates;
+      return { approx: !best.hn, lat: +c[1], lon: +c[0], road: best.road, city: best.p.city || best.p.town || best.p.village || "", postcode: best.p.postcode || "" };
+    }
+
     async function geocodeText(s) {
       const attempts = [];
       const st = ((s.civic ? s.civic + " " : "") + s.street).trim();
@@ -1053,11 +1079,24 @@
       } else if (s.street) {
         attempts.push({ q: fullAddress(s) + ", Italia" });
       }
+      // senza citta' (o citta' sbagliata): cerco nei dintorni della zona di lavoro
+      const ref = state.settings && (state.settings.lastStart || state.settings.depot);
+      if (s.street && ref) {
+        attempts.push({ q: s.street + (s.civic ? " " + s.civic : "") + ", Italia", viewbox: (ref.lon - 0.5) + "," + (ref.lat + 0.4) + "," + (ref.lon + 0.5) + "," + (ref.lat - 0.4) });
+      }
+      let netErr = null;
       for (let i = 0; i < attempts.length; i++) {
-        const r = await nominatim(attempts[i]);
-        if (r) return r;
+        try {
+          const r = await nominatim(attempts[i]);
+          if (r) return r;
+        } catch (e) { netErr = e; }
         await sleep(1100);
       }
+      try {
+        const r2 = await photonGeocode(s);
+        if (r2) return r2;
+      } catch (e) { netErr = netErr || e; }
+      if (netErr) throw netErr;   // nessuna risposta utile per un problema di rete: riprovo piu' tardi
       return null;
     }
 
@@ -3450,6 +3489,7 @@
       if (todo.length < 2) { showToast("Servono almeno 2 consegne da fare"); return; }
       showBusy("Cerco le posizioni degli indirizzi…");
       try {
+        todo.forEach(function (x) { if (x.geo === "fail") x.geo = "pending"; });   // riprovo quelli non trovati
         await geocodeAll();
         const ok = todo.filter(function (s) { return s.geo === "ok" && s.lat != null; });
         const bad = todo.filter(function (s) { return !(s.geo === "ok" && s.lat != null); });

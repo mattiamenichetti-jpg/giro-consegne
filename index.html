@@ -891,6 +891,7 @@
       </div>
     </section>
 
+    <div id="verTag" style="text-align:center;color:var(--muted);font-size:0.72rem;padding:6px 0 18px;opacity:0.8;"></div>
   </main>
 
   <div id="modalBackdrop" class="modal-backdrop hidden">
@@ -3416,7 +3417,8 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-08-1955";
+    var APP_VER = "2026-12-08-2010";
+    (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

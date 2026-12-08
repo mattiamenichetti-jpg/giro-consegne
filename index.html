@@ -76,9 +76,12 @@
     .topbar-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      gap: 6px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
     }
+    .brand { white-space: nowrap; min-width: 0; }
+    .topbar-actions .pill-btn { white-space: nowrap; }
 
     .pill-btn {
       background: var(--surface);
@@ -245,6 +248,9 @@
 
     .van-card-btn:active { transform: scale(0.96); }
     .van-card-btn.long { font-size: 1.05rem; }
+    .van-card-btn .vn { font-size: 1.7rem; font-weight: 900; line-height: 1; }
+    .van-card-btn .vl { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.8; margin-bottom: 3px; }
+    #viewSelectVan h2, #viewSelectRoute h2 { margin-bottom: 14px; }
 
     .route-grid {
       display: grid;
@@ -312,13 +318,13 @@
     .step-stack {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
     .step-btn {
       width: 100%;
       text-align: left;
-      padding: 18px 16px;
+      padding: 15px 14px;
       border-radius: 16px;
       border: 2px solid var(--border);
       background: var(--surface-2);
@@ -538,7 +544,9 @@
     @media (max-width: 520px) {
       .brand { font-size: 0.98rem; }
       .topbar-actions { gap: 6px; }
-      .topbar-actions .pill-btn { padding: 6px 10px; font-size: 0.78rem; }
+      .topbar { padding: 10px 12px; gap: 8px; }
+      .topbar-actions .pill-btn { padding: 6px 9px; font-size: 0.74rem; }
+      .brand { gap: 8px; }
     }
     .bay-count { white-space: nowrap; flex-shrink: 0; }
     .bay-banner > div:first-child { min-width: 0; }
@@ -643,11 +651,9 @@
           <button type="button" class="btn btn-ghost btn-sm" onclick="openChangeMyPasswordModal()">🔑 Cambia la mia password</button>
         </div>
       </div>
-      <div class="card">
-        <h3 style="margin-top:0;">Il tuo giro di consegne</h3>
-        <p class="sub">Puoi già inserire le consegne, anche mentre carichi. BaiaCarico resta attivo.</p>
+      <div class="card" style="padding:14px 16px;">
         <button type="button" class="btn btn-primary giro-btn" style="width:100%;" onclick="openGiro()">⚡ Ottimizza il giro</button>
-        <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:6px;text-align:center;"></div>
+        <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:8px;text-align:center;"></div>
       </div>
     </section>
 
@@ -661,46 +667,35 @@
         <h2>Targa del furgone</h2>
         <div class="van-grid" id="vanSelectionGrid"></div>
       </div>
-      <div class="card">
-        <h3 style="margin-top:0;">Il tuo giro di consegne</h3>
-        <p class="sub">Puoi già inserire le consegne, anche mentre carichi. BaiaCarico resta attivo.</p>
+      <div class="card" style="padding:14px 16px;">
         <button type="button" class="btn btn-primary giro-btn" style="width:100%;" onclick="openGiro()">⚡ Ottimizza il giro</button>
-        <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:6px;text-align:center;"></div>
+        <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:8px;text-align:center;"></div>
       </div>
     </section>
 
     <!-- PULSANTIERA OPERATIVA CORRIERE -->
     <section id="viewDriverApp" class="hidden">
       <div class="card" style="padding:14px 16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <div>
-            <div style="font-size:0.78rem;color:var(--muted);font-weight:700;text-transform:uppercase;">In turno adesso</div>
-            <div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
-              <strong id="activeDriverName" style="font-size:1.05rem;"></strong>
-              <span id="activeVanRouteBadge"></span>
-            </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="min-width:0;">
+            <strong id="activeDriverName" style="font-size:1.05rem;display:block;margin-bottom:5px;"></strong>
+            <span id="activeVanRouteBadge"></span>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="pill-btn" onclick="tryChangeVanOrRoute()">Cambia furgone/giro</button>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button type="button" class="pill-btn" onclick="tryChangeVanOrRoute()">⇄ Cambia</button>
             <button type="button" class="pill-btn" onclick="openChangeMyPasswordModal()" aria-label="Cambia password" title="Cambia password">🔑</button>
           </div>
         </div>
-      </div>
-
-      <div class="card" style="padding:12px 16px;">
-        <button type="button" class="btn btn-primary giro-btn" style="width:100%;" onclick="openGiro()">⚡ Ottimizza il giro</button>
+        <button type="button" class="btn btn-primary giro-btn" style="width:100%;margin-top:12px;" onclick="openGiro()">⚡ Ottimizza il giro</button>
         <div class="giro-sub" style="font-size:0.8rem;color:var(--muted);margin-top:6px;text-align:center;">Facoltativo: metti in ordine le consegne prima di caricare.</div>
       </div>
 
       <div class="card" style="padding:12px 16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <div>
-            <div style="font-size:0.78rem;color:var(--muted);font-weight:700;text-transform:uppercase;">Posizione GPS</div>
-            <div id="gpsStatusText" style="font-size:0.9rem;margin-top:3px;">⏳ Ricerca posizione…</div>
-          </div>
-          <button type="button" class="pill-btn" onclick="startGps(true)">Attiva GPS</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div id="gpsStatusText" style="font-size:0.9rem;line-height:1.35;min-width:0;">⏳ Ricerca posizione…</div>
+          <button type="button" class="pill-btn" style="flex-shrink:0;" onclick="startGps(true)">📍 Attiva GPS</button>
         </div>
-        <div style="font-size:0.78rem;color:var(--muted);margin-top:6px;">Tieni la pagina aperta: arrivo, salita e partenza si segnano da soli.</div>
+        <div style="font-size:0.76rem;color:var(--muted);margin-top:6px;">Tieni la pagina aperta: arrivo, salita e partenza si segnano da soli.</div>
       </div>
 
       <div id="bayStatusBanner" class="bay-banner bay-free">
@@ -712,8 +707,8 @@
       </div>
 
       <div class="card">
-        <h3>Pulsantiera Carico</h3>
-        <p class="sub">Segui i passaggi in ordine. Ogni clic registra l'orario esatto.</p>
+        <h3 style="margin-bottom:4px;">Carico</h3>
+        <p class="sub" style="margin-bottom:12px;">Segui i passaggi in ordine: ogni tocco registra l'orario.</p>
 
         <div class="step-stack">
           <button type="button" class="step-btn" id="btnStepArrived" onclick="handleDriverStep('ARRIVED')">
@@ -765,8 +760,8 @@
       </div>
 
       <div class="card">
-        <h3 style="margin:0 0 8px 0;">Situazione Baia & Colleghi Live</h3>
-        <p class="sub">Controlla chi è in banchina, chi aspetta le spese e gli orari esatti di ciascun mezzo.</p>
+        <h3 style="margin:0 0 6px 0;">Baia e colleghi</h3>
+        <p class="sub" style="margin-bottom:10px;">Chi è in banchina e chi aspetta le spese.</p>
         <div id="liveBayList"></div>
       </div>
 
@@ -1635,7 +1630,7 @@
       const bar = document.getElementById("topbarActions");
       const configured = isSupabaseConfigured();
       let syncTag;
-      if (!configured) syncTag = '<span class="pill-btn danger">Solo locale ⚠</span>';
+      if (!configured) syncTag = '<span class="pill-btn danger">Locale ⚠</span>';
       else if (syncError) syncTag = '<button type="button" class="pill-btn danger" onclick="showSyncError()">Offline ⓘ</button>';
       else if (realtimeConnected) syncTag = '<span class="pill-btn live">Live ●</span>';
       else syncTag = '<span class="pill-btn">Sync ' + (POLL_MS / 1000) + 's</span>';
@@ -1903,18 +1898,20 @@
       grid.innerHTML = appState.vans.map(function (v) {
         const st = getVanStyle(v.id);
         const holder = vanTakenBy(appState, v.id, currentUser.driverId);
-        const cls = "van-card-btn" + (String(v.id).length > 4 ? " long" : "");
+        const jm = String(v.id).match(/^(jolly)\s*(\d+)$/i);
+        const cls = "van-card-btn";
+        const lab = jm ? '<span class="vl">Jolly</span><span class="vn">' + escapeHtml(jm[2]) + '</span>' : '<span class="vn"' + (String(v.id).length > 4 ? ' style="font-size:1.05rem;"' : '') + '>' + escapeHtml(v.id) + '</span>';
         if (holder) {
           return (
             '<button type="button" class="' + cls + '" disabled style="background:' + st.bg + ';color:' + st.text + ';opacity:0.3;filter:grayscale(0.8);cursor:not-allowed;">' +
-            '<span>' + escapeHtml(v.id) + '</span>' +
+            lab +
             '<small style="display:block;font-size:0.6rem;font-weight:700;margin-top:3px;">🔒 ' + escapeHtml(String(holder).split(/\s+/)[0]) + '</small>' +
             '</button>'
           );
         }
         return (
           '<button type="button" class="' + cls + '" style="background:' + st.bg + ';color:' + st.text + ';" onclick="selectVan(\'' + escapeJsStr(v.id) + '\')">' +
-          '<span>' + escapeHtml(v.id) + '</span>' +
+          lab +
           '</button>'
         );
       }).join("");
@@ -3412,7 +3409,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-08-1850";
+    var APP_VER = "2026-12-08-1910";
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

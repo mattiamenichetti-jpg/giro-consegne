@@ -2753,20 +2753,23 @@
         if (!silent && !(await codiceVerifica(true))) { box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Serve il codice del team. Premi Oggi per riprovare.</div>'; statsBusy = false; return; }
         const from = statFrom(statsPeriod);
         const res = await Promise.all([
-          statGet("giro_conteggi?day=gte." + from + "&select=giro_key,giro,status,n"),
+          statGet("giro_conteggi?day=gte." + from + "&select=giro_key,giro,status,n,day"),
           statGet("giro_km?day=gte." + from + "&select=*")
         ]);
         const cnt = res[0] || [], kms = res[1] || [];
         const giri = {};
         (appState.routes || []).forEach(function (r) { giri[r.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")] = { name: r, done: 0, failed: 0, todo: 0, km: 0, kd: 0 }; });
+        const byDay = {};
         cnt.forEach(function (c) {
           const g = giri[c.giro_key] || (giri[c.giro_key] = { name: c.giro || c.giro_key, done: 0, failed: 0, todo: 0, km: 0, kd: 0 });
           if (c.status === "done") g.done += c.n; else if (c.status === "failed") g.failed += c.n; else g.todo += c.n;
+          if (c.day && c.status === "done") { const d = (byDay[c.day] = byDay[c.day] || {}); (d[c.giro_key] = d[c.giro_key] || { n: 0, kd: 0 }).n += c.n; }
         });
         const vans = {};
         kms.forEach(function (k) {
           const g = giri[k.giro_key] || (giri[k.giro_key] = { name: k.giro || k.giro_key, done: 0, failed: 0, todo: 0, km: 0, kd: 0 });
           g.km += +k.km_plan || 0; g.kd += +k.km_done || 0;
+          if (k.day) { const d = (byDay[k.day] = byDay[k.day] || {}); (d[k.giro_key] = d[k.giro_key] || { n: 0, kd: 0 }).kd += +k.km_done || 0; }
           const v = (k.van || "").trim() || "(furgone non indicato)";
           vans[v] = vans[v] || { km: 0, kd: 0 };
           vans[v].km += +k.km_plan || 0; vans[v].kd += +k.km_done || 0;
@@ -2788,6 +2791,31 @@
           h += '<table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Furgone</th><th ' + th + '>Km fatti</th><th ' + th + '>Km previsti</th></tr>';
           vk.forEach(function (v) { h += '<tr><td ' + td + '><b>' + escapeHtml(v) + '</b></td><td ' + td + '><b>' + vans[v].kd.toFixed(1) + '</b></td><td ' + td + '>' + vans[v].km.toFixed(1) + '</td></tr>'; });
           h += '</table>';
+        }
+        // giorno per giorno + medie
+        const dayKeys = Object.keys(byDay).sort().reverse();
+        const cols = keys.filter(function (k) { return dayKeys.some(function (d) { return byDay[d][k]; }); });
+        if (dayKeys.length && cols.length) {
+          h += '<div style="font-weight:700;margin:14px 0 6px;">Giorno per giorno <span style="font-weight:400;color:var(--muted);">(consegne fatte · km)</span></div><table style="width:100%;border-collapse:collapse;font-size:0.85rem;"><tr><th ' + th + '>Giorno</th>';
+          cols.forEach(function (k) { h += '<th ' + th + '>' + escapeHtml(giri[k].name) + '</th>'; });
+          h += '</tr>';
+          const sum = {}, nd = {};
+          dayKeys.forEach(function (d) {
+            const p = d.split("-"); const dt = new Date(+p[0], +p[1] - 1, +p[2]);
+            const lab = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"][dt.getDay()] + " " + p[2] + "/" + p[1];
+            h += '<tr><td ' + td + '><b>' + lab + '</b></td>';
+            cols.forEach(function (k) {
+              const x = byDay[d][k];
+              if (x && (x.n || x.kd)) { h += '<td ' + td + '><b>' + x.n + '</b> · ' + x.kd.toFixed(0) + ' km</td>'; (sum[k] = sum[k] || { n: 0, kd: 0 }); sum[k].n += x.n; sum[k].kd += x.kd; if (x.n) nd[k] = (nd[k] || 0) + 1; }
+              else h += '<td ' + td + '>–</td>';
+            });
+            h += '</tr>';
+          });
+          h += '<tr><td ' + td + '><b>Totale</b></td>';
+          cols.forEach(function (k) { const x = sum[k] || { n: 0, kd: 0 }; h += '<td ' + td + '><b>' + x.n + '</b> · ' + x.kd.toFixed(0) + ' km</td>'; });
+          h += '</tr><tr><td ' + td + '><b>Media al giorno</b></td>';
+          cols.forEach(function (k) { const x = sum[k] || { n: 0, kd: 0 }, d = nd[k] || 0; h += '<td ' + td + '>' + (d ? '<b>' + (x.n / d).toFixed(1) + '</b> · ' + (x.kd / d).toFixed(0) + ' km' : '–') + '</td>'; });
+          h += '</tr></table><p class="sub" style="margin-top:6px;">La media conta solo i giorni in cui quel giro ha lavorato.</p>';
         }
         h += '<p class="sub" style="margin-top:8px;">Periodo dal ' + from.split("-").reverse().join("/") + '. Le consegne sono contate nel giorno in cui sono state chiuse.</p>';
         const now = new Date();
@@ -3240,7 +3268,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-08-1530";
+    var APP_VER = "2026-12-08-1700";
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

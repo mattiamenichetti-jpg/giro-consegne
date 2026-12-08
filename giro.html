@@ -4353,7 +4353,31 @@
         es.push({ k: nk ? nk : "#" + v, n: nk ? s.name : "", pi: v, u: Date.now() });
         r.p = es; delete r.pi; r.fu = Date.now();
       });
-      renderAll(); floorHide(); showToast("Salvato");
+      renderAll();
+      floorLastPi = v;
+      if (!nameTokens(s.name).length) floorNameBar(); else { floorHide(); showToast("Salvato"); }
+    }
+    var floorLastPi = "";
+    // cliente senza nome: chiedo (facoltativo) il cognome sul campanello, cosi' la prossima volta lo riconosco
+    function floorNameBar() {
+      floorShow('<input type="text" id="floorNm" autocomplete="off" placeholder="Cognome sul campanello" style="flex:1;min-width:0;background:#1e293b;color:#fff;border:1px solid #334155;border-radius:12px;padding:12px;font-size:1rem;"><button type="button" style="flex:0 0 74px;background:#3b82f6;" onclick="floorSaveName()">Salva</button><button type="button" class="x" onclick="floorHide()" aria-label="Salta">✕</button>', 60000);
+      const el = document.getElementById("floorNm");
+      if (el) { el.addEventListener("keydown", function (e) { if (e.key === "Enter") floorSaveName(); }); }
+    }
+    function floorSaveName() {
+      const el = document.getElementById("floorNm");
+      const v = el ? (el.value || "").trim() : "";
+      const s = findStop(floorSid);
+      if (!v || !s) { floorHide(); return; }
+      s.name = v; s.upd = Date.now();
+      infoEdit(s, function (r) {
+        const nk = nameKeyOf(v);
+        const es = floorEntries(r).filter(function (e) { return !(e.k === "#" + floorLastPi && !e.n); });
+        es.push({ k: nk, n: v, pi: floorLastPi, u: Date.now() });
+        r.p = es; delete r.pi; r.fu = Date.now();
+        (r.c || []).forEach(function (c) { if (s.phone && c.t === s.phone && !c.n) { c.n = v; c.u = Date.now(); } });
+      });
+      histRecord(s); saveState(); renderAll(); floorHide(); showToast("Salvato: " + v);
     }
 
     // ---- unione con quello che hanno salvato gli altri telefoni ----

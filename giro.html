@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-08-2050">
+  <meta name="app-version" content="2026-12-08-2100">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -463,7 +463,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-08-2050";
+    var APP_VER = "2026-12-08-2100";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -3727,17 +3727,18 @@
         '<button type="button" class="btn btn-ghost" onclick="closeModal();exportBackup()">💾 Copia di sicurezza archivio</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();importBackup()">📥 Ripristina archivio da file</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();clearClosed()">🧹 Togli le consegne chiuse</button>' +
-        '<button type="button" class="btn btn-danger" onclick="closeModal();clearAll()">🗑 Nuovo giro (cancella tutto)</button></div>',
+        '<button type="button" class="btn btn-danger" onclick="closeModal();clearAll()">🗑 Nuovo giro (svuota la lista)</button></div>',
         [{ label: "Chiudi", cls: "btn-ghost" }]);
     }
     function clearClosed() {
+      forgetClosed(state.stops);
       state.stops = state.stops.filter(function (s) { return s.status === "todo"; });
       saveState(); renderAll();
     }
     function clearAll() {
-      showModal("Nuovo giro", "Cancello le consegne di questo giro. L\'archivio (nomi, telefoni, resoconti) resta salvato. Vuoi continuare?", [
+      showModal("Nuovo giro", "Tolgo le consegne dalla lista. Quelle già fatte restano nel Gestionale, e l\'archivio (nomi, telefoni, resoconti) resta salvato. Vuoi continuare?", [
         { label: "No", cls: "btn-ghost" },
-        { label: "Sì, cancella", cls: "btn-danger", onClick: function () { state.stops = []; state.opt = null; try { window.localStorage.removeItem(TRACK_KEY); const kl = JSON.parse(window.localStorage.getItem("giro_kmloc") || "{}") || {}; delete kl[giroSlug(state.settings.giro) + "|" + dayKey(Date.now())]; window.localStorage.setItem("giro_kmloc", JSON.stringify(kl)); } catch (e) {} saveState(); renderAll(); } }
+        { label: "Sì, svuota la lista", cls: "btn-danger", onClick: function () { forgetClosed(state.stops); state.stops = []; state.opt = null; try { window.localStorage.removeItem(TRACK_KEY); const kl = JSON.parse(window.localStorage.getItem("giro_kmloc") || "{}") || {}; delete kl[giroSlug(state.settings.giro) + "|" + dayKey(Date.now())]; window.localStorage.setItem("giro_kmloc", JSON.stringify(kl)); } catch (e) {} saveState(); renderAll(); } }
       ], true);
     }
 
@@ -3864,6 +3865,22 @@
         return t ? JSON.parse(t) : null;
       } finally { clearTimeout(to); }
     }
+    // Consegne chiuse (fatte / non consegnate) che tolgo dalla lista del telefono con "Nuovo giro" o "Togli chiuse":
+    // restano nel Gestionale (storico e conteggi). Le "dimentico" qui, senza segnarle come cancellate.
+    const HIDDEN_KEY = "giro_hidden_v1";
+    let hiddenUids = {};
+    try { hiddenUids = JSON.parse(window.localStorage.getItem(HIDDEN_KEY) || "{}") || {}; } catch (e) { hiddenUids = {}; }
+    function forgetClosed(list) {
+      const t = dayKey(Date.now()), old = dayKey(Date.now() - 45 * 86400000);
+      list.forEach(function (s) {
+        if (s.status === "todo") return;
+        hiddenUids[s.uid] = t;
+        if (syncMem && syncMem.sent) delete syncMem.sent[s.uid];
+      });
+      Object.keys(hiddenUids).forEach(function (u) { if (hiddenUids[u] < old) delete hiddenUids[u]; });
+      try { window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenUids)); } catch (e) {}
+      syncSave();
+    }
     function stopData(s) {
       const o = {}; Object.keys(s).forEach(function (k) { if (k !== "id" && k !== "upd") o[k] = s[k]; });
       return o;
@@ -3913,6 +3930,7 @@
         const remote = await sbFetch("giro_consegne?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=*&limit=1000");
         let changed = false;
         (remote || []).forEach(function (r) {
+          if (hiddenUids[r.uid]) return;
           const loc = state.stops.find(function (s) { return s.uid === r.uid; });
           if (r.deleted) {
             if (loc) { state.stops = state.stops.filter(function (s) { return s.uid !== r.uid; }); changed = true; }

@@ -462,6 +462,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
+    var APP_VER = "2026-12-08-1515";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -3558,7 +3559,7 @@
         f("Anticipo consentito (minuti)", '<input type="number" id="setEarlyTol" min="0" max="60" value="' + (s.earlyTol != null ? s.earlyTol : 15) + '">') +
         f("Traffico", '<select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso</option></select>') +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button>' +
-        '<p class="sub" style="margin-top:10px;">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza.</p><p class="sub">Versione app: 08/12 ore 14:40</p></details>';
+        '<p class="sub" style="margin-top:10px;">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza.</p><p class="sub">Versione app: ' + APP_VER + '</p></details>';
       showModal("Impostazioni giro", html, [
         { label: "Annulla", cls: "btn-ghost" },
         { label: "Salva", cls: "btn-primary", onClick: saveSettings }
@@ -4472,6 +4473,38 @@
       setTimeout(function () { const el = document.getElementById("codiceIn"); if (el) el.focus(); }, 150);
     }
     setTimeout(function () { codiceCheck(); }, 2500);
+
+    // ==========================================
+    // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub
+    // ==========================================
+    (function () {
+      var FILE = (location.pathname.split("/").pop() || "index.html");
+      function banner(v) {
+        if (document.getElementById("updBar")) return;
+        var b = document.createElement("div");
+        b.id = "updBar";
+        b.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:200;background:#1d4ed8;color:#fff;border-radius:14px;padding:12px 14px;font-weight:800;display:flex;gap:10px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.5);";
+        b.innerHTML = '<span style="flex:1">🔄 Nuova versione disponibile</span><button type="button" style="background:#fff;color:#1d4ed8;border:0;border-radius:10px;padding:9px 14px;font-weight:900;">Aggiorna</button>';
+        b.querySelector("button").onclick = function () { location.replace(location.pathname + "?v=" + encodeURIComponent(v)); };
+        document.body.appendChild(b);
+      }
+      async function chk(auto) {
+        try {
+          var r = await fetch(FILE + "?c=" + Date.now(), { cache: "no-store" });
+          if (!r.ok) return;
+          var t = await r.text();
+          var m = t.match(new RegExp("APP_VER" + ' = "([^"]+)"'));
+          if (!m || m[1] === APP_VER) return;
+          var k = "upd_" + m[1], done = false;
+          try { done = !!window.sessionStorage.getItem(k); window.sessionStorage.setItem(k, "1"); } catch (e) {}
+          if (auto && !done) location.replace(location.pathname + "?v=" + encodeURIComponent(m[1]));
+          else banner(m[1]);
+        } catch (e) {}
+      }
+      setTimeout(function () { chk(true); }, 1500);
+      setInterval(function () { chk(false); }, 5 * 60 * 1000);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) chk(false); });
+    })();
   </script>
 </body>
 </html>

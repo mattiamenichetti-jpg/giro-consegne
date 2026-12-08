@@ -365,6 +365,38 @@
     @keyframes finFall { 0% { transform: translateY(-20px) rotate(0deg); } 100% { transform: translateY(110vh) rotate(720deg); } }
     @keyframes finPop { 0% { transform: scale(0.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
     @keyframes finFade { 0% { opacity: 0; } 100% { opacity: 1; } }
+
+    /* ---- impaginazione semplificata ---- */
+    #brandName { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+    #brandName b { font-size: 1.05rem; }
+    #brandName small { font-size: 0.74rem; color: var(--muted); font-weight: 700; margin-top: 2px; }
+    .brand span:last-child { max-width: 40vw; }
+    .card.sum { padding: 12px 14px; }
+    .sum-main { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.95rem; color: var(--muted); }
+    .sum-main b { font-size: 1.5rem; color: #fff; font-weight: 900; margin-right: 3px; }
+    .sum-main .ok b { color: #6ee7b7; }
+    .sum-main .bad b { color: #fca5a5; }
+    .sum-line { margin-top: 6px; font-size: 0.86rem; color: #cbd5e1; font-weight: 700; }
+    .sum-line.ok { color: #6ee7b7; }
+    .sum-line.warn, .sum-line .warn { color: #fcd34d; }
+    .stop-win2 { font-size: 1.15rem; font-weight: 900; }
+    .stop-top { justify-content: flex-start; }
+    .stop-top .labels-btn { margin-left: auto; }
+    .stop-addr2 { margin-top: 8px; font-size: 1.3rem; font-weight: 900; line-height: 1.2; }
+    .stop-sub { margin-top: 2px; color: #cbd5e1; font-size: 0.92rem; }
+    .stop-meta { margin-top: 4px; color: #64748b; font-size: 0.76rem; font-weight: 700; }
+    .stop-wrong { color: #64748b; text-decoration: none; font-size: 0.8rem; padding: 8px 0 0; }
+    .stop-eta { margin-top: 2px; font-size: 0.86rem; }
+    .stop.compact { padding: 12px 14px; }
+    .stop.compact .stop-addr2 { font-size: 1.1rem; margin-top: 4px; }
+    .stop.compact .stop-win2 { font-size: 1rem; }
+    .stop.compact .stop-sub { font-size: 0.85rem; }
+    .stop.compact .stop-wrong, .stop.compact .stop-visit, .stop.compact .stop-bell { display: none; }
+    .stop-one { display: grid; grid-template-columns: 46px 46px 1fr 46px 46px; gap: 6px; margin-top: 10px; }
+    .stop-one .btn { padding: 10px 0; font-size: 0.9rem; white-space: nowrap; }
+    .stop-actions .btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    details.more { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 10px; }
+    details.more summary { font-weight: 800; color: #93c5fd; cursor: pointer; padding: 6px 0 12px; }
 </style>
 </head>
 <body>
@@ -1461,7 +1493,8 @@
     }
 
     function stopHtml(s, idx, isNext) {
-      const cls = ["stop", stopClass(s), isNext ? "next" : ""].join(" ");
+      const compact = s.status === "todo" && !isNext;
+      const cls = ["stop", stopClass(s), isNext ? "next" : "", compact ? "compact" : ""].join(" ");
       const full = s.labelsTotal > 0 && s.labelsDone >= s.labelsTotal;
       const bell = s.doorbell.length ? '<div class="stop-bell">🔔 Campanello: ' + escapeHtml(s.doorbell.join(", ")) + '</div>' : "";
       let geo = s.geo === "fail" ? '<div class="stop-geo">⚠ Indirizzo non trovato sulla mappa: controllalo (✎)</div>' :
@@ -1473,17 +1506,18 @@
       let h = '<div class="' + cls + '">';
       h += '<div class="stop-top">';
       if (s.status === "todo" && s.rank != null) h += '<span class="tag seq">' + (idx + 1) + '°</span>';
-      if (s.stopNo) h += '<span class="stop-no">[' + escapeHtml(s.stopNo) + ']</span>';
-      if (s.orderId) h += '<span class="stop-order">#' + escapeHtml(s.orderId) + '</span>';
+      h += '<span class="stop-win2">🕒 ' + escapeHtml(windowText(s)) + '</span>';
       if (s.isNew) h += '<span class="tag new">Nuovo</span>';
-      if (s.labelsTotal > 0) {
+      if (s.labelsTotal > 1 || (s.labelsTotal > 0 && s.status === "todo")) {
         h += '<button type="button" class="labels-btn' + (full ? " full" : "") + '" onclick="bumpLabels(' + s.id + ')">' + s.labelsDone + '/' + s.labelsTotal + ' etichette</button>';
       }
       h += '</div>';
-      h += '<div class="stop-win">🕒 ' + escapeHtml(windowText(s)) + '</div>';
       h += etaHtml(s);
-      if (s.name) h += '<div class="stop-name">' + escapeHtml(s.name) + '</div>';
-      h += '<div class="stop-addr">' + escapeHtml(fullAddress(s)) + '</div>';
+      const addrMain = (s.street + (s.civic ? " " + s.civic : "")).trim();
+      const addrSub = [s.name, s.city].filter(Boolean).join(" · ");
+      h += '<div class="stop-addr2">' + escapeHtml(addrMain) + '</div>';
+      if (addrSub) h += '<div class="stop-sub">' + escapeHtml(addrSub) + '</div>';
+      if (!compact && (s.stopNo || s.orderId)) h += '<div class="stop-meta">' + (s.stopNo ? 'Fermata ' + escapeHtml(s.stopNo) : '') + (s.stopNo && s.orderId ? ' · ' : '') + (s.orderId ? 'Ordine ' + escapeHtml(s.orderId) : '') + '</div>';
       if (s.status === "todo") {
         const vis = histVisits(s, s.addedAt + "_" + s.id);
         if (vis.n > 0) {
@@ -1492,18 +1526,25 @@
         }
       }
       h += bell;
-      if (s.phone) h += '<div class="stop-phone"><a href="tel:' + escapeHtml(s.phone) + '">📞 ' + escapeHtml(formatPhone(s.phone)) + '</a></div>';
+      if (s.phone && s.status !== "todo") h += '<div class="stop-phone"><a href="tel:' + escapeHtml(s.phone) + '">📞 ' + escapeHtml(formatPhone(s.phone)) + '</a></div>';
       if (s.note) h += '<div class="stop-note">📝 ' + escapeHtml(s.note) + '</div>';
       h += geo;
-      if (s.status === "todo") {
+      if (s.status === "todo" && compact) {
+        h += '<div class="stop-one">' +
+          '<a class="btn btn-primary" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener" aria-label="Naviga">🧭</a>' +
+          (s.phone ? '<a class="btn btn-ghost" href="tel:' + escapeHtml(s.phone) + '" aria-label="Chiama">📞</a>' : '<button type="button" class="btn btn-ghost" onclick="addPhone(' + s.id + ')" aria-label="Aggiungi numero">📞+</button>') +
+          '<button type="button" class="btn btn-success" onclick="askStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
+          '<button type="button" class="btn btn-ghost" onclick="askStatus(' + s.id + ',\'failed\')" aria-label="Non consegnata">✗</button>' +
+          '<button type="button" class="btn btn-ghost" onclick="editStop(' + s.id + ')" aria-label="Modifica">✎</button></div>';
+      } else if (s.status === "todo") {
         const call = s.phone
-          ? '<a class="btn btn-ghost" href="tel:' + escapeHtml(s.phone) + '">📞 Chiama</a>'
-          : '<button type="button" class="btn btn-ghost" onclick="addPhone(' + s.id + ')">📞 Nessun numero · aggiungi</button>';
+          ? '<a class="btn btn-ghost" href="tel:' + escapeHtml(s.phone) + '">📞 ' + escapeHtml(formatPhone(s.phone)) + '</a>'
+          : '<button type="button" class="btn btn-ghost" onclick="addPhone(' + s.id + ')">📞 Aggiungi numero</button>';
         h += '<div class="stop-actions"><a class="btn btn-primary" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener">🧭 Naviga</a>' + call + '</div>';
         h += '<div class="stop-foot">' +
           '<button type="button" class="btn btn-success" onclick="askStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
           '<button type="button" class="btn btn-ghost" onclick="askStatus(' + s.id + ',\'failed\')">✗ Non consegnata</button>' +
-          '<button type="button" class="btn btn-ghost" onclick="editStop(' + s.id + ')">✎</button></div>';
+          '<button type="button" class="btn btn-ghost" onclick="editStop(' + s.id + ')" aria-label="Modifica">✎</button></div>';
       } else {
         h += '<div class="stop-foot two"><button type="button" class="btn btn-ghost" onclick="setStatus(' + s.id + ',\'todo\')">↩ Rimetti da fare</button>' +
           '<button type="button" class="btn btn-ghost" onclick="editStop(' + s.id + ')">✎</button></div>';
@@ -1512,35 +1553,33 @@
       return h;
     }
 
+    function setBrand(giro, name) {
+      const el = document.getElementById("brandName");
+      el.innerHTML = '<b>' + escapeHtml(giro) + '</b>' + (name ? '<small>' + escapeHtml(name) + '</small>' : '');
+    }
+
     function renderSummary() {
       const todo = state.stops.filter(function (s) { return s.status === "todo"; });
       const done = state.stops.filter(function (s) { return s.status === "done"; });
       const failed = state.stops.filter(function (s) { return s.status === "failed"; });
       const lateN = todo.filter(function (s) { return s.lateBy > 0.5; }).length;
       const noGeo = todo.filter(function (s) { return s.geo === "fail"; }).length;
-      let h = '<div class="card"><h2>Giro di oggi</h2>';
-      h += '<div class="sum-row">';
-      h += '<span class="sum-chip">Da fare ' + todo.length + '</span>';
-      h += '<span class="sum-chip ok">Consegnate ' + done.length + '</span>';
-      if (failed.length) h += '<span class="sum-chip bad">Non consegnate ' + failed.length + '</span>';
-      if (lateN) h += '<span class="sum-chip bad">In ritardo ' + lateN + '</span>';
-      if (noGeo) h += '<span class="sum-chip warn">Senza posizione ' + noGeo + '</span>';
+      let h = '<div class="card sum">';
+      h += '<div class="sum-main"><span><b>' + todo.length + '</b> da fare</span><span class="ok"><b>' + done.length + '</b> fatte</span>';
+      if (failed.length) h += '<span class="bad"><b>' + failed.length + '</b> non cons.</span>';
+      if (lateN) h += '<span class="bad"><b>' + lateN + '</b> in ritardo</span>';
       h += '</div>';
+      if (noGeo) h += '<div class="sum-line warn">⚠ ' + noGeo + ' senza posizione sulla mappa</div>';
       if (state.opt) {
-        h += '<div class="sum-row"><span class="sum-chip">' + (state.opt.km).toFixed(1) + ' km</span>' +
-          '<span class="sum-chip">Guida ' + fmtDuration(state.opt.driveMin) + '</span>' +
-          '<span class="sum-chip">Fine giro ~' + minToStr(state.opt.endT) + '</span>' +
-          '<span class="sum-chip">Distanze ' + escapeHtml(state.opt.source) + '</span></div>';
+        h += '<div class="sum-line">' + (state.opt.km).toFixed(1) + ' km · guida ' + fmtDuration(state.opt.driveMin) + ' · fine ~' + minToStr(state.opt.endT) + (state.opt.source && !/osrm/i.test(state.opt.source) ? ' <span class="warn">(distanze stimate)</span>' : '') + '</div>';
         if (state.opt.saveKm > 0.5 || state.opt.saveMin > 1) {
-          h += '<div class="sum-row"><span class="sum-chip ok">Risparmio ' + (state.opt.saveKm > 0.5 ? "−" + state.opt.saveKm.toFixed(1) + " km" : "") + (state.opt.saveMin > 1 ? " · −" + Math.round(state.opt.saveMin) + " min" : "") + '</span></div>';
+          h += '<div class="sum-line ok">Risparmio ' + (state.opt.saveKm > 0.5 ? "−" + state.opt.saveKm.toFixed(1) + " km" : "") + (state.opt.saveMin > 1 ? (state.opt.saveKm > 0.5 ? " · " : "") + "−" + Math.round(state.opt.saveMin) + " min" : "") + '</div>';
         }
       } else if (todo.length > 1) {
-        h += '<p class="sub" style="margin:10px 0 0;">Premi ⚡ Ottimizza per ordinare il giro: prima le fasce orarie, poi i chilometri.</p>';
+        h += '<div class="sum-line">Premi ⚡ Ottimizza per mettere in ordine il giro.</div>';
       }
       const kp = (typeof kmProgress === "function") ? kmProgress() : null;
-      if (kp && kp.km > 0) {
-        h += '<div class="sum-row"><span class="sum-chip ok">🛣 Fatti ' + kp.km.toFixed(1) + ' km' + (kp.final ? ' (totale giro)' : ' finora') + '</span></div>';
-      }
+      if (kp && kp.km > 0) h += '<div class="sum-line ok">🛣 Fatti ' + kp.km.toFixed(1) + ' km' + (kp.final ? ' · giro finito' : ' finora') + '</div>';
       h += '</div>';
       document.getElementById("summaryBox").innerHTML = h;
     }
@@ -3469,20 +3508,20 @@
     function openSettings() {
       const s = state.settings;
       const sel = function (v, cur) { return v === cur ? " selected" : ""; };
+      const f = function (label, inner) { return '<div class="field"><label>' + label + '</label>' + inner + '</div>'; };
       const html =
-        '<div class="field"><label>Partenza</label><select id="setStart"><option value="depot"' + sel("depot", s.start) + '>Dal magazzino</option><option value="gps"' + sel("gps", s.start) + '>Dalla mia posizione (GPS)</option></select></div>' +
-        '<div class="field"><label>Dove chiudo il giro</label><select id="setEnd"><option value="start"' + sel("start", s.end) + '>Torno dove sono partito (GPS)</option><option value="depot"' + sel("depot", s.end) + '>Torno al magazzino</option><option value="last"' + sel("last", s.end) + '>Finisco all\'ultima consegna</option><option value="custom"' + sel("custom", s.end) + '>In un altro indirizzo</option></select></div>' +
-        '<div class="field"><label>Indirizzo di chiusura (se "altro indirizzo")</label><input type="text" id="setEndAddr" value="' + escapeHtml(s.endCustom ? s.endCustom.label : "") + '" placeholder="Via, civico, città"></div>' +
-        '<div class="grid-2"><div class="field"><label>Orario di partenza</label><input type="time" id="setTime" value="' + escapeHtml(s.startTime || "") + '"></div>' +
-        '<div class="field"><label>Minuti per consegna</label><input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '"></div></div>' +
-        '<div class="field"><label>Nome del giro</label><input type="text" id="setGiro" value="' + escapeHtml(s.giro || "") + '" placeholder="Es. Camion 6"></div>' +
-        '<div class="field"><label>Il tuo nome e cognome (appare sulle posizioni che correggi)</label><input type="text" id="setCourier" value="' + escapeHtml(s.courier || "") + '" placeholder="Es. Mattia Menichetti" autocomplete="name"></div>' +
-        '<div class="field"><label>Priorità del giro</label><select id="setPriority"><option value="fast"' + sel("fast", s.priority || "fast") + '>Finire prima (consigliato)</option><option value="orari"' + sel("orari", s.priority) + '>Evitare le attese davanti ai clienti</option></select></div>' +
-        '<div class="field"><label>Posso consegnare in anticipo fino a (minuti)</label><input type="number" id="setEarlyTol" min="0" max="60" value="' + (s.earlyTol != null ? s.earlyTol : 15) + '"></div>' +
-        '<div class="field"><label>Traffico nei tempi di guida</label><select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole (×1,0)</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale (×1,2)</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso (×1,4)</option></select></div>' +
-        '<div class="field"><label>Magazzino: ' + escapeHtml(s.depot.lat.toFixed(5)) + ', ' + escapeHtml(s.depot.lon.toFixed(5)) + '</label>' +
-        '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button></div>' +
-        '<p class="sub">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza, poi conta la distanza. I tempi tengono conto di traffico, minuti a consegna e colli.</p>';
+        f("Il tuo nome e cognome", '<input type="text" id="setCourier" value="' + escapeHtml(s.courier || "") + '" placeholder="Es. Mattia Menichetti" autocomplete="name">') +
+        f("Giro", '<input type="text" id="setGiro" value="' + escapeHtml(s.giro || "") + '" placeholder="Es. Camion 6">') +
+        f("Priorità del giro", '<select id="setPriority"><option value="fast"' + sel("fast", s.priority || "fast") + '>Finire prima (consigliato)</option><option value="orari"' + sel("orari", s.priority) + '>Evitare le attese davanti ai clienti</option></select>') +
+        f("Parto da", '<select id="setStart"><option value="gps"' + sel("gps", s.start) + '>Dalla mia posizione (GPS)</option><option value="depot"' + sel("depot", s.start) + '>Dal magazzino</option></select>') +
+        f("Chiudo il giro", '<select id="setEnd"><option value="start"' + sel("start", s.end) + '>Dove sono partito</option><option value="depot"' + sel("depot", s.end) + '>Al magazzino</option><option value="last"' + sel("last", s.end) + '>All\'ultima consegna</option><option value="custom"' + sel("custom", s.end) + '>In un altro indirizzo</option></select>') +
+        '<details class="more"' + (s.end === "custom" ? " open" : "") + '><summary>Altre impostazioni</summary>' +
+        f("Indirizzo di chiusura (solo per \"altro indirizzo\")", '<input type="text" id="setEndAddr" value="' + escapeHtml(s.endCustom ? s.endCustom.label : "") + '" placeholder="Via, civico, città">') +
+        '<div class="grid-2">' + f("Orario di partenza", '<input type="time" id="setTime" value="' + escapeHtml(s.startTime || "") + '">') + f("Minuti per consegna", '<input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '">') + '</div>' +
+        f("Anticipo consentito (minuti)", '<input type="number" id="setEarlyTol" min="0" max="60" value="' + (s.earlyTol != null ? s.earlyTol : 15) + '">') +
+        f("Traffico", '<select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso</option></select>') +
+        '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button>' +
+        '<p class="sub" style="margin-top:10px;">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza.</p></details>';
       showModal("Impostazioni giro", html, [
         { label: "Annulla", cls: "btn-ghost" },
         { label: "Salva", cls: "btn-primary", onClick: saveSettings }
@@ -3588,10 +3627,10 @@
             if (!completo && src.name) state.settings.courier = String(src.name);
             saveState();
             const fn = String(src.name || "").trim().split(/\s+/)[0];
-            if (fn && !nome && state.settings.giro) document.getElementById("brandName").textContent = state.settings.giro + " · " + fn;
+            if (fn && !nome && state.settings.giro) setBrand(state.settings.giro, fn);
           }
         } catch (e) {}
-        if (nome) document.getElementById("brandName").textContent = (state.settings.giro ? state.settings.giro + " · " : "Giro di ") + nome;
+        if (nome) setBrand(state.settings.giro || "Giro", nome);
         if (q.get("da") === "baia") {
           document.getElementById("backBaia").classList.remove("hidden");
           showToast("Scansiona le consegne, poi premi ⚡ Ottimizza");

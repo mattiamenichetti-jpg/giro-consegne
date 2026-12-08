@@ -522,7 +522,16 @@
       z-index: 120;
       box-shadow: 0 10px 25px rgba(0,0,0,0.45);
     }
-  </style>
+  
+    /* ---- impaginazione semplificata ---- */
+    @media (max-width: 520px) {
+      .brand { font-size: 0.98rem; }
+      .topbar-actions { gap: 6px; }
+      .topbar-actions .pill-btn { padding: 6px 10px; font-size: 0.78rem; }
+    }
+    .bay-count { white-space: nowrap; flex-shrink: 0; }
+    .bay-banner > div:first-child { min-width: 0; }
+</style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
 <body>
@@ -530,7 +539,7 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-dot"></span>
-      <span>BaiaCarico Live</span>
+      <span>BaiaCarico</span>
     </div>
     <div class="topbar-actions" id="topbarActions"></div>
   </header>
@@ -647,8 +656,8 @@
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="pill-btn" onclick="tryChangeVanOrRoute()">Cambia Furgone / Giro</button>
-            <button type="button" class="pill-btn" onclick="openChangeMyPasswordModal()">🔑 Cambia password</button>
+            <button type="button" class="pill-btn" onclick="tryChangeVanOrRoute()">Cambia furgone/giro</button>
+            <button type="button" class="pill-btn" onclick="openChangeMyPasswordModal()" aria-label="Cambia password" title="Cambia password">🔑</button>
           </div>
         </div>
       </div>
@@ -666,7 +675,7 @@
           </div>
           <button type="button" class="pill-btn" onclick="startGps(true)">Attiva GPS</button>
         </div>
-        <div style="font-size:0.78rem;color:var(--muted);margin-top:6px;">Tieni questa pagina aperta e lo schermo acceso: arrivo, salita e partenza si segnano da soli. I pulsanti restano come riserva.</div>
+        <div style="font-size:0.78rem;color:var(--muted);margin-top:6px;">Tieni la pagina aperta: arrivo, salita e partenza si segnano da soli.</div>
       </div>
 
       <div id="bayStatusBanner" class="bay-banner bay-free">
@@ -2473,7 +2482,7 @@
       };
       setGpsStatus(
         names[zone] +
-        '<span style="color:var(--muted);font-size:0.78rem;"> · ±' + Math.round(acc) + " m · attesa " + Math.round(dW) + " m · carico " + Math.round(dL) + " m</span>"
+        (Math.min(dW, dL) < 1000 ? '<span style="color:var(--muted);font-size:0.78rem;"> · a ' + Math.round(Math.min(dW, dL)) + " m dal punto</span>" : "")
       );
 
       if (zone === gpsLastZone) gpsZoneCount += 1;

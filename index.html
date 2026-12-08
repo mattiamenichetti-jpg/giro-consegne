@@ -531,6 +531,15 @@
     }
     .bay-count { white-space: nowrap; flex-shrink: 0; }
     .bay-banner > div:first-child { min-width: 0; }
+
+    .adm-tabs { display:flex; gap:6px; margin-bottom:12px; position:sticky; top:0; z-index:5; background:var(--bg); padding:4px 0; }
+    .adm-tab { flex:1; padding:12px 6px; border-radius:12px; border:1px solid var(--border); background:var(--card, #1e293b); color:var(--muted); font-weight:800; font-size:0.95rem; cursor:pointer; }
+    .adm-tab.on { background:var(--accent, #3b82f6); border-color:var(--accent, #3b82f6); color:#fff; }
+    .adm-tile { flex:1; background:var(--bg); border:1px solid var(--border); border-radius:14px; padding:12px; text-align:center; }
+    .adm-tile b { display:block; font-size:2rem; line-height:1.1; }
+    .adm-tile span { font-size:0.8rem; color:var(--muted); }
+    details.adm-more { margin-top:14px; border-top:1px solid rgba(255,255,255,0.08); padding-top:8px; }
+    details.adm-more summary { cursor:pointer; font-weight:700; color:var(--muted); padding:6px 0; }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
@@ -759,11 +768,44 @@
 
     <!-- GESTIONALE CAPO -->
     <section id="viewAdminPanel" class="hidden">
+      <div class="adm-tabs">
+        <button type="button" class="adm-tab on" id="admT-res" onclick="admTab('res')">📊 Resoconto</button>
+        <button type="button" class="adm-tab" id="admT-baia" onclick="admTab('baia')">🚐 Baia</button>
+        <button type="button" class="adm-tab" id="admT-imp" onclick="admTab('imp')">⚙ Impostazioni</button>
+      </div>
+
+      <div id="admP-res">
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <h3 style="margin:0;">Consegne e km</h3>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="pill-btn" id="statBtn-day" onclick="loadStats('day')">Oggi</button>
+            <button type="button" class="pill-btn" id="statBtn-week" onclick="loadStats('week')">Settimana</button>
+            <button type="button" class="pill-btn" id="statBtn-month" onclick="loadStats('month')">Mese</button>
+          </div>
+        </div>
+        <div style="margin:2px 0 8px;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button></div>
+        <p class="sub">I km sono una stima lungo le strade.</p>
+        <div id="statsBox" style="overflow-x:auto;"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <h3 style="margin:0;">Orari della giornata</h3>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="pill-btn" onclick="copyReportWhatsApp()">Copia WhatsApp</button>
+            <button type="button" class="pill-btn danger" onclick="adminClearLogs()">Svuota Registro</button>
+          </div>
+        </div>
+        <div id="adminHistoryList"></div>
+      </div>
+      </div>
+      <div id="admP-baia" class="hidden">
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
           <div>
-            <h2>Control Room Banchina</h2>
-            <p class="sub" style="margin-bottom:0;">Gestione emergenze, sblocco mezzi e capienza massima.</p>
+            <h2>Baia di carico</h2>
+            <p class="sub" style="margin-bottom:0;">Quanti furgoni salgono e come liberare la baia.</p>
           </div>
           <button type="button" class="btn btn-danger btn-sm" onclick="adminClearAllBay()">Libera Tutta la Baia</button>
         </div>
@@ -771,7 +813,7 @@
         <div style="margin-top:16px;padding:14px;background:var(--bg);border-radius:12px;border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;">
           <div>
             <strong>Posti Max in Baia</strong>
-            <div style="font-size:0.82rem;color:var(--muted);">Quanti furgoni possono salire contemporaneamente</div>
+            <div style="font-size:0.82rem;color:var(--muted);">Furgoni che possono salire insieme</div>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
             <button type="button" class="pill-btn" onclick="changeCapacity(-1)">−</button>
@@ -782,20 +824,22 @@
       </div>
 
       <div class="card">
-        <h3 style="margin:0 0 8px 0;">Mezzi Attivi & Sblocco Errori</h3>
-        <p class="sub">Sblocca o fai avanzare mezzi bloccati per errore o telefono scarico.</p>
+        <h3 style="margin:0 0 8px 0;">Furgoni in baia ora</h3>
+        <p class="sub">Se uno è rimasto bloccato (telefono scarico), sbloccalo qui.</p>
         <div id="adminActiveList"></div>
       </div>
 
       <div class="card">
-        <h3 style="margin:0 0 8px 0;">Furgoni e Giri Scelti (non ancora partiti)</h3>
-        <p class="sub">Se un corriere ha scelto un furgone o un giro e non lo usa più (telefono spento, errore), liberalo da qui.</p>
+        <h3 style="margin:0 0 8px 0;">Furgoni prenotati</h3>
+        <p class="sub">Se un corriere non usa più il furgone o il giro che ha scelto, liberalo qui.</p>
         <div id="adminClaimsList"></div>
       </div>
 
+      </div>
+      <div id="admP-imp" class="hidden">
       <div class="card">
-        <h3>Gestione Furgoni</h3>
-        <p class="sub">Aggiungi un furgone con lettere e numeri (es. 715 oppure AB12): lo scrivo sempre in maiuscolo. Ogni nuovo furgone riceve un colore ad alto contrasto.</p>
+        <h3>Furgoni</h3>
+        <p class="sub">Aggiungi un furgone (es. 715 o AB12). Tocca la ✕ per toglierlo.</p>
         <div style="display:flex;gap:8px;">
           <input type="text" id="newVanInput" placeholder="Nome furgone (es. 715 o AB12)" maxlength="12" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" />
           <button type="button" class="btn btn-primary btn-sm" onclick="adminAddVan()">Aggiungi</button>
@@ -804,8 +848,8 @@
       </div>
 
       <div class="card">
-        <h3>Gestione Camion / Giri</h3>
-        <p class="sub">Aggiungi o rimuovi le denominazioni dei giri (es. Camion 5, Camion 6, Extra).</p>
+        <h3>Camion (giri)</h3>
+        <p class="sub">Aggiungi un giro (es. Camion 7). Tocca la ✕ per toglierlo.</p>
         <div style="display:flex;gap:8px;">
           <input type="text" id="newRouteInput" placeholder="Es. Camion 7" />
           <button type="button" class="btn btn-primary btn-sm" onclick="adminAddRoute()">Aggiungi</button>
@@ -814,40 +858,17 @@
       </div>
 
       <div class="card">
-        <h3>Gestione Corrieri & Accessi</h3>
-        <p class="sub">Modifica nomi, credenziali o sospendi/riattiva l'accesso dei corrieri.</p>
+        <h3>Corrieri</h3>
+        <p class="sub">Cambia nome o password, oppure sospendi un corriere.</p>
         <div id="adminDriversList"></div>
       </div>
 
       <div class="card">
-        <h3>Sicurezza</h3>
-        <p class="sub">Le password dei corrieri e il PIN sono salvati cifrati: nemmeno tu puoi leggerle, ma puoi reimpostarle.</p>
+        <h3>PIN del Gestionale</h3>
+        <p class="sub">Le password sono nascoste: puoi solo cambiarle.</p>
         <button type="button" class="btn btn-ghost btn-sm" onclick="openChangePinModal()">Cambia PIN Gestionale</button>
       </div>
 
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <h3 style="margin:0;">Consegne e Chilometri</h3>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="pill-btn" id="statBtn-day" onclick="loadStats('day')">Oggi</button>
-            <button type="button" class="pill-btn" id="statBtn-week" onclick="loadStats('week')">Settimana</button>
-            <button type="button" class="pill-btn" id="statBtn-month" onclick="loadStats('month')">Mese</button>
-          </div>
-        </div>
-        <div style="margin:2px 0 8px;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button></div>
-        <p class="sub">Dai giri registrati dall'app Giro. I km fatti crescono a ogni consegna chiusa (stima lungo le strade); i km previsti sono quelli dell'ottimizzazione.</p>
-        <div id="statsBox" style="overflow-x:auto;"></div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <h3 style="margin:0;">Registro Completo Giornata</h3>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="pill-btn" onclick="copyReportWhatsApp()">Copia WhatsApp</button>
-            <button type="button" class="pill-btn danger" onclick="adminClearLogs()">Svuota Registro</button>
-          </div>
-        </div>
-        <div id="adminHistoryList"></div>
       </div>
     </section>
 
@@ -2671,10 +2692,18 @@
     // ==========================================
     // GESTIONALE CAPO
     // ==========================================
+    function admTab(n) {
+      ["res", "baia", "imp"].forEach(function (k) {
+        const p = document.getElementById("admP-" + k), t = document.getElementById("admT-" + k);
+        if (p) p.classList.toggle("hidden", k !== n);
+        if (t) t.classList.toggle("on", k === n);
+      });
+      if (n === "res") loadStats(statsPeriod);
+    }
     function openAdminPanel() {
       showOnlyView("viewAdminPanel");
       renderAdminPanel();
-      loadStats(statsPeriod);
+      admTab("res");
     }
 
 
@@ -2792,11 +2821,13 @@
           vk.forEach(function (v) { h += '<tr><td ' + td + '><b>' + escapeHtml(v) + '</b></td><td ' + td + '><b>' + vans[v].kd.toFixed(1) + '</b></td><td ' + td + '>' + vans[v].km.toFixed(1) + '</td></tr>'; });
           h += '</table>';
         }
+        const hDetail = h;
+        h = '<div style="display:flex;gap:10px;margin:8px 0 4px;"><div class="adm-tile"><b>' + tot.done + '</b><span>consegne fatte</span></div><div class="adm-tile"><b>' + tot.kd.toFixed(0) + '</b><span>km fatti</span></div>' + (tot.failed ? '<div class="adm-tile"><b>' + tot.failed + '</b><span>non consegnate</span></div>' : '') + '</div>';
         // giorno per giorno + medie
         const dayKeys = Object.keys(byDay).sort().reverse();
         const cols = keys.filter(function (k) { return dayKeys.some(function (d) { return byDay[d][k]; }); });
         if (dayKeys.length && cols.length) {
-          h += '<div style="font-weight:700;margin:14px 0 6px;">Giorno per giorno <span style="font-weight:400;color:var(--muted);">(consegne fatte · km)</span></div><table style="width:100%;border-collapse:collapse;font-size:0.85rem;"><tr><th ' + th + '>Giorno</th>';
+          h += '<div style="font-weight:700;margin:14px 0 6px;">Giorno per giorno <span style="font-weight:400;color:var(--muted);">(consegne · km)</span></div><table style="width:100%;border-collapse:collapse;font-size:0.85rem;"><tr><th ' + th + '>Giorno</th>';
           cols.forEach(function (k) { h += '<th ' + th + '>' + escapeHtml(giri[k].name) + '</th>'; });
           h += '</tr>';
           const sum = {}, nd = {};
@@ -2817,6 +2848,8 @@
           cols.forEach(function (k) { const x = sum[k] || { n: 0, kd: 0 }, d = nd[k] || 0; h += '<td ' + td + '>' + (d ? '<b>' + (x.n / d).toFixed(1) + '</b> · ' + (x.kd / d).toFixed(0) + ' km' : '–') + '</td>'; });
           h += '</tr></table><p class="sub" style="margin-top:6px;">La media conta solo i giorni in cui quel giro ha lavorato.</p>';
         }
+        if (!dayKeys.length || !cols.length) h += '<div style="color:var(--muted);margin:12px 0;">Nessuna consegna chiusa in questo periodo.</div>';
+        h += '<details class="adm-more"><summary>Più dettagli (per giro e per furgone)</summary>' + hDetail + '</details>';
         h += '<p class="sub" style="margin-top:8px;">Periodo dal ' + from.split("-").reverse().join("/") + '. Le consegne sono contate nel giorno in cui sono state chiuse.</p>';
         const now = new Date();
         const stamp = String(now.getHours()).padStart(2, "0") + ':' + String(now.getMinutes()).padStart(2, "0") + ':' + String(now.getSeconds()).padStart(2, "0");
@@ -3268,7 +3301,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-08-1700";
+    var APP_VER = "2026-12-08-1720";
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

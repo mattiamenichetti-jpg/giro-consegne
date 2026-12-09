@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0020">
+  <meta name="app-version" content="2026-12-10-0025">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2455,7 +2455,7 @@
         return (head +
           (isAdminList ? '<div class="swipe-row" data-id="' + escapeHtml(l.id) + '"><div class="swipe-bg">🗑 Elimina</div>' : '') +
           '<div class="hl-row' + (isAdminList ? ' swipe-fg' : '') + '">' +
-          '<div class="hl-time">' + escapeHtml(hm) + '<small>' + escapeHtml(sec) + '</small></div>' +
+          '<div class="hl-time">' + escapeHtml(hm) + '</div>' +
           '<div class="hl-dot"></div>' +
           '<div class="hl-body">' +
           '<div class="hl-top"><strong>' + escapeHtml(l.driverName) + '</strong>' + renderVanBadgeHtml(l.vanId, l.route) + '</div>' +
@@ -3766,7 +3766,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0020";
+    var APP_VER = "2026-12-10-0025";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

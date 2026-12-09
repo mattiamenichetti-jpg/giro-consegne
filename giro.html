@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-1540">
+  <meta name="app-version" content="2026-12-09-2000">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -463,7 +463,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-09-1540";
+    var APP_VER = "2026-12-09-2000";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -3115,6 +3115,7 @@
         '<div class="finish-bye">' + bye + ' 🌙</div>' +
         '<div class="grid-2" style="margin-top:14px;"><button type="button" class="btn btn-ghost" onclick="finishToReport()">📊 Resoconto</button><button type="button" class="btn btn-success" onclick="closeFinish()">Chiudi</button></div></div>';
       document.body.appendChild(ov);
+      if (typeof finishProfile === "function") finishProfile();
       if (navigator.vibrate) { try { navigator.vibrate([90, 60, 90, 60, 200]); } catch (e) {} }
     }
 
@@ -3757,6 +3758,7 @@
 
     function openMenu() {
       showModal("Menu", '<div style="display:grid;gap:8px;">' +
+        '<button type="button" class="btn btn-primary" onclick="closeModal();openProfile()">👤 Il mio profilo e le mie statistiche</button>' +
         '<button type="button" class="btn btn-primary" onclick="closeModal();openReport()">📊 Resoconto settimana / mese</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();openLiveText()">📲 Scansione con testo iPhone</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();openScanner(true)">📷 Lettore automatico</button>' +
@@ -3993,7 +3995,10 @@
         try { kl = JSON.parse(window.localStorage.getItem("giro_kmloc") || "{}") || {}; } catch (e) {}
         if (state.opt && state.opt.km > 0) {
           const kk = key + "|" + today;
-          if (!kl[kk] || state.opt.km > kl[kk].km) kl[kk] = { km: state.opt.km, drive: state.opt.driveMin || 0 };
+          // km previsti = ultimo calcolo fatto con lo stesso numero (o piu') di consegne; un ricalcolo con meno consegne (dopo averne chiuse) non li abbassa
+          const nOpt = state.stops.filter(function (s) { return s.day === today && s.geo === "ok"; }).length;
+          const old = kl[kk];
+          if (!old || !(old.km > 0) || nOpt >= (old.n || 0)) kl[kk] = { km: state.opt.km, drive: state.opt.driveMin || 0, n: nOpt, done: old ? old.done : 0 };
           try { window.localStorage.setItem("giro_kmloc", JSON.stringify(kl)); } catch (e) {}
         }
         const kp = kmProgress();
@@ -4010,7 +4015,7 @@
             let ex = null, hasDone = true;
             try { ex = await sbFetch("giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=km_plan,km_done"); }
             catch (e1) { hasDone = false; ex = await sbFetch("giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=km_plan"); }
-            const km = Math.max(+kloc.km || 0, ex && ex[0] ? +ex[0].km_plan : 0);
+            const km = (+kloc.km || 0) > 0 ? +kloc.km : (ex && ex[0] ? +ex[0].km_plan : 0);
             const kd = Math.max(+kloc.done || 0, ex && ex[0] && ex[0].km_done ? +ex[0].km_done : 0);
             const row = {
               giro_key: key, day: today, giro: giro, van: state.settings.van || "", courier: state.settings.courier || "",
@@ -5025,6 +5030,105 @@
     // all'avvio: se manca l'elenco, lo scarico in silenzio (con la rete)
     setTimeout(function () { try { streetsLoad(); streetsFetch(false); } catch (e) {} }, 4000);
     window.addEventListener("online", function () { try { streetsFetch(false); } catch (e) {} });
+    // ==========================================
+    // PROFILO DEL CORRIERE: consegne di oggi / settimana / mese, media, km
+    // ==========================================
+    function pfIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+    async function pfFetchAll(path) {
+      const out = [];
+      for (let off = 0; off < 10000; off += 1000) {
+        const part = await sbFetch(path + "&limit=1000&offset=" + off);
+        if (!part || !part.length) break;
+        Array.prototype.push.apply(out, part);
+        if (part.length < 1000) break;
+      }
+      return out;
+    }
+    async function profileLoad(name) {
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+      const from = monthStart < weekStart ? monthStart : weekStart;
+      const nm = encodeURIComponent(String(name).replace(/[*%,()]/g, " ").trim());
+      const res = await Promise.all([
+        pfFetchAll("giro_consegne?deleted=eq.false&done_by=ilike." + nm + "&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=status,done_at&order=done_at.desc"),
+        sbFetch("giro_km?courier=ilike." + nm + "&day=gte." + pfIso(from) + "&select=day,km_done,km_plan&limit=200")
+      ]);
+      const perDay = {};
+      (res[0] || []).forEach(function (r) {
+        if (!r.done_at) return;
+        const d = pfIso(new Date(r.done_at));
+        const o = perDay[d] = perDay[d] || { done: 0, failed: 0, km: 0 };
+        if (r.status === "done") o.done++; else o.failed++;
+      });
+      (res[1] || []).forEach(function (k) {
+        const o = perDay[k.day] = perDay[k.day] || { done: 0, failed: 0, km: 0 };
+        o.km += +k.km_done || 0;
+      });
+      // le consegne appena chiuse e non ancora arrivate sul server: le conto dal telefono
+      const today = pfIso(now), me = String(name).trim().toLowerCase();
+      const loc = state.stops.filter(function (s) { return s.status !== "todo" && s.doneAt && pfIso(new Date(s.doneAt)) === today && String(s.doneBy || "").trim().toLowerCase() === me; });
+      const ld = loc.filter(function (s) { return s.status === "done"; }).length, lf = loc.length - ld;
+      const t = perDay[today] = perDay[today] || { done: 0, failed: 0, km: 0 };
+      if (ld > t.done) t.done = ld;
+      if (lf > t.failed) t.failed = lf;
+      const kp = (typeof kmProgress === "function") ? kmProgress().km : 0;
+      if (kp > t.km) t.km = kp;
+      const wk = pfIso(weekStart), mo = pfIso(monthStart);
+      const sum = { today: { n: 0, f: 0, km: 0 }, week: { n: 0, f: 0, km: 0 }, month: { n: 0, f: 0, km: 0, days: 0 } };
+      Object.keys(perDay).forEach(function (d) {
+        const o = perDay[d];
+        if (d === today) { sum.today.n += o.done; sum.today.f += o.failed; sum.today.km += o.km; }
+        if (d >= wk) { sum.week.n += o.done; sum.week.f += o.failed; sum.week.km += o.km; }
+        if (d >= mo) { sum.month.n += o.done; sum.month.f += o.failed; sum.month.km += o.km; if (o.done) sum.month.days++; }
+      });
+      return { sum: sum, perDay: perDay, today: today };
+    }
+    function profileHtml(p, name, compact) {
+      const s = p.sum, avg = s.month.days ? s.month.n / s.month.days : 0;
+      const tile = function (v, l) { return '<div style="flex:1;background:#0f172a;border:1px solid #334155;border-radius:12px;padding:10px 6px;text-align:center;"><div style="font-size:1.6rem;font-weight:900;">' + v + '</div><div style="font-size:0.75rem;color:#94a3b8;">' + l + '</div></div>'; };
+      let h = '<div style="display:flex;gap:8px;margin-bottom:8px;">' + tile(s.today.n, "oggi") + tile(s.week.n, "questa settimana") + tile(s.month.n, "questo mese") + '</div>' +
+        '<div style="display:flex;gap:8px;margin-bottom:8px;">' + tile(avg ? avg.toFixed(1) : "–", "media al giorno") + tile(s.month.days, "giorni lavorati") + tile(Math.round(s.month.km), "km fatti nel mese") + '</div>';
+      if (s.month.f) h += '<div class="sub" style="margin-bottom:6px;">Non consegnate nel mese: ' + s.month.f + '</div>';
+      if (!compact) {
+        const days = Object.keys(p.perDay).filter(function (d) { return p.perDay[d].done || p.perDay[d].failed; }).sort().reverse().slice(0, 10);
+        if (days.length) {
+          h += '<div style="font-weight:800;margin:10px 0 4px;">Ultimi giorni</div><div style="display:grid;gap:4px;">' + days.map(function (d) {
+            const o = p.perDay[d], q = d.split("-");
+            const dt = new Date(+q[0], +q[1] - 1, +q[2]);
+            return '<div style="display:flex;justify-content:space-between;background:#0f172a;border-radius:8px;padding:7px 10px;font-size:0.92rem;"><span>' + ["dom", "lun", "mar", "mer", "gio", "ven", "sab"][dt.getDay()] + " " + q[2] + "/" + q[1] + '</span><span><b>' + o.done + '</b> consegne' + (o.failed ? ' · ' + o.failed + ' no' : '') + (o.km ? ' · ' + Math.round(o.km) + ' km' : '') + '</span></div>';
+          }).join("") + '</div>';
+        }
+        h += '<div class="sub" style="margin-top:8px;">I conteggi si basano sulle consegne che segni come fatte con il tuo nome. Settimana da lunedì.</div>';
+      }
+      return h;
+    }
+    async function openProfile() {
+      const name = (state.settings.courier || "").trim();
+      if (!name) {
+        showModal("Il mio profilo", "Scrivi prima il tuo nome e cognome nelle Impostazioni (⚙), così posso contare le tue consegne.", [{ label: "Apri Impostazioni", cls: "btn-primary", onClick: function () { openSettings(); } }, { label: "Chiudi", cls: "btn-ghost" }]);
+        return;
+      }
+      showModal("👤 " + name, '<div id="pfBox" class="sub">Carico le tue statistiche…</div>', [{ label: "Chiudi", cls: "btn-ghost" }]);
+      try {
+        const p = await profileLoad(name);
+        const b = document.getElementById("pfBox"); if (b) { b.className = ""; b.innerHTML = profileHtml(p, name, false); }
+      } catch (e) {
+        const b = document.getElementById("pfBox"); if (b) b.textContent = "Non riesco a leggere le statistiche (serve internet). Riprova tra poco.";
+      }
+    }
+    // a fine giro: aggiungo i totali alla schermata "Ottimo lavoro"
+    async function finishProfile() {
+      const name = (state.settings.courier || "").trim(); if (!name) return;
+      try {
+        const p = await profileLoad(name);
+        const card = document.querySelector("#finishOverlay .finish-card"); if (!card) return;
+        const bye = card.querySelector(".finish-bye"); if (!bye) return;
+        const d = document.createElement("div"); d.style.cssText = "margin-top:10px;text-align:left;";
+        d.innerHTML = profileHtml(p, name, true);
+        bye.parentNode.insertBefore(d, bye);
+      } catch (e) {}
+    }
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

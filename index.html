@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-0950">
+  <meta name="app-version" content="2026-12-09-2000">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2930,6 +2930,62 @@
         }).join("") + '<p class="sub" style="margin-top:6px;">La copia è su questo telefono/computer. Tienine un\'altra con "⬇ Copia" se è importante.</p></details>';
     }
     let statsBusy = false, statsHtml = "";
+    // ---- statistiche per corriere (oggi / settimana / mese), sempre indipendenti dal periodo scelto ----
+    let corrCache = { t: 0, html: "" };
+    async function statGetAll(path) {
+      const out = [];
+      for (let off = 0; off < 20000; off += 1000) {
+        const part = await statGet(path + "&limit=1000&offset=" + off);
+        if (!part || !part.length) break;
+        Array.prototype.push.apply(out, part);
+        if (part.length < 1000) break;
+      }
+      return out;
+    }
+    async function corrGet() {
+      if (corrCache.html && Date.now() - corrCache.t < 60000) return corrCache.html;
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+      const from = monthStart < weekStart ? monthStart : weekStart;
+      const res = await Promise.all([
+        statGetAll("giro_consegne?deleted=eq.false&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=done_by,status,done_at&order=done_at.desc"),
+        statGet("giro_km?day=gte." + statIso(from) + "&select=courier,day,km_done&limit=2000")
+      ]);
+      const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart);
+      const people = {};
+      const get = function (n) {
+        const key = String(n || "").trim().toLowerCase() || "(senza nome)";
+        return people[key] || (people[key] = { name: String(n || "").trim() || "(senza nome)", t: 0, w: 0, m: 0, f: 0, days: {}, km: 0 });
+      };
+      (res[0] || []).forEach(function (r) {
+        if (!r.done_at) return;
+        const p = get(r.done_by), d = statIso(new Date(r.done_at));
+        if (r.status === "failed") { if (d >= mo) p.f++; return; }
+        if (d === today) p.t++;
+        if (d >= wk) p.w++;
+        if (d >= mo) { p.m++; p.days[d] = 1; }
+      });
+      (res[1] || []).forEach(function (k) { if (k.courier && k.day >= mo) get(k.courier).km += +k.km_done || 0; });
+      const list = Object.keys(people).map(function (k) { return people[k]; }).filter(function (p) { return p.m || p.t || p.w || p.km; }).sort(function (a, b) { return b.m - a.m; });
+      const th = 'style="text-align:left;padding:6px 8px;color:var(--muted);font-weight:600;"';
+      const td = 'style="padding:6px 8px;border-top:1px solid rgba(255,255,255,0.08);"';
+      let h = '<div style="font-weight:700;margin:14px 0 6px;">Per corriere <span style="font-weight:400;color:var(--muted);">(consegne fatte)</span></div>';
+      if (!list.length) h += '<div style="color:var(--muted);font-size:0.9rem;">Nessuna consegna chiusa dai corrieri questo mese.</div>';
+      else {
+        h += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Corriere</th><th ' + th + '>Oggi</th><th ' + th + '>Settimana</th><th ' + th + '>Mese</th><th ' + th + '>Media/giorno</th><th ' + th + '>Km mese</th></tr>';
+        let T = { t: 0, w: 0, m: 0 };
+        list.forEach(function (p) {
+          const nd = Object.keys(p.days).length;
+          T.t += p.t; T.w += p.w; T.m += p.m;
+          h += '<tr><td ' + td + '><b>' + escapeHtml(p.name) + '</b></td><td ' + td + '>' + p.t + '</td><td ' + td + '>' + p.w + '</td><td ' + td + '><b>' + p.m + '</b></td><td ' + td + '>' + (nd ? (p.m / nd).toFixed(1) : "–") + '</td><td ' + td + '>' + Math.round(p.km) + '</td></tr>';
+        });
+        h += '<tr><td ' + td + '><b>Totale</b></td><td ' + td + '><b>' + T.t + '</b></td><td ' + td + '><b>' + T.w + '</b></td><td ' + td + '><b>' + T.m + '</b></td><td ' + td + '></td><td ' + td + '></td></tr></table></div>';
+        h += '<p class="sub" style="margin-top:6px;">Il nome è quello scritto nelle Impostazioni di Giro. Settimana da lunedì, mese dal 1°. La media conta solo i giorni lavorati.</p>';
+      }
+      corrCache = { t: Date.now(), html: h };
+      return h;
+    }
     async function loadStats(period, silent) {
       if (statsBusy) return;
       statsBusy = true;
@@ -2949,6 +3005,7 @@
           statGet("giro_km?day=gte." + from + "&select=*")
         ]);
         const cnt = res[0] || [], kms = res[1] || [];
+        let corrH = ""; try { corrH = await corrGet(); } catch (e) { corrH = ""; }
         const giri = {};
         (appState.routes || []).forEach(function (r) { giri[r.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")] = { name: r, done: 0, failed: 0, todo: 0, km: 0, kd: 0 }; });
         const byDay = {};
@@ -2986,6 +3043,7 @@
         }
         const hDetail = h;
         h = '<div style="display:flex;gap:10px;margin:8px 0 4px;"><div class="adm-tile"><b>' + tot.done + '</b><span>consegne fatte</span></div><div class="adm-tile"><b>' + tot.kd.toFixed(0) + '</b><span>km fatti</span></div>' + (tot.failed ? '<div class="adm-tile"><b>' + tot.failed + '</b><span>non consegnate</span></div>' : '') + '</div>';
+        h += corrH;
         // giorno per giorno + medie
         const dayKeys = Object.keys(byDay).sort().reverse();
         const cols = keys.filter(function (k) { return dayKeys.some(function (d) { return byDay[d][k]; }); });
@@ -3464,7 +3522,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-09-0950";
+    var APP_VER = "2026-12-09-2000";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

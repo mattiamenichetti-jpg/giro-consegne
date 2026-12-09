@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2150">
+  <meta name="app-version" content="2026-12-09-2210">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -568,6 +568,50 @@
     .adm-tile span { font-size:0.8rem; color:var(--muted); }
     details.adm-more { margin-top:14px; border-top:1px solid rgba(255,255,255,0.08); padding-top:8px; }
     details.adm-more summary { cursor:pointer; font-weight:700; color:var(--muted); padding:6px 0; }
+
+    /* =====================================================
+       NUOVO ASPETTO (skin): colori, forme, tocchi piu' comodi
+       ===================================================== */
+    :root {
+      --bg: #0a0f1f;
+      --surface: #131a2e;
+      --surface-2: #1b2440;
+      --border: rgba(255,255,255,0.09);
+      --muted: #8b98b8;
+      --primary: #4f8cff;
+      --accent: #4f8cff;
+      --card: #131a2e;
+      --radius: 20px;
+    }
+    body { background: var(--bg); }
+    .topbar { background: rgba(10,15,31,0.78); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-bottom: 1px solid var(--border); }
+    .brand { font-size: 1.05rem; font-weight: 900; letter-spacing: -0.01em; }
+    .pill-btn { min-height: 38px; transition: transform .12s, background .12s; }
+    .pill-btn:active { transform: scale(0.94); }
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0.02)), var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 28px rgba(0,0,0,.28); }
+    .btn { min-height: 48px; border-radius: 14px; font-weight: 800; transition: transform .12s, filter .12s; }
+    .btn:active { transform: scale(0.97); filter: brightness(1.08); }
+    .btn-primary { background: linear-gradient(135deg, #4f8cff, #6d6bff); box-shadow: 0 6px 16px rgba(79,140,255,.28); }
+    .btn-success { background: linear-gradient(135deg, #34d399, #10b981); box-shadow: 0 6px 16px rgba(16,185,129,.25); }
+    .btn-danger { background: linear-gradient(135deg, #f87171, #ef4444); }
+    .btn-ghost { background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
+    input[type="text"], input[type="password"], input[type="number"], select, textarea { background: rgba(0,0,0,.28); border: 1px solid var(--border); border-radius: 14px; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,140,255,.22); }
+    .step-btn { border-radius: 20px; }
+    .live-item { border-radius: 18px; }
+    .modal-backdrop { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); background: rgba(3,6,18,.78); }
+    .modal-box { background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02)), #121a30; border: 1px solid var(--border); border-radius: 26px; box-shadow: 0 30px 70px rgba(0,0,0,.6); }
+    /* Gestionale: schede e tessere piu' chiare */
+    .adm-tabs { background: rgba(10,15,31,.9); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); padding: 8px 0; gap: 8px; }
+    .adm-tab { border-radius: 16px; background: rgba(255,255,255,.06); min-height: 46px; transition: background .2s; }
+    .adm-tab.on { background: linear-gradient(135deg, #4f8cff, #7c4dff); box-shadow: 0 6px 18px rgba(88,80,255,.35); }
+    .adm-tile { background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02)); border-radius: 20px; padding: 16px 10px; }
+    .adm-tile b { font-size: 2.3rem; font-weight: 900; letter-spacing: -0.03em; }
+    #statsBox table { border-radius: 14px; overflow: hidden; }
+    #statsBox tr:nth-child(even) td { background: rgba(255,255,255,.025); }
+    #statsBox th { font-size: .72rem !important; text-transform: uppercase; letter-spacing: .06em; }
+    #statsBox td b { font-weight: 900; }
+    body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1200px 600px at 50% -200px, #1a2550 0%, rgba(10,15,31,0) 60%); }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
 </head>
@@ -3541,7 +3585,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-09-2150";
+    var APP_VER = "2026-12-09-2210";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

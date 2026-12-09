@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2150">
+  <meta name="app-version" content="2026-12-09-2210">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -404,6 +404,109 @@
     details.more { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 10px; }
     details.more summary { font-weight: 800; color: #93c5fd; cursor: pointer; padding: 6px 0 12px; }
     #floorBar select { flex: 1; background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 12px; padding: 12px 8px; font-weight: 800; font-size: 1rem; }
+
+    /* =====================================================
+       NUOVO ASPETTO (skin): colori, forme, tocchi piu' comodi
+       ===================================================== */
+    :root {
+      --bg: #0a0f1f;
+      --surface: #131a2e;
+      --surface-2: #1b2440;
+      --border: rgba(255,255,255,0.09);
+      --muted: #8b98b8;
+      --primary: #4f8cff;
+      --accent2: #8b5cf6;
+      --radius: 20px;
+    }
+    body { background: var(--bg); letter-spacing: 0.005em; }
+    .topbar { background: rgba(10,15,31,0.78); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-bottom: 1px solid var(--border); }
+    .brand { font-size: 1.05rem; font-weight: 900; letter-spacing: -0.01em; }
+    .brand-dot { background: linear-gradient(135deg, #34d399, #4f8cff); box-shadow: 0 0 14px rgba(79,140,255,.7); }
+    .pill-btn { background: var(--surface); border: 1px solid var(--border); padding: 9px 13px; font-size: 0.86rem; transition: transform .12s, background .12s; min-height: 38px; }
+    .pill-btn:active { transform: scale(0.94); background: var(--surface-2); }
+    .pill-btn.primary { background: linear-gradient(135deg, rgba(79,140,255,.25), rgba(139,92,246,.22)); border-color: rgba(120,150,255,.55); color: #c7d7ff; }
+    .container { padding: 14px 14px calc(104px + env(safe-area-inset-bottom)); }
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0.02)), var(--surface); border: 1px solid var(--border); box-shadow: 0 8px 28px rgba(0,0,0,.28); border-radius: var(--radius); }
+    .btn { min-height: 48px; border-radius: 14px; font-weight: 800; letter-spacing: 0.005em; transition: transform .12s, filter .12s; }
+    .btn:active { transform: scale(0.97); filter: brightness(1.08); }
+    .btn-primary { background: linear-gradient(135deg, #4f8cff, #6d6bff); color: #fff; box-shadow: 0 6px 16px rgba(79,140,255,.28); }
+    .btn-success { background: linear-gradient(135deg, #34d399, #10b981); color: #03261a; box-shadow: 0 6px 16px rgba(16,185,129,.25); }
+    .btn-warning { background: linear-gradient(135deg, #fbbf24, #f59e0b); }
+    .btn-danger { background: linear-gradient(135deg, #f87171, #ef4444); }
+    .btn-ghost { background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
+    .btn-sm { min-height: 40px; }
+    input[type="text"], input[type="time"], input[type="number"], input[type="tel"], select, textarea { background: rgba(0,0,0,.28); border: 1px solid var(--border); border-radius: 14px; padding: 13px 14px; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,140,255,.22); }
+    .field label { letter-spacing: .08em; }
+    .section-title { margin: 22px 4px 10px; font-size: .74rem; letter-spacing: .12em; color: #7e8bb0; }
+    .section-title::after { content: ""; display: block; height: 0; }
+    /* riepilogo con barra di avanzamento */
+    .card.sum { padding: 16px 16px 14px; }
+    .sum-main { gap: 14px; }
+    .sum-main b { font-size: 2rem; font-weight: 900; letter-spacing: -0.03em; }
+    .sum-prog { height: 8px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 12px; }
+    .sum-prog i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #34d399, #4f8cff); transition: width .5s ease; }
+    .sum-prog-l { display: flex; justify-content: space-between; font-size: .72rem; font-weight: 800; color: var(--muted); margin-top: 6px; }
+    /* fermate */
+    .stop { background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.015)), var(--surface); border: 1px solid var(--border); border-left: 1px solid var(--border); border-radius: 20px; padding: 15px 15px 14px; margin-bottom: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.22); position: relative; overflow: hidden; }
+    .stop::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 0 4px 4px 0; background: var(--primary); }
+    .stop.early::before { background: var(--warning); }
+    .stop.late::before { background: var(--danger); }
+    .stop.ok::before, .stop.done::before { background: var(--success); }
+    .stop.failed::before { background: var(--danger); }
+    .stop.next { border-color: rgba(120,150,255,.7); box-shadow: 0 0 0 1px rgba(120,150,255,.55), 0 14px 34px rgba(79,100,255,.28); background: linear-gradient(180deg, rgba(79,140,255,.13), rgba(139,92,246,.05)), var(--surface); }
+    .stop.done { opacity: .5; }
+    .stop-win2 { font-size: 1.05rem; background: rgba(255,255,255,.07); padding: 4px 10px; border-radius: 99px; display: inline-block; }
+    .stop-addr2 { font-size: 1.35rem; letter-spacing: -0.02em; }
+    .stop-one .btn, .stop-actions .btn, .stop-foot .btn { min-height: 46px; border-radius: 14px; }
+    .tag.new { background: linear-gradient(135deg, #4f8cff, #8b5cf6); }
+    .sum-chip { background: rgba(255,255,255,.06); }
+    /* barra in basso: vetro, pulsanti piu' grandi */
+    .bottombar { background: rgba(10,15,31,0.82); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-top: 1px solid var(--border); border-radius: 22px 22px 0 0; padding-top: 10px; gap: 8px; }
+    .bottombar .btn { border-radius: 16px; min-height: 56px; font-size: .74rem; }
+    .bottombar .btn span:first-child { font-size: 1.35rem; }
+    /* finestre */
+    .modal-backdrop { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); background: rgba(3,6,18,.78); }
+    .modal-box { background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02)), #121a30; border: 1px solid var(--border); border-radius: 26px; box-shadow: 0 30px 70px rgba(0,0,0,.6); }
+    .modal-title { font-size: 1.3rem; letter-spacing: -0.02em; }
+    .toast { border-radius: 99px; border: 1px solid var(--border); }
+    #floorBar { background: rgba(13,19,38,.96); border: 1px solid rgba(120,150,255,.6); border-radius: 20px; }
+    #floorBar button { background: rgba(255,255,255,.07); border: 1px solid var(--border); border-radius: 14px; }
+    .empty { padding: 40px 14px; font-size: 1rem; }
+    /* pagina profilo a schermo intero */
+    #pfPage { position: fixed; inset: 0; z-index: 95; background: radial-gradient(900px 420px at 50% -120px, #25308a 0%, var(--bg) 62%) fixed; overflow-y: auto; -webkit-overflow-scrolling: touch; animation: pfIn .22s ease; }
+    @keyframes pfIn { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .pf-top { display: flex; align-items: center; gap: 12px; padding: calc(14px + env(safe-area-inset-top)) 16px 6px; position: sticky; top: 0; z-index: 2; background: rgba(10,15,31,.94); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); padding-bottom: 10px; }
+    .pf-back { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border); background: rgba(255,255,255,.07); color: #fff; font-size: 1.3rem; font-weight: 900; }
+    .pf-av { width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(135deg, #4f8cff, #8b5cf6); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 1rem; }
+    .pf-name { font-weight: 900; font-size: 1.12rem; line-height: 1.15; }
+    .pf-name small { display: block; font-weight: 700; color: var(--muted); font-size: .76rem; margin-top: 2px; }
+    .pf-body { max-width: 560px; margin: 0 auto; padding: 8px 16px calc(40px + env(safe-area-inset-bottom)); }
+    .pf-seg { display: flex; background: rgba(255,255,255,.07); border-radius: 16px; padding: 4px; margin: 10px 0 14px; }
+    .pf-seg button { flex: 1; border: 0; background: transparent; color: var(--muted); padding: 11px 0; font-weight: 900; font-size: .95rem; border-radius: 12px; transition: background .2s, color .2s; }
+    .pf-seg button.on { background: #fff; color: #0a0f1f; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+    .pf-hero { border-radius: 26px; padding: 22px 20px 18px; background: linear-gradient(135deg, #3b6bff 0%, #7c4dff 60%, #b05cff 100%); box-shadow: 0 18px 40px rgba(88,80,255,.38); position: relative; overflow: hidden; }
+    .pf-hero::after { content: ""; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: rgba(255,255,255,.12); }
+    .pf-hero .k { font-size: .82rem; font-weight: 800; opacity: .9; letter-spacing: .02em; }
+    .pf-hero .big { font-size: 4.4rem; font-weight: 900; letter-spacing: -0.05em; line-height: 1; margin: 6px 0 2px; }
+    .pf-hero .u { font-size: 1rem; font-weight: 800; opacity: .95; }
+    .pf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .pf-stat { background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02)), var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 14px 16px; }
+    .pf-stat b { display: block; font-size: 1.9rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
+    .pf-stat span { font-size: .78rem; color: var(--muted); font-weight: 700; }
+    .pf-card { background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02)), var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 16px; margin-top: 12px; }
+    .pf-card h4 { margin: 0 0 12px; font-size: .95rem; font-weight: 900; }
+    .pf-bars { display: flex; align-items: flex-end; gap: 8px; height: 130px; }
+    .pf-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 5px; }
+    .pf-bar i { display: block; width: 100%; border-radius: 10px 10px 4px 4px; background: linear-gradient(180deg, #6f9bff, #7c4dff); min-height: 4px; transition: height .5s ease; }
+    .pf-bar i.z { background: rgba(255,255,255,.1); }
+    .pf-bar em { font-style: normal; font-size: .72rem; font-weight: 900; }
+    .pf-bar u { text-decoration: none; font-size: .68rem; color: var(--muted); font-weight: 800; }
+    .pf-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 2px; border-top: 1px solid var(--border); font-size: .95rem; }
+    .pf-row:first-of-type { border-top: 0; }
+    .pf-row b { font-weight: 900; }
+    .pf-note { color: var(--muted); font-size: .78rem; line-height: 1.45; margin: 14px 4px 0; }
+    body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1200px 600px at 50% -200px, #1a2550 0%, rgba(10,15,31,0) 60%); }
 </style>
 </head>
 <body>
@@ -463,7 +566,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-09-2150";
+    var APP_VER = "2026-12-09-2210";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1665,6 +1768,10 @@
       if (failed.length) h += '<span class="bad"><b>' + failed.length + '</b> non cons.</span>';
       if (lateN) h += '<span class="bad"><b>' + lateN + '</b> in ritardo</span>';
       h += '</div>';
+      if (state.stops.length) {
+        const cl = done.length + failed.length, pc = Math.round(100 * cl / state.stops.length);
+        h += '<div class="sum-prog"><i style="width:' + pc + '%"></i></div><div class="sum-prog-l"><span>' + cl + ' di ' + state.stops.length + ' chiuse</span><span>' + pc + '%</span></div>';
+      }
       if (noGeo) h += '<div class="sum-line warn">⚠ ' + noGeo + ' senza posizione sulla mappa</div>';
       if (state.opt) {
         h += '<div class="sum-line">' + (state.opt.km).toFixed(1) + ' km · guida ' + fmtDuration(state.opt.driveMin) + ' · fine ~' + minToStr(state.opt.endT) + (state.opt.source && !/osrm/i.test(state.opt.source) ? ' <span class="warn">(distanze stimate)</span>' : '') + '</div>';
@@ -5159,18 +5266,65 @@
       }
       return h;
     }
+    var pfData = null, pfPeriod = "month", pfNameCur = "";
+    function pfClose() { const e = document.getElementById("pfPage"); if (e) e.remove(); document.body.style.overflow = ""; }
+    function pfSet(per) { pfPeriod = per; pfRender(); }
+    function pfRender() {
+      const el = document.getElementById("pfBody"); if (!el || !pfData) return;
+      const p = pfData, s = p.sum, per = pfPeriod, cur = s[per === "day" ? "today" : per === "week" ? "week" : "month"];
+      const perTxt = per === "day" ? "oggi" : per === "week" ? "in questa settimana" : "in questo mese";
+      // ultimi 7 giorni per il grafico
+      const days = [];
+      for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(d); }
+      const vals = days.map(function (d) { const o = p.perDay[pfIso(d)]; return o ? o.fl : 0; });
+      const mx = Math.max.apply(null, vals.concat([1]));
+      const bars = days.map(function (d, i) {
+        const hh = vals[i] ? Math.max(8, Math.round(100 * vals[i] / mx)) : 4;
+        return '<div class="pf-bar"><em>' + (vals[i] || "") + '</em><i class="' + (vals[i] ? "" : "z") + '" style="height:' + hh + '%"></i><u>' + ["D", "L", "M", "M", "G", "V", "S"][d.getDay()] + '</u></div>';
+      }).join("");
+      const avgDay = s.month.days ? s.month.n / s.month.days : 0;
+      const avgFl = s.month.days ? s.month.fl / s.month.days : 0;
+      const list = Object.keys(p.perDay).filter(function (d) { return p.perDay[d].done || p.perDay[d].failed; }).sort().reverse().slice(0, 14);
+      const rows = list.map(function (d) {
+        const o = p.perDay[d], q = d.split("-"), dt = new Date(+q[0], +q[1] - 1, +q[2]);
+        return '<div class="pf-row"><span><b>' + ["dom", "lun", "mar", "mer", "gio", "ven", "sab"][dt.getDay()] + " " + q[2] + "/" + q[1] + '</b><br><span style="color:var(--muted);font-size:.78rem;">' + o.done + ' consegne' + (o.st ? " · " + o.st + " con scale" : "") + (o.km ? " · " + Math.round(o.km) + " km" : "") + '</span></span><span style="font-size:1.3rem;font-weight:900;">' + (o.fl ? o.fl + ' <small style="font-size:.7rem;color:var(--muted);">piani</small>' : '<span style="color:var(--muted);">–</span>') + '</span></div>';
+      }).join("");
+      el.innerHTML =
+        '<div class="pf-seg">' + [["day", "Oggi"], ["week", "Settimana"], ["month", "Mese"]].map(function (x) { return '<button type="button" class="' + (per === x[0] ? "on" : "") + '" onclick="pfSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join("") + '</div>' +
+        '<div class="pf-hero"><div class="k">🪜 PIANI FATTI A PIEDI</div><div class="big">' + cur.fl + '</div><div class="u">' + perTxt + ' · senza ascensore</div></div>' +
+        '<div class="pf-grid">' +
+          '<div class="pf-stat"><b>' + cur.st + '</b><span>consegne con le scale</span></div>' +
+          '<div class="pf-stat"><b>' + cur.n + '</b><span>consegne totali</span></div>' +
+          '<div class="pf-stat"><b>' + Math.round(cur.km) + '</b><span>km fatti</span></div>' +
+          '<div class="pf-stat"><b>' + (cur.st ? (cur.fl / cur.st).toFixed(1) : "–") + '</b><span>piani per consegna</span></div>' +
+        '</div>' +
+        '<div class="pf-card"><h4>Piani a piedi negli ultimi 7 giorni</h4><div class="pf-bars">' + bars + '</div></div>' +
+        '<div class="pf-card"><h4>Le tue medie (mese)</h4>' +
+          '<div class="pf-row"><span>Consegne al giorno</span><b>' + (avgDay ? avgDay.toFixed(1) : "–") + '</b></div>' +
+          '<div class="pf-row"><span>Piani a piedi al giorno</span><b>' + (avgFl ? avgFl.toFixed(1) : "–") + '</b></div>' +
+          '<div class="pf-row"><span>Giorni lavorati</span><b>' + s.month.days + '</b></div>' +
+          (s.month.f ? '<div class="pf-row"><span>Non consegnate</span><b>' + s.month.f + '</b></div>' : '') +
+        '</div>' +
+        (rows ? '<div class="pf-card"><h4>Giorno per giorno</h4>' + rows + '</div>' : '') +
+        '<div class="pf-note">Contano solo le consegne dove hai segnato il piano e “Scale” (senza ascensore). Piano terra e ascensore non contano. “4° o più” vale 4. La settimana parte da lunedì.</div>';
+    }
     async function openProfile() {
       const name = (state.settings.courier || "").trim();
       if (!name) {
         showModal("Il mio profilo", "Scrivi prima il tuo nome e cognome nelle Impostazioni (⚙), così posso contare le tue consegne.", [{ label: "Apri Impostazioni", cls: "btn-primary", onClick: function () { openSettings(); } }, { label: "Chiudi", cls: "btn-ghost" }]);
         return;
       }
-      showModal("👤 " + name, '<div id="pfBox" class="sub">Carico le tue statistiche…</div>', [{ label: "Chiudi", cls: "btn-ghost" }]);
+      pfClose();
+      const ini = name.split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join("");
+      const pg = document.createElement("div"); pg.id = "pfPage";
+      pg.innerHTML = '<div class="pf-top"><button type="button" class="pf-back" onclick="pfClose()" aria-label="Indietro">←</button><div class="pf-av">' + escapeHtml(ini) + '</div><div class="pf-name">' + escapeHtml(name) + '<small>Le tue statistiche</small></div></div>' +
+        '<div class="pf-body" id="pfBody"><div class="pf-note" style="text-align:center;padding:40px 0;">Carico le tue statistiche…</div></div>';
+      document.body.appendChild(pg); document.body.style.overflow = "hidden";
       try {
-        const p = await profileLoad(name);
-        const b = document.getElementById("pfBox"); if (b) { b.className = ""; b.innerHTML = profileHtml(p, name, false); }
+        pfData = await profileLoad(name); pfNameCur = name;
+        pfRender();
       } catch (e) {
-        const b = document.getElementById("pfBox"); if (b) b.textContent = "Non riesco a leggere le statistiche (serve internet). Riprova tra poco.";
+        const b = document.getElementById("pfBody"); if (b) b.innerHTML = '<div class="pf-note" style="text-align:center;padding:40px 0;">Non riesco a leggere le statistiche (serve internet).<br>Riprova tra poco.</div>';
       }
     }
     // a fine giro: aggiungo i totali alla schermata "Ottimo lavoro"

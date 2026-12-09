@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0045">
+  <meta name="app-version" content="2026-12-10-0050">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0045";
+    var APP_VER = "2026-12-10-0050";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2017,7 +2017,7 @@
         if (kind === "pi") { const f = probe.street ? floorFor(probe) : null; cur = c.piIn || (f && f.pis.length === 1 ? f.pis[0] : ""); }
         else { const r = probe.street ? infoRec(probe) : null; cur = c.asIn || (r && r.as) || ""; }
       } catch (e) {}
-      const opts = kind === "pi" ? [["", "—"], ["PT", "Piano terra"], ["1", "1°"], ["2", "2°"], ["3", "3°"], ["4", "4°"], ["4+", "5° o più"]] : [["", "Non so"], ["si", "Sì"], ["no", "No"]];
+      const opts = kind === "pi" ? [["", "—"], ["PT", "Piano terra"]].concat(Array.from({ length: 14 }, function (_, k) { return [String(k + 1), (k + 1) + "° piano"]; })).concat([["15+", "15° piano o più"]]) : [["", "Non so"], ["si", "Sì"], ["no", "No"]];
       return '<select id="' + id + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select>';
     }
     function floorApplyCard(s, c) {
@@ -4666,7 +4666,7 @@
       if (r && r.pi && !out.some(function (e) { return e.pi === r.pi; })) out.push({ k: "#" + r.pi, n: "", pi: r.pi, u: r.fu || 0 });   // vecchio formato
       return out;
     }
-    function floorPiText(pi) { return pi === "PT" ? "piano terra" : pi === "4+" ? "4° piano o più" : pi + "° piano"; }
+    function floorPiText(pi) { return pi === "PT" ? "piano terra" : pi === "4+" ? "4° piano o più" : pi === "15+" ? "15° piano o più" : pi + "° piano"; }
     // piano per questo cliente: esatto se il nome combacia, altrimenti i piani gia' visti (incerti)
     function floorFor(s) {
       const es = floorEntries(infoRec(s));
@@ -4684,7 +4684,7 @@
       const pt = !!(f && f.exact && f.pis[0] === "PT");   // al piano terra l'ascensore non serve
       const a = pt ? "" : r && r.as === "si" ? "con ascensore" : r && r.as === "no" ? "senza ascensore" : "";
       let p = "";
-      if (f) p = f.exact || f.pis.length === 1 ? (f.exact ? "" : "di solito ") + floorPiText(f.pis[0]) : "piani visti: " + f.pis.map(function (x) { return x === "PT" || x === "4+" ? x : x + "°"; }).join(" · ");
+      if (f) p = f.exact || f.pis.length === 1 ? (f.exact ? "" : "di solito ") + floorPiText(f.pis[0]) : "piani visti: " + f.pis.map(function (x) { return x === "PT" || x === "4+" || x === "15+" ? x : x + "°"; }).join(" · ");
       if (!a && !p) return "";
       return (pt ? "🏢 " : r && r.as === "no" ? "🪜 " : r && r.as === "si" ? "🛗 " : "🏢 ") + [p, a].filter(Boolean).join(" · ");
     }
@@ -5487,7 +5487,7 @@
     // PROFILO DEL CORRIERE: consegne, scale (piani fatti a piedi), km
     // ==========================================
     function pfIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
-    function pfFloorNum(pi) { return pi === "PT" ? 0 : pi === "4+" ? 4 : (parseInt(pi, 10) || 0); }
+    function pfFloorNum(pi) { return pi === "PT" ? 0 : pi === "4+" ? 4 : pi === "15+" ? 15 : (parseInt(pi, 10) || 0); }
     async function pfFetchAll(path) {
       const out = [];
       for (let off = 0; off < 10000; off += 1000) {

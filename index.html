@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0045">
+  <meta name="app-version" content="2026-12-10-0050">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3220,7 +3220,7 @@
     let cdData = null, cdPer = "month";
     function cdClose() { const e = document.getElementById("cdPage"); if (e) e.remove(); document.body.style.overflow = ""; }
     function cdSet(p) { cdPer = p; cdRender(); }
-    function cdFloor(pi) { return pi === "PT" ? 0 : pi === "4+" ? 4 : (parseInt(pi, 10) || 0); }
+    function cdFloor(pi) { return pi === "PT" ? 0 : pi === "4+" ? 4 : pi === "15+" ? 15 : (parseInt(pi, 10) || 0); }
     async function cdLoad(name) {
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -3892,7 +3892,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0045";
+    var APP_VER = "2026-12-10-0050";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

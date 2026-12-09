@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0060">
+  <meta name="app-version" content="2026-12-10-0090">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -620,6 +620,9 @@
     .adm-tabs { background: rgba(10,15,31,.9); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); padding: 8px 0; gap: 8px; }
     .adm-tab { border-radius: 16px; background: rgba(255,255,255,.06); min-height: 46px; transition: background .2s; }
     .adm-tab.on { background: linear-gradient(135deg, #4f8cff, #7c4dff); box-shadow: 0 6px 18px rgba(88,80,255,.35); }
+    .adm-tab { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:8px 2px; font-size:.7rem; line-height:1.1; min-width:0; }
+    .adm-tab span { font-size:1.15rem; }
+    @media (max-width: 360px) { .adm-tabs { gap: 4px !important; } .adm-tab { font-size: .62rem; padding: 8px 1px; } }
     .adm-tile { background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02)); border-radius: 20px; padding: 16px 10px; }
     .adm-tile b { font-size: 2.3rem; font-weight: 900; letter-spacing: -0.03em; }
     #statsBox table { border-radius: 14px; overflow: hidden; }
@@ -892,48 +895,39 @@
     <!-- GESTIONALE CAPO -->
     <section id="viewAdminPanel" class="hidden">
       <div class="adm-tabs">
-        <button type="button" class="adm-tab on" id="admT-res" onclick="admTab('res')">📊 Resoconto</button>
-        <button type="button" class="adm-tab" id="admT-baia" onclick="admTab('baia')">🚐 Baia</button>
-        <button type="button" class="adm-tab" id="admT-imp" onclick="admTab('imp')">⚙ Impostazioni</button>
+        <button type="button" class="adm-tab on" id="admT-oggi" onclick="admTab('oggi')"><span>🏠</span>Oggi</button>
+        <button type="button" class="adm-tab" id="admT-stat" onclick="admTab('stat')"><span>📈</span>Statistiche</button>
+        <button type="button" class="adm-tab" id="admT-baia" onclick="admTab('baia')"><span>🚐</span>Baia</button>
+        <button type="button" class="adm-tab" id="admT-imp" onclick="admTab('imp')"><span>⚙</span>Impostazioni</button>
       </div>
 
-      <div id="admP-res">
+      <div id="admP-oggi">
+      <div id="oggiTiles"></div>
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;"><h3 style="margin:0;">🚚 Furgoni in diretta</h3><span class="sub" style="margin:0;" id="liveStamp"></span></div>
         <div id="liveBox"><div class="sub">Carico…</div></div>
       </div>
 
+      <div class="card"><div id="corrBox"><div class="sub">Carico…</div></div></div>
+      </div>
+
+      <div id="admP-stat" class="hidden">
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <h3 style="margin:0;">Consegne e km</h3>
-          <div style="display:flex;gap:6px;">
+          <h3 style="margin:0;">📈 Consegne e km</h3>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="pill-btn" id="statBtn-day" onclick="loadStats('day')">Oggi</button>
             <button type="button" class="pill-btn" id="statBtn-week" onclick="loadStats('week')">Settimana</button>
             <button type="button" class="pill-btn" id="statBtn-month" onclick="loadStats('month')">Mese</button>
+            <button type="button" class="pill-btn" id="statBtn-year" onclick="loadStats('year')">Anno</button>
           </div>
         </div>
-        <div style="margin:2px 0 8px;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button><button type="button" class="pill-btn danger" onclick="svuotaDati('km')">🧹 Svuota km</button><button type="button" class="pill-btn danger" onclick="svuotaDati('consegne')">🗑 Svuota consegne</button></div>
-        <div id="cestinoBox"></div>
         <p class="sub">I km sono una stima lungo le strade.</p>
         <div id="statsBox" style="overflow-x:auto;"></div>
       </div>
 
-      <div class="card" id="backupCard">
-        <h3 style="margin:0 0 6px;">Copia di sicurezza (Excel)</h3>
-        <p class="sub" id="backupInfo" style="margin:0 0 10px;">Scarica un file Excel con tutte le consegne, i km e lo storico orari.</p>
-        <button type="button" class="btn btn-primary btn-sm" id="backupBtn" style="width:100%;" onclick="backupExcel()">⬇ Scarica copia Excel</button>
       </div>
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <h3 style="margin:0;">Storico orari (tutti i giorni)</h3>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="pill-btn" onclick="copyReportWhatsApp()">Copia WhatsApp</button>
-            <button type="button" class="pill-btn danger" onclick="adminClearLogs()">Svuota Registro</button>
-          </div>
-        </div>
-        <div id="adminHistoryList"></div>
-      </div>
-      </div>
+
       <div id="admP-baia" class="hidden">
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -969,6 +963,16 @@
         <div id="adminClaimsList"></div>
       </div>
 
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <h3 style="margin:0;">Storico orari (tutti i giorni)</h3>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="pill-btn" onclick="copyReportWhatsApp()">Copia WhatsApp</button>
+            <button type="button" class="pill-btn danger" onclick="adminClearLogs()">Svuota Registro</button>
+          </div>
+        </div>
+        <div id="adminHistoryList"></div>
+      </div>
       </div>
       <div id="admP-imp" class="hidden">
       <div class="card">
@@ -1001,6 +1005,15 @@
         <h3>PIN del Gestionale</h3>
         <p class="sub">Le password sono nascoste: puoi solo cambiarle.</p>
         <button type="button" class="btn btn-ghost btn-sm" onclick="openChangePinModal()">Cambia PIN Gestionale</button>
+      </div>
+
+      <div class="card" id="backupCard">
+        <h3 style="margin:0 0 6px;">💾 Dati e copie</h3>
+        <p class="sub" id="backupInfo" style="margin:0 0 10px;">Scarica un file Excel con tutte le consegne, i km e lo storico orari.</p>
+        <button type="button" class="btn btn-primary btn-sm" id="backupBtn" style="width:100%;" onclick="backupExcel()">⬇ Scarica copia Excel</button>
+        <div style="margin:2px 0 8px;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button></div><div class="sub" style="margin:12px 0 6px;color:#fca5a5;">⚠ Zona pericolosa: cancella dati</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><button type="button" class="pill-btn danger" onclick="svuotaDati('km')">🧹 Svuota km</button><button type="button" class="pill-btn danger" onclick="svuotaDati('consegne')">🗑 Svuota consegne</button></div>
+        <div id="cestinoBox"></div>
+        <div id="cestinoBox"></div>
       </div>
 
       </div>
@@ -3005,19 +3018,37 @@
       backupInfoRefresh();
     }
 
+    let admCur = "oggi";
     function admTab(n) {
-      ["res", "baia", "imp"].forEach(function (k) {
+      admCur = n;
+      ["oggi", "stat", "baia", "imp"].forEach(function (k) {
         const p = document.getElementById("admP-" + k), t = document.getElementById("admT-" + k);
         if (p) p.classList.toggle("hidden", k !== n);
         if (t) t.classList.toggle("on", k === n);
       });
-      if (n === "res") { loadStats(statsPeriod); renderCestino(); }
-      if (n === "imp") backupInfoRefresh();
+      if (n === "oggi") { oggiLoad(); liveRender(); liveLoad(); }
+      if (n === "stat") loadStats(statsPeriod);
+      if (n === "baia") renderHistoryList("adminHistoryList");
+      if (n === "imp") { backupInfoRefresh(); renderCestino(); }
+      try { window.scrollTo(0, 0); } catch (e) {}
+    }
+    // scheda "Oggi": consegne di oggi + classifica corrieri
+    async function oggiLoad() {
+      const box = document.getElementById("corrBox"); if (!box) return;
+      try {
+        if (!corrCache.list && !(await codiceVerifica(true))) { box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Serve il codice del team.</div>'; return; }
+        const h = await corrGet();
+        box.innerHTML = h;
+        const list = corrCache.list || [];
+        let n = 0, w = 0; list.forEach(function (c) { n += c.t; if (c.t > 0) w++; });
+        const t = document.getElementById("oggiTiles");
+        if (t) t.innerHTML = '<div style="display:flex;gap:10px;margin:0 0 12px;"><div class="adm-tile"><b>' + n + '</b><span>consegne fatte oggi</span></div><div class="adm-tile"><b>' + w + '</b><span>corrieri al lavoro oggi</span></div></div>';
+      } catch (e) { box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Non riesco a leggere i dati (rete). Riprova.</div>'; }
     }
     function openAdminPanel() {
       showOnlyView("viewAdminPanel");
       renderAdminPanel();
-      admTab("res");
+      admTab("oggi");
     }
 
 
@@ -3030,6 +3061,7 @@
       const d = new Date();
       if (period === "week") d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
       else if (period === "month") d.setDate(1);
+      else if (period === "year") { d.setMonth(0); d.setDate(1); }
       return statIso(d);
     }
     async function statGet(path) {
@@ -3097,7 +3129,7 @@
     }
     function slugGiro(n) { return String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
     function svuotaDati(tipo) {
-      const nomi = { day: "di oggi", week: "di questa settimana", month: "di questo mese" };
+      const nomi = { day: "di oggi", week: "di questa settimana", month: "di questo mese", year: "di quest'anno" };
       const from = statFrom(statsPeriod);
       const isKm = tipo === "km";
       const opts = '<option value="">Tutti i giri</option>' + (appState.routes || []).map(function (r) { return '<option value="' + escapeHtml(slugGiro(r)) + '">' + escapeHtml(r) + '</option>'; }).join("");
@@ -3181,21 +3213,21 @@
     function nameKey(n) {
       return String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).sort().join(" ");
     }
-    function corrSet(p) { corrPeriod = p; statsHtml = ""; loadStats(statsPeriod, true); }
+    function corrSet(p) { corrPeriod = p; oggiLoad(); }
     function corrHtml(list) {
-      const key = corrPeriod === "day" ? "t" : corrPeriod === "week" ? "w" : "m";
+      const key = corrPeriod === "day" ? "t" : corrPeriod === "week" ? "w" : corrPeriod === "year" ? "y" : "m";
       // tutti i corrieri: quelli con consegne nei dati + quelli registrati in BaiaCarico (anche se oggi non hanno ancora fatto nulla)
       const all = list.slice(), seen = {};
       all.forEach(function (p) { seen[nameKey(p.name)] = 1; });
       (appState.drivers || []).forEach(function (d) {
         const n = String(d.name || "").trim(); if (!n || seen[nameKey(n)]) return;
-        seen[nameKey(n)] = 1; all.push({ name: n, t: 0, w: 0, m: 0, days: {}, km: 0 });
+        seen[nameKey(n)] = 1; all.push({ name: n, t: 0, w: 0, m: 0, y: 0, days: {}, dy: {}, km: 0, ky: 0 });
       });
       const rows = all.sort(function (a, b) { return b[key] - a[key] || b.m - a.m || a.name.localeCompare(b.name); });
-      const lab = { day: "oggi", week: "questa settimana", month: "questo mese" }[corrPeriod];
+      const lab = { day: "oggi", week: "questa settimana", month: "questo mese", year: "quest'anno" }[corrPeriod];
       let h = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:16px 0 8px;"><div style="font-weight:800;font-size:1.05rem;">🏆 Classifica corrieri</div>' +
         '<div style="display:flex;gap:4px;background:rgba(255,255,255,.07);border-radius:12px;padding:3px;">' +
-        [["day", "Oggi"], ["week", "Settimana"], ["month", "Mese"]].map(function (x) { return '<button type="button" onclick="corrSet(\'' + x[0] + '\')" style="border:0;border-radius:9px;padding:7px 10px;font-weight:800;font-size:0.8rem;cursor:pointer;background:' + (corrPeriod === x[0] ? '#fff' : 'transparent') + ';color:' + (corrPeriod === x[0] ? '#0a0f1f' : 'var(--muted)') + ';">' + x[1] + '</button>'; }).join("") + '</div></div>';
+        [["day", "Oggi"], ["week", "Sett."], ["month", "Mese"], ["year", "Anno"]].map(function (x) { return '<button type="button" onclick="corrSet(\'' + x[0] + '\')" style="border:0;border-radius:9px;padding:7px 10px;font-weight:800;font-size:0.8rem;cursor:pointer;background:' + (corrPeriod === x[0] ? '#fff' : 'transparent') + ';color:' + (corrPeriod === x[0] ? '#0a0f1f' : 'var(--muted)') + ';">' + x[1] + '</button>'; }).join("") + '</div></div>';
       if (!rows.length) return h + '<div style="color:var(--muted);font-size:0.9rem;">Nessun corriere registrato.</div>';
       const max = Math.max(rows[0][key], 1), medals = ["🥇", "🥈", "🥉"];
       h += rows.map(function (p, i) {
@@ -3206,12 +3238,12 @@
             '<div style="font-size:1.15rem;font-weight:900;">' + p[key] + '</div><div style="font-size:0.66rem;color:var(--muted);font-weight:800;">consegne</div><div style="color:var(--muted);font-size:1.1rem;">›</div></div>';
         }
         const pc = Math.max(6, Math.round(100 * p[key] / max));
-        const nd = Object.keys(p.days).length;
+        const isY = corrPeriod === "year", nd = Object.keys(isY ? p.dy : p.days).length, kmv = isY ? p.ky : p.km;
         return '<div role="button" onclick="cdOpen(\'' + escapeJsStr(p.name) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 12px;margin-bottom:8px;border-radius:16px;background:' + (i === 0 ? 'linear-gradient(135deg,rgba(251,191,36,.18),rgba(251,191,36,.05))' : 'rgba(255,255,255,.045)') + ';border:1px solid ' + (i === 0 ? 'rgba(251,191,36,.45)' : 'var(--border)') + ';">' +
           '<div style="width:34px;text-align:center;font-size:' + (i < 3 ? '1.7rem' : '1.05rem') + ';font-weight:900;color:var(--muted);">' + (i < 3 ? medals[i] : (i + 1) + '°') + '</div>' +
           '<div style="flex:1;min-width:0;"><div style="font-weight:900;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(p.name) + '</div>' +
           '<div style="height:7px;border-radius:99px;background:rgba(255,255,255,.08);margin-top:7px;overflow:hidden;"><div style="height:100%;width:' + pc + '%;border-radius:99px;background:linear-gradient(90deg,#4f8cff,#7c4dff);"></div></div>' +
-          '<div style="font-size:0.72rem;color:var(--muted);font-weight:700;margin-top:5px;">' + (corrPeriod === "month" && nd ? (p.m / nd).toFixed(1) + ' al giorno · ' + nd + ' giorni · ' : '') + Math.round(p.km) + ' km nel mese</div></div>' +
+          '<div style="font-size:0.72rem;color:var(--muted);font-weight:700;margin-top:5px;">' + ((corrPeriod === "month" || isY) && nd ? ((isY ? p.y : p.m) / nd).toFixed(1) + ' al giorno · ' + nd + ' giorni · ' : '') + Math.round(kmv) + (isY ? " km nell'anno" : ' km nel mese') + '</div></div>' +
           '<div style="text-align:right;"><div style="font-size:1.8rem;font-weight:900;letter-spacing:-0.03em;line-height:1;">' + p[key] + '</div><div style="font-size:0.68rem;color:var(--muted);font-weight:800;">consegne</div></div><div style="color:var(--muted);font-size:1.3rem;">›</div></div>';
       }).join("");
       return h + '<p class="sub" style="margin-top:4px;">Tocca un nome per aprire il suo resoconto. In ordine di consegne fatte ' + lab + '. Il nome è quello scritto nelle Impostazioni di Giro.</p>';
@@ -3225,11 +3257,11 @@
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
       const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
-      const from = monthStart < weekStart ? monthStart : weekStart;
+      const from = new Date(now.getFullYear(), 0, 1);
       const nm = encodeURIComponent(String(name).replace(/[*%,()]/g, " ").trim());
       const res = await Promise.all([
         statGetAll("giro_consegne?deleted=eq.false&done_by=ilike." + nm + "&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=status,done_at,pi:data->>pi,stairs:data->>stairs&order=done_at.desc"),
-        statGet("giro_km?courier=ilike." + nm + "&day=gte." + statIso(from) + "&select=day,km_done&limit=300")
+        statGetAll("giro_km?courier=ilike." + nm + "&day=gte." + statIso(from) + "&select=day,km_done&order=day.asc,giro_key.asc")
       ]);
       const mk = function () { return { done: 0, failed: 0, km: 0, st: 0, fl: 0 }; };
       const perDay = {};
@@ -3239,49 +3271,53 @@
         if (r.status === "done") { o.done++; if (String(r.stairs) === "1" || r.stairs === true) { o.st++; o.fl += cdFloor(r.pi); } } else o.failed++;
       });
       (res[1] || []).forEach(function (k) { const o = perDay[k.day] = perDay[k.day] || mk(); o.km += +k.km_done || 0; });
-      const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart);
+      const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart), yr = statIso(from);
       const z = function () { return { n: 0, f: 0, km: 0, st: 0, fl: 0, days: 0 }; };
-      const sum = { day: z(), week: z(), month: z() };
+      const sum = { day: z(), week: z(), month: z(), year: z() };
       const add = function (a, o) { a.n += o.done; a.f += o.failed; a.km += o.km; a.st += o.st; a.fl += o.fl; };
       Object.keys(perDay).forEach(function (d) {
         const o = perDay[d];
         if (d === today) add(sum.day, o);
         if (d >= wk) add(sum.week, o);
         if (d >= mo) { add(sum.month, o); if (o.done) sum.month.days++; }
+        if (d >= yr) { add(sum.year, o); if (o.done) sum.year.days++; }
       });
       return { sum: sum, perDay: perDay };
     }
     function cdRender() {
       const el = document.getElementById("cdBody"); if (!el || !cdData) return;
       const p = cdData, per = cdPer, cur = p.sum[per], s = p.sum;
-      const lab = per === "day" ? "oggi" : per === "week" ? "in questa settimana" : "in questo mese";
+      const lab = per === "day" ? "oggi" : per === "week" ? "in questa settimana" : per === "year" ? "in quest'anno" : "in questo mese";
       const days = [];
       for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(d); }
       const vals = days.map(function (d) { const o = p.perDay[statIso(d)]; return o ? o.done : 0; });
       const mx = Math.max.apply(null, vals.concat([1]));
       const bars = days.map(function (d, i) { const hh = vals[i] ? Math.max(8, Math.round(100 * vals[i] / mx)) : 4; return '<div class="pf-bar"><em>' + (vals[i] || "") + '</em><i class="' + (vals[i] ? "" : "z") + '" style="height:' + hh + '%"></i><u>' + ["D", "L", "M", "M", "G", "V", "S"][d.getDay()] + '</u></div>'; }).join("");
-      const avg = s.month.days ? s.month.n / s.month.days : 0;
+      const avg = per === "year" ? (s.year.days ? s.year.n / s.year.days : 0) : (s.month.days ? s.month.n / s.month.days : 0);
+      const sm = per === "year" ? s.year : s.month;
+      const mv = []; for (let i = 0; i < 12; i++) mv.push(0);
+      Object.keys(p.perDay).forEach(function (d) { const q = d.split("-"); if (+q[0] === new Date().getFullYear()) mv[+q[1] - 1] += p.perDay[d].done; });
       const list = Object.keys(p.perDay).filter(function (d) { return p.perDay[d].done || p.perDay[d].failed; }).sort().reverse().slice(0, 14);
       const rows = list.map(function (d) {
         const o = p.perDay[d], q = d.split("-"), dt = new Date(+q[0], +q[1] - 1, +q[2]);
         return '<div class="pf-row"><span><b>' + ["dom", "lun", "mar", "mer", "gio", "ven", "sab"][dt.getDay()] + " " + q[2] + "/" + q[1] + '</b><br><span style="color:var(--muted);font-size:.78rem;">' + (o.st ? o.st + ' con scale (' + o.fl + ' piani) · ' : '') + (o.km ? Math.round(o.km) + ' km' : '') + '</span></span><span style="font-size:1.3rem;font-weight:900;">' + o.done + ' <small style="font-size:.7rem;color:var(--muted);">consegne</small></span></div>';
       }).join("");
       el.innerHTML =
-        '<div class="pf-seg">' + [["day", "Oggi"], ["week", "Settimana"], ["month", "Mese"]].map(function (x) { return '<button type="button" class="' + (per === x[0] ? "on" : "") + '" onclick="cdSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join("") + '</div>' +
+        '<div class="pf-seg">' + [["day", "Oggi"], ["week", "Sett."], ["month", "Mese"], ["year", "Anno"]].map(function (x) { return '<button type="button" class="' + (per === x[0] ? "on" : "") + '" onclick="cdSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join("") + '</div>' +
         '<div class="pf-hero"><div class="k">📦 CONSEGNE FATTE</div><div class="big">' + cur.n + '</div><div class="u">' + lab + (cur.f ? ' · ' + cur.f + ' non consegnate' : '') + '</div></div>' +
         '<div class="pf-grid">' +
           '<div class="pf-stat"><b>' + Math.round(cur.km) + '</b><span>km fatti</span></div>' +
           '<div class="pf-stat"><b>' + cur.fl + '</b><span>🪜 piani a piedi</span></div>' +
           '<div class="pf-stat"><b>' + cur.st + '</b><span>consegne con le scale</span></div>' +
-          '<div class="pf-stat"><b>' + (avg ? avg.toFixed(1) : "–") + '</b><span>consegne al giorno (mese)</span></div>' +
+          '<div class="pf-stat"><b>' + (avg ? avg.toFixed(1) : "–") + '</b><span>consegne al giorno (' + (per === "year" ? "anno" : "mese") + ')</span></div>' +
         '</div>' +
-        '<div class="pf-card"><h4>Consegne negli ultimi 7 giorni</h4><div class="pf-bars">' + bars + '</div></div>' +
-        '<div class="pf-card"><h4>Mese in breve</h4>' +
-          '<div class="pf-row"><span>Consegne</span><b>' + s.month.n + '</b></div>' +
-          '<div class="pf-row"><span>Giorni lavorati</span><b>' + s.month.days + '</b></div>' +
-          '<div class="pf-row"><span>Km fatti</span><b>' + Math.round(s.month.km) + '</b></div>' +
-          '<div class="pf-row"><span>🪜 Piani a piedi</span><b>' + s.month.fl + '</b></div>' +
-          '<div class="pf-row"><span>Non consegnate</span><b>' + s.month.f + '</b></div></div>' +
+        (per === "year" ? '<div class="pf-card"><h4>Consegne mese per mese</h4>' + monthBarsHtml(mv) + '</div>' : '<div class="pf-card"><h4>Consegne negli ultimi 7 giorni</h4><div class="pf-bars">' + bars + '</div></div>') +
+        '<div class="pf-card"><h4>' + (per === "year" ? "Anno" : "Mese") + ' in breve</h4>' +
+          '<div class="pf-row"><span>Consegne</span><b>' + sm.n + '</b></div>' +
+          '<div class="pf-row"><span>Giorni lavorati</span><b>' + sm.days + '</b></div>' +
+          '<div class="pf-row"><span>Km fatti</span><b>' + Math.round(sm.km) + '</b></div>' +
+          '<div class="pf-row"><span>🪜 Piani a piedi</span><b>' + sm.fl + '</b></div>' +
+          '<div class="pf-row"><span>Non consegnate</span><b>' + sm.f + '</b></div></div>' +
         (rows ? '<div class="pf-card"><h4>Giorno per giorno</h4>' + rows + '</div>' : '') +
         '<div class="pf-note">I piani a piedi contano solo dove il corriere ha segnato piano e “Scale” (senza ascensore). Piano terra e ascensore non contano. Settimana da lunedì.</div>';
     }
@@ -3299,16 +3335,17 @@
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
       const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
-      const from = monthStart < weekStart ? monthStart : weekStart;
+      const yearStart = new Date(now.getFullYear(), 0, 1);
+      const from = yearStart;
       const res = await Promise.all([
         statGetAll("giro_consegne?deleted=eq.false&status=eq.done&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=done_by,done_at&order=done_at.desc"),
-        statGet("giro_km?day=gte." + statIso(from) + "&select=courier,day,km_done&limit=2000")
+        statGetAll("giro_km?day=gte." + statIso(from) + "&select=courier,day,km_done&order=day.asc,giro_key.asc")
       ]);
-      const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart);
+      const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart), yr = statIso(yearStart);
       const people = {};
       const get = function (n) {
         const key = nameKey(n) || "(senza nome)";
-        return people[key] || (people[key] = { name: String(n || "").trim() || "(senza nome)", t: 0, w: 0, m: 0, days: {}, km: 0 });
+        return people[key] || (people[key] = { name: String(n || "").trim() || "(senza nome)", t: 0, w: 0, m: 0, y: 0, days: {}, dy: {}, km: 0, ky: 0 });
       };
       (res[0] || []).forEach(function (r) {
         if (!r.done_at) return;
@@ -3316,17 +3353,140 @@
         if (d === today) p.t++;
         if (d >= wk) p.w++;
         if (d >= mo) { p.m++; p.days[d] = 1; }
+        if (d >= yr) { p.y++; p.dy[d] = 1; }
       });
-      (res[1] || []).forEach(function (k) { if (k.courier && k.day >= mo) get(k.courier).km += +k.km_done || 0; });
+      (res[1] || []).forEach(function (k) { if (!k.courier) return; if (k.day >= mo) get(k.courier).km += +k.km_done || 0; if (k.day >= yr) get(k.courier).ky += +k.km_done || 0; });
       const list = Object.keys(people).map(function (k) { return people[k]; });
       corrCache = { t: Date.now(), list: list };
       return corrHtml(list);
     }
+    // ---- ANNO: mese per mese, mesi di picco e mesi scarichi, giorni della settimana ----
+    const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
+    function monthBarsHtml(vals, kms) {
+      const mx = Math.max.apply(null, vals.concat([1])), now = new Date().getMonth();
+      const used = vals.filter(function (v, i) { return v > 0 && i !== now; });   // il mese in corso e' incompleto
+      const hi = used.length > 1 ? Math.max.apply(null, used) : -1, lo = used.length > 1 ? Math.min.apply(null, used) : -1;
+      return '<div style="display:flex;align-items:flex-end;gap:4px;height:130px;margin:8px 0 4px;">' + vals.map(function (v, i) {
+        const hh = v ? Math.max(6, Math.round(100 * v / mx)) : 3;
+        const col = i !== now && v && v === hi ? "#34d399" : i !== now && v && v === lo ? "#fb923c" : "#6366f1";
+        return '<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;"><em style="font-style:normal;font-size:.62rem;color:var(--muted);font-weight:700;">' + (v || "") + '</em><i style="display:block;width:100%;border-radius:5px 5px 2px 2px;background:' + col + ';height:' + hh + '%;opacity:' + (i === now ? 1 : .85) + ';"></i></div>';
+      }).join("") + '</div><div style="display:flex;gap:4px;">' + MESI.map(function (m) { return '<div style="flex:1;min-width:0;text-align:center;font-size:.62rem;color:var(--muted);font-weight:700;">' + m.slice(0, 3) + '</div>'; }).join("") + '</div>';
+    }
+    function yearHtml(byDay, keys, giri, kms, corr) {
+      const th = 'style="text-align:left;padding:6px 8px;color:var(--muted);font-weight:600;"', td = 'style="padding:6px 8px;border-top:1px solid rgba(255,255,255,0.08);"';
+      const m = []; for (let i = 0; i < 12; i++) m.push({ n: 0, kd: 0, g: {}, days: 0 });
+      const wd = [0, 0, 0, 0, 0, 0, 0], wdn = [0, 0, 0, 0, 0, 0, 0];
+      Object.keys(byDay).forEach(function (d) {
+        const p = d.split("-"), mi = +p[1] - 1, dt = new Date(+p[0], mi, +p[2]); let dn = 0;
+        Object.keys(byDay[d]).forEach(function (k) {
+          const x = byDay[d][k]; m[mi].n += x.n; m[mi].kd += x.kd; dn += x.n;
+          const g = m[mi].g[k] = m[mi].g[k] || { n: 0, kd: 0 }; g.n += x.n; g.kd += x.kd;
+        });
+        if (dn > 0) { m[mi].days++; wd[dt.getDay()] += dn; wdn[dt.getDay()]++; }
+      });
+      const vals = m.map(function (x) { return x.n; });
+      const used = []; vals.forEach(function (v, i) { if (v > 0) used.push(i); });
+      let h = '<div style="font-weight:700;margin:16px 0 4px;">📅 Andamento dell\'anno <span style="font-weight:400;color:var(--muted);">(consegne al mese)</span></div>';
+      if (!used.length) return h + '<div style="color:var(--muted);margin:8px 0;">Ancora nessuna consegna quest\'anno.</div>';
+      h += monthBarsHtml(vals);
+      const curM = new Date().getMonth();
+      const full = used.filter(function (i) { return i !== curM; });   // il mese in corso e' incompleto: non lo confronto
+      if (full.length >= 2) {
+        let mx = full[0], mn = full[0];
+        full.forEach(function (i) { if (vals[i] > vals[mx]) mx = i; if (vals[i] < vals[mn]) mn = i; });
+        h += '<div style="display:flex;gap:8px;margin:10px 0;"><div class="adm-tile"><b style="color:#34d399;">' + MESI[mx].slice(0, 3) + '</b><span>mese di picco · ' + vals[mx] + ' consegne</span></div><div class="adm-tile"><b style="color:#fb923c;">' + MESI[mn].slice(0, 3) + '</b><span>mese più scarico · ' + vals[mn] + ' consegne</span></div></div>';
+      }
+      h += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.88rem;"><tr><th ' + th + '>Mese</th><th ' + th + '>Consegne</th><th ' + th + '>Km</th><th ' + th + '>Al giorno</th></tr>';
+      used.forEach(function (i) {
+        const x = m[i];
+        h += '<tr><td ' + td + '><b>' + MESI[i] + '</b></td><td ' + td + '><b>' + x.n + '</b></td><td ' + td + '>' + x.kd.toFixed(0) + '</td><td ' + td + '>' + (x.days ? (x.n / x.days).toFixed(1) : "–") + '</td></tr>';
+      });
+      h += '</table></div>';
+      // per giro: totale anno e mese migliore
+      const gk = keys.filter(function (k) { return m.some(function (x) { return x.g[k] && x.g[k].n; }); });
+      if (gk.length) {
+        h += '<div style="font-weight:700;margin:14px 0 6px;">Per giro, nell\'anno</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.88rem;"><tr><th ' + th + '>Giro</th><th ' + th + '>Consegne</th><th ' + th + '>Km</th><th ' + th + '>Mese di picco</th></tr>';
+        gk.forEach(function (k) {
+          let tn = 0, tk = 0, bi = -1, bv = 0;
+          m.forEach(function (x, i) { const g = x.g[k]; if (g) { tn += g.n; tk += g.kd; if (g.n > bv) { bv = g.n; bi = i; } } });
+          h += '<tr><td ' + td + '><b>' + escapeHtml(giri[k].name) + '</b></td><td ' + td + '><b>' + tn + '</b></td><td ' + td + '>' + tk.toFixed(0) + '</td><td ' + td + '>' + (bi >= 0 ? MESI[bi].slice(0, 3) + ' (' + bv + ')' : "–") + '</td></tr>';
+        });
+        h += '</table></div>';
+      }
+      // giorni della settimana
+      const names = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"], order = [1, 2, 3, 4, 5, 6, 0];
+      const avgs = order.map(function (d) { return wdn[d] ? wd[d] / wdn[d] : 0; }), amx = Math.max.apply(null, avgs.concat([1]));
+      h += '<div style="font-weight:700;margin:14px 0 6px;">Giorni della settimana <span style="font-weight:400;color:var(--muted);">(media consegne)</span></div>' + order.map(function (d, i) {
+        return '<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:.85rem;"><span style="width:84px;color:var(--muted);font-weight:700;">' + names[d] + '</span><div style="flex:1;height:10px;background:rgba(255,255,255,.07);border-radius:6px;overflow:hidden;"><i style="display:block;height:100%;width:' + Math.round(100 * avgs[i] / amx) + '%;background:#6366f1;"></i></div><b style="width:38px;text-align:right;">' + (avgs[i] ? avgs[i].toFixed(1) : "–") + '</b></div>';
+      }).join("");
+      h += estimateHtml(byDay, keys, giri, kms, corr, m, th, td);
+      return h + '<p class="sub" style="margin-top:8px;">Il mese in corso non entra nel confronto picco / scarico perché è incompleto.</p>';
+    }
+    // ---- STIMA DI FINE ANNO: totale, per giro, per corriere; per i furgoni solo i km ----
+    function estimateHtml(byDay, keys, giri, kms, corr, m, th, td) {
+      const now = new Date(), y = now.getFullYear(), today = statIso(now);
+      const endDay = new Date(y, 11, 31);
+      const dayN = function (iso) { const q = iso.split("-"); return Math.round(new Date(+q[0], +q[1] - 1, +q[2]).getTime() / 86400000); };
+      const tN = dayN(today);
+      const rem = Math.max(0, dayN(statIso(endDay)) - tN);
+      // quanto e' fatto finora e da quando c'e' attivita' (cosi' un corriere o un giro nuovo non viene sottostimato)
+      const est = function (n, first) {
+        if (!first || !n) return { n: n, e: n, el: 0 };
+        const el = Math.max(1, tN - dayN(first) + 1);
+        return { n: n, e: Math.round(n + (n / el) * rem), el: el };
+      };
+      let firstAll = "", tot = 0;
+      const gfirst = {}, gn = {};
+      Object.keys(byDay).sort().forEach(function (d) {
+        keys.forEach(function (k) { const x = byDay[d][k]; if (x && x.n) { gn[k] = (gn[k] || 0) + x.n; if (!gfirst[k]) gfirst[k] = d; tot += x.n; if (!firstAll) firstAll = d; } });
+      });
+      if (!tot) return "";
+      const eAll = est(tot, firstAll);
+      // fascia: ritmo del mese completo piu' lento e piu' veloce
+      const rates = [];
+      for (let i = 0; i < now.getMonth(); i++) { if (m[i].n > 0) rates.push(m[i].n / new Date(y, i + 1, 0).getDate()); }
+      let lo = eAll.e, hi = eAll.e;
+      if (rates.length >= 2) { lo = Math.round(tot + Math.min.apply(null, rates) * rem); hi = Math.round(tot + Math.max.apply(null, rates) * rem); }
+      const few = eAll.el < 60;
+      let h = '<div style="font-weight:700;margin:18px 0 4px;">🔮 Stima di fine anno</div>';
+      h += '<div style="display:flex;gap:8px;margin:6px 0;"><div class="adm-tile"><b>~' + eAll.e + '</b><span>consegne a fine anno (tutti i giri)</span></div><div class="adm-tile"><b>' + tot + '</b><span>fatte finora</span></div></div>';
+      if (hi > lo) h += '<div style="color:var(--muted);font-size:.85rem;margin:2px 0 8px;">Fascia probabile: tra <b style="color:#e2e8f0;">' + lo + '</b> (se il ritmo resta quello dei mesi lenti) e <b style="color:#e2e8f0;">' + hi + '</b> (se resta quello dei mesi di picco).</div>';
+      // per giro
+      const gk = keys.filter(function (k) { return gn[k]; });
+      if (gk.length) {
+        h += '<div style="font-weight:700;margin:12px 0 6px;">Per giro</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.88rem;"><tr><th ' + th + '>Giro</th><th ' + th + '>Fatte</th><th ' + th + '>Stima anno</th></tr>';
+        gk.forEach(function (k) { const e = est(gn[k], gfirst[k]); h += '<tr><td ' + td + '><b>' + escapeHtml(giri[k].name) + '</b></td><td ' + td + '>' + e.n + '</td><td ' + td + '><b>~' + e.e + '</b></td></tr>'; });
+        h += '</table></div>';
+      }
+      // per corriere
+      const cs = (corr || []).filter(function (c) { return c.y > 0; }).sort(function (a, b) { return b.y - a.y; });
+      if (cs.length) {
+        h += '<div style="font-weight:700;margin:12px 0 6px;">Per corriere</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.88rem;"><tr><th ' + th + '>Corriere</th><th ' + th + '>Fatte</th><th ' + th + '>Stima anno</th></tr>';
+        cs.forEach(function (c) { const first = Object.keys(c.dy || {}).sort()[0]; const e = est(c.y, first); h += '<tr><td ' + td + '><b>' + escapeHtml(c.name) + '</b></td><td ' + td + '>' + e.n + '</td><td ' + td + '><b>~' + e.e + '</b></td></tr>'; });
+        h += '</table></div>';
+      }
+      // furgoni: solo km
+      const vans = {};
+      (kms || []).forEach(function (k) {
+        const v = (k.van || "").trim() || "(furgone non indicato)", o = vans[v] = vans[v] || { kd: 0, first: "" };
+        o.kd += +k.km_done || 0; if (k.day && (!o.first || k.day < o.first)) o.first = k.day;
+      });
+      const vk = Object.keys(vans).filter(function (v) { return vans[v].kd > 0; }).sort();
+      if (vk.length) {
+        h += '<div style="font-weight:700;margin:12px 0 6px;">Furgoni <span style="font-weight:400;color:var(--muted);">(solo chilometri fatti)</span></div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.88rem;"><tr><th ' + th + '>Furgone</th><th ' + th + '>Km fatti nell\'anno</th></tr>';
+        vk.forEach(function (v) { h += '<tr><td ' + td + '><b>' + escapeHtml(v) + '</b></td><td ' + td + '><b>' + vans[v].kd.toFixed(1) + '</b></td></tr>'; });
+        h += '</table></div>';
+      }
+      h += '<p class="sub" style="margin-top:8px;">Come la calcolo (solo le consegne): prendo quante consegne fai al giorno, in media, da quando c\'è attività, e le moltiplico per i giorni che mancano a fine anno. I chilometri dei furgoni non sono stimati: sono quelli davvero fatti. Domeniche e festività sono già dentro la media.' + (few ? ' <b style="color:#fcd34d;">Hai ancora pochi dati (meno di 2 mesi): per ora è una stima grossolana.</b>' : '') + ' Non tiene conto delle stagioni: per questo ti do anche la fascia.</p>';
+      return h;
+    }
+
+
     async function loadStats(period, silent) {
       if (statsBusy) return;
       statsBusy = true;
       statsPeriod = period || statsPeriod;
-      ["day", "week", "month"].forEach(function (p) {
+      ["day", "week", "month", "year"].forEach(function (p) {
         const b = document.getElementById("statBtn-" + p);
         if (b) b.style.outline = p === statsPeriod ? "2px solid var(--accent, #3b82f6)" : "none";
       });
@@ -3337,11 +3497,10 @@
         if (!silent && !(await codiceVerifica(true))) { box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Serve il codice del team. Premi Oggi per riprovare.</div>'; statsBusy = false; return; }
         const from = statFrom(statsPeriod);
         const res = await Promise.all([
-          statGet("giro_conteggi?day=gte." + from + "&select=giro_key,giro,status,n,day"),
-          statGet("giro_km?day=gte." + from + "&select=*")
+          statGetAll("giro_conteggi?day=gte." + from + "&select=giro_key,giro,status,n,day&order=day.asc,giro_key.asc,status.asc"),
+          statGetAll("giro_km?day=gte." + from + "&select=*&order=day.asc,giro_key.asc")
         ]);
         const cnt = res[0] || [], kms = res[1] || [];
-        let corrH = ""; try { corrH = await corrGet(); } catch (e) { corrH = ""; }
         const giri = {};
         (appState.routes || []).forEach(function (r) { giri[r.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")] = { name: r, done: 0, failed: 0, todo: 0, km: 0, kd: 0 }; });
         const byDay = {};
@@ -3379,9 +3538,9 @@
         }
         const hDetail = h;
         h = '<div style="display:flex;gap:10px;margin:8px 0 4px;"><div class="adm-tile"><b>' + tot.done + '</b><span>consegne fatte</span></div><div class="adm-tile"><b>' + tot.kd.toFixed(0) + '</b><span>km fatti</span></div>' + (tot.failed ? '<div class="adm-tile"><b>' + tot.failed + '</b><span>non consegnate</span></div>' : '') + '</div>';
-        h += corrH;
+        if (statsPeriod === "year") h += yearHtml(byDay, keys, giri, kms, corrCache.list || []);
         // giorno per giorno + medie
-        const dayKeys = Object.keys(byDay).sort().reverse();
+        const dayKeys = statsPeriod === "year" ? [] : Object.keys(byDay).sort().reverse();
         const cols = keys.filter(function (k) { return dayKeys.some(function (d) { return byDay[d][k]; }); });
         if (dayKeys.length && cols.length) {
           h += '<div style="font-weight:700;margin:14px 0 6px;">Giorno per giorno <span style="font-weight:400;color:var(--muted);">(consegne · km)</span></div><table style="width:100%;border-collapse:collapse;font-size:0.85rem;"><tr><th ' + th + '>Giorno</th>';
@@ -3405,7 +3564,7 @@
           cols.forEach(function (k) { const x = sum[k] || { n: 0, kd: 0 }, d = nd[k] || 0; h += '<td ' + td + '>' + (d ? '<b>' + (x.n / d).toFixed(1) + '</b> · ' + (x.kd / d).toFixed(0) + ' km' : '–') + '</td>'; });
           h += '</tr></table><p class="sub" style="margin-top:6px;">La media conta solo i giorni in cui quel giro ha lavorato.</p>';
         }
-        if (!dayKeys.length || !cols.length) h += '<div style="color:var(--muted);margin:12px 0;">Nessuna consegna chiusa in questo periodo.</div>';
+        if (statsPeriod !== "year" && (!dayKeys.length || !cols.length)) h += '<div style="color:var(--muted);margin:12px 0;">Nessuna consegna chiusa in questo periodo.</div>';
         h += '<details class="adm-more"><summary>Più dettagli (per giro e per furgone)</summary><div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">' + hDetail + '</div></details>';
         h += '<p class="sub" style="margin-top:8px;">Periodo dal ' + from.split("-").reverse().join("/") + '. Le consegne sono contate nel giorno in cui sono state chiuse.</p>';
         const now = new Date();
@@ -3456,11 +3615,11 @@
     // aggiornamento automatico (PC e telefono): ogni 5 secondi finché il pannello Capo è aperto
     setInterval(function () {
       const v = document.getElementById("viewAdminPanel");
-      if (v && !v.classList.contains("hidden") && !document.hidden) { loadStats(statsPeriod, true); liveLoad(); }
+      if (v && !v.classList.contains("hidden") && !document.hidden) { if (admCur === "stat") loadStats(statsPeriod, true); if (admCur === "oggi") { liveLoad(); oggiLoad(); } }
     }, 5000);
     document.addEventListener("visibilitychange", function () {
       const v = document.getElementById("viewAdminPanel");
-      if (!document.hidden && v && !v.classList.contains("hidden")) loadStats(statsPeriod, true);
+      if (!document.hidden && v && !v.classList.contains("hidden")) { if (admCur === "stat") loadStats(statsPeriod, true); if (admCur === "oggi") oggiLoad(); }
     });
 
     function renderAdminPanel() {
@@ -3892,7 +4051,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0060";
+    var APP_VER = "2026-12-10-0090";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

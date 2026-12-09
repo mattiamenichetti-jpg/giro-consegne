@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0050">
+  <meta name="app-version" content="2026-12-10-0055">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0050";
+    var APP_VER = "2026-12-10-0055";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2013,7 +2013,7 @@
     function floorSelHtml(id, c, kind) {
       let cur = "";
       try {
-        const probe = { street: c.street, civic: c.civic, city: c.city || state.settings.defaultCity || "", name: c.name || "" };
+        const probe = { street: c.street, civic: c.civic, city: c.city || state.settings.defaultCity || "", name: c.name || "", doorbell: c.doorbell || [] };
         if (kind === "pi") { const f = probe.street ? floorFor(probe) : null; cur = c.piIn || (f && f.pis.length === 1 ? f.pis[0] : ""); }
         else { const r = probe.street ? infoRec(probe) : null; cur = c.asIn || (r && r.as) || ""; }
       } catch (e) {}
@@ -3017,7 +3017,7 @@
       if (c.street) {
         const probe = { street: c.street, civic: c.civic, city: c.city || state.settings.defaultCity || "" };
         const h = histLookup(probe), v = histVisits(probe, "");
-        const ft = floorText({ street: c.street, civic: c.civic, city: probe.city, name: c.name || (h ? h.name : "") });
+        const ft = floorText({ street: c.street, civic: c.civic, city: probe.city, name: c.name || (h ? h.name : ""), doorbell: c.doorbell });
         if (h || v.n || ft) c.hint = { name: h ? h.name : "", phone: h ? h.phone : "", visits: v.n, last: v.last, floor: ft };
       }
       return c;
@@ -4654,6 +4654,18 @@
 
     // ---- piano / ascensore ----
     // ascensore = dello stabile (uno per indirizzo). Piano = del cliente (uno per cliente).
+    // il cliente si riconosce dal nome O dal campanello (di solito sono la stessa cosa): basta uno dei due
+    function idCands(s) { return [s && s.name].concat((s && s.doorbell) || []).filter(function (x) { return x && nameTokens(x).length; }); }
+    function idHas(s) { return idCands(s).length > 0; }
+    function idMain(s) { const c = idCands(s); return c.length ? c[0] : ""; }
+    function idMatch(e, s) {
+      const cs = idCands(s);
+      return cs.some(function (c) { return (e.n && sameName(e.n, c)) || (e.b || []).some(function (b) { return sameName(b, c); }); });
+    }
+    function idEntry(s, pi) {
+      const m = idMain(s), nk = nameKeyOf(m);
+      return { k: nk ? nk : "#" + pi, n: nk ? m : "", b: idCands(s).filter(function (x) { return x !== m; }), pi: pi, u: Date.now() };
+    }
     function nameKeyOf(t) { return nameTokens(t).sort().join(" "); }
     function sameName(a, b) {
       const x = nameTokens(a), y = nameTokens(b);
@@ -4671,8 +4683,8 @@
     function floorFor(s) {
       const es = floorEntries(infoRec(s));
       if (!es.length) return null;
-      if (nameTokens(s.name).length) {
-        const hit = es.filter(function (e) { return e.n && sameName(e.n, s.name); });
+      if (idHas(s)) {
+        const hit = es.filter(function (e) { return idMatch(e, s); });
         if (hit.length) return { exact: true, pis: [hit[0].pi] };
         if (es.some(function (e) { return e.n; })) return null;   // altri clienti con nome: non so quale sia questo
       }
@@ -4770,7 +4782,7 @@
       const s = findStop(floorSid); if (!s) return floorHide();
       const r = infoRec(s);
       if (floorLastPi && floorLastPi !== "PT" && !(r && r.as)) { floorLiftBar(); return; }
-      if (!nameTokens(s.name).length && floorLastPi) { floorNameBar(); return; }
+      if (!idHas(s) && floorLastPi) { floorNameBar(); return; }
       floorHide(); showToast("Salvato");
     }
     function floorEdit(id) { const s = findStop(id); if (s) { floorSid = id; floorShow('<span class="fl-t">Cambia:</span><button type="button" onclick="floorSetAsFromEdit()">🛗 Ascensore</button><button type="button" onclick="floorPiBar()">Piano</button><button type="button" class="x" onclick="floorHide()" aria-label="Chiudi">✕</button>'); } }
@@ -4788,9 +4800,8 @@
     function floorSetPi(v) {
       const s = findStop(floorSid); if (!s) return floorHide();
       infoEdit(s, function (r) {
-        const es = floorEntries(r).filter(function (e) { return nameTokens(s.name).length ? !(e.n && sameName(e.n, s.name)) : e.pi !== v; });
-        const nk = nameKeyOf(s.name);
-        es.push({ k: nk ? nk : "#" + v, n: nk ? s.name : "", pi: v, u: Date.now() });
+        const es = floorEntries(r).filter(function (e) { return idHas(s) ? !idMatch(e, s) : e.pi !== v; });
+        es.push(idEntry(s, v));
         r.p = es; delete r.pi; r.fu = Date.now();
       });
       floorStamp(s, v, null);
@@ -4803,9 +4814,8 @@
       if (!s || (!pi && !as)) return;
       if (pi) {
         infoEdit(s, function (r) {
-          const es = floorEntries(r).filter(function (e) { return nameTokens(s.name).length ? !(e.n && sameName(e.n, s.name)) : e.pi !== pi; });
-          const nk = nameKeyOf(s.name);
-          es.push({ k: nk ? nk : "#" + pi, n: nk ? s.name : "", pi: pi, u: Date.now() });
+          const es = floorEntries(r).filter(function (e) { return idHas(s) ? !idMatch(e, s) : e.pi !== pi; });
+          es.push(idEntry(s, pi));
           r.p = es; delete r.pi; r.fu = Date.now();
         });
       }
@@ -5212,7 +5222,7 @@
       c.hint = null;
       const probe = { street: c.street, civic: c.civic, city: c.city || state.settings.defaultCity || "" };
       const h = histLookup(probe), v = histVisits(probe, "");
-      const ft = floorText({ street: c.street, civic: c.civic, city: probe.city, name: c.name || (h ? h.name : "") });
+      const ft = floorText({ street: c.street, civic: c.civic, city: probe.city, name: c.name || (h ? h.name : ""), doorbell: c.doorbell });
       if (h || v.n || ft) c.hint = { name: h ? h.name : "", phone: h ? h.phone : "", visits: v.n, last: v.last, floor: ft };
     }
     // punteggio per scegliere tra le alternative del microfono

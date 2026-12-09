@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0055">
+  <meta name="app-version" content="2026-12-10-0060">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0055";
+    var APP_VER = "2026-12-10-0060";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -4687,6 +4687,9 @@
         const hit = es.filter(function (e) { return idMatch(e, s); });
         if (hit.length) return { exact: true, pis: [hit[0].pi] };
         if (es.some(function (e) { return e.n; })) return null;   // altri clienti con nome: non so quale sia questo
+        // la consegna ha nome/campanello e per questo indirizzo c'e' un solo piano (salvato senza nome): lo do per buono
+        const one = []; es.forEach(function (e) { if (one.indexOf(e.pi) < 0) one.push(e.pi); });
+        if (one.length === 1) return { exact: true, pis: one };
       }
       const pis = []; es.forEach(function (e) { if (pis.indexOf(e.pi) < 0) pis.push(e.pi); });
       return { exact: false, pis: pis };

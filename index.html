@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0025">
+  <meta name="app-version" content="2026-12-10-0045">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -673,7 +673,7 @@
     @media (max-width: 380px) { #statsBox th, #statsBox td { padding: 6px 5px !important; font-size: 0.8rem !important; } }
     body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1200px 600px at 50% -200px, #1a2550 0%, rgba(10,15,31,0) 60%); }
 </style>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4" onerror="var f=document.createElement('script');f.src='https://unpkg.com/@supabase/supabase-js@2.49.4/dist/umd/supabase.js';document.head.appendChild(f);"></script>
 </head>
 <body>
 
@@ -918,6 +918,11 @@
         <div id="statsBox" style="overflow-x:auto;"></div>
       </div>
 
+      <div class="card" id="backupCard">
+        <h3 style="margin:0 0 6px;">Copia di sicurezza (Excel)</h3>
+        <p class="sub" id="backupInfo" style="margin:0 0 10px;">Scarica un file Excel con tutte le consegne, i km e lo storico orari.</p>
+        <button type="button" class="btn btn-primary btn-sm" id="backupBtn" style="width:100%;" onclick="backupExcel()">⬇ Scarica copia Excel</button>
+      </div>
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <h3 style="margin:0;">Storico orari (tutti i giorni)</h3>
@@ -2451,12 +2456,12 @@
         if (isAdminList && logDay(l) !== prevDay) { prevDay = logDay(l); head = '<div class="hl-day"><span>' + escapeHtml(dayLabel(prevDay)) + '</span><em>' + dayCount[prevDay] + ' movimenti</em></div>'; }
         const tm = String(l.timeStr || "").split(":");
         const hm = tm.length >= 2 ? tm[0] + ":" + tm[1] : String(l.timeStr || "");
-        const sec = tm.length >= 3 ? ":" + tm[2] : "";
+        const vc = getVanStyle(l.vanId).bg;
         return (head +
           (isAdminList ? '<div class="swipe-row" data-id="' + escapeHtml(l.id) + '"><div class="swipe-bg">🗑 Elimina</div>' : '') +
           '<div class="hl-row' + (isAdminList ? ' swipe-fg' : '') + '">' +
-          '<div class="hl-time">' + escapeHtml(hm) + '</div>' +
-          '<div class="hl-dot"></div>' +
+          '<div class="hl-time" style="color:' + vc + ';">' + escapeHtml(hm) + '</div>' +
+          '<div class="hl-dot" style="background:' + vc + ';box-shadow:0 0 0 3px ' + vc + '33;"></div>' +
           '<div class="hl-body">' +
           '<div class="hl-top"><strong>' + escapeHtml(l.driverName) + '</strong>' + renderVanBadgeHtml(l.vanId, l.route) + '</div>' +
           '<div class="hl-label">' + escapeHtml(l.label) + '</div>' +
@@ -2548,12 +2553,34 @@
 
     function buildTextReport() {
       const isDrv = currentUser && currentUser.role === "driver";
-      const lines = ["📋 *REPORT BAIA CARICO LIVE*" + (isDrv ? " — oggi" : "")];
-      let pd = null;
-      appState.logs.filter(function (l) { return !isDrv || logDay(l) === todayStr(); }).slice().reverse().forEach(function (l) {
-        if (!isDrv && logDay(l) !== pd) { pd = logDay(l); lines.push(""); lines.push("*" + dayLabel(pd) + "*"); }
-        const vanTag = String(l.vanId).startsWith("Jolly") ? l.vanId : "#" + l.vanId;
-        lines.push("• [" + l.timeStr + "] " + vanTag + " (" + l.route + ") - " + l.driverName + ": " + l.label);
+      const logs = appState.logs.filter(function (l) { return !isDrv || logDay(l) === todayStr(); }).slice().sort(function (x, y) { return (x.ts || 0) - (y.ts || 0); });
+      const lines = ["📋 *STORICO BAIA DI CARICO*"];
+      if (!logs.length) { lines.push(""); lines.push("Nessun movimento."); return lines.join("\n"); }
+      const days = [], byDay = {};
+      logs.forEach(function (l) { const d = logDay(l); if (!byDay[d]) { byDay[d] = []; days.push(d); } byDay[d].push(l); });
+      days.sort().reverse();   // prima il giorno piu' recente
+      days.forEach(function (d) {
+        const dl = byDay[d];
+        const dt = new Date(d + "T12:00:00");
+        const lab = dayLabel(d);
+        const full = dt.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
+        lines.push("");
+        lines.push("📅 *" + (lab === "Oggi" || lab === "Ieri" ? lab + " – " + full : full) + "*");
+        const groups = [], gk = {};
+        dl.forEach(function (l) {
+          const k = l.vanId + "|" + l.driverName;
+          if (!gk[k]) { gk[k] = { van: l.vanId, drv: l.driverName, route: l.route, items: [] }; groups.push(gk[k]); }
+          gk[k].items.push(l);
+        });
+        groups.forEach(function (g) {
+          const vanTag = String(g.van).startsWith("Jolly") ? g.van : "#" + g.van;
+          lines.push("");
+          lines.push("🚐 *" + vanTag + (g.route ? " · " + g.route : "") + "* – " + g.drv);
+          g.items.forEach(function (l) {
+            const t = String(l.timeStr || "").split(":");
+            lines.push("   " + t[0] + ":" + (t[1] || "00") + "  " + l.label);
+          });
+        });
       });
       return lines.join("\n");
     }
@@ -2884,6 +2911,100 @@
     // ==========================================
     // GESTIONALE CAPO
     // ==========================================
+    // ==========================================
+    // COPIA DI SICUREZZA: file Excel (.xlsx) con consegne, km e storico baia
+    // ==========================================
+    const BACKUP_TS_KEY = "roonito_backup_ts";
+    function xlsxCrc(buf) {
+      if (!xlsxCrc.t) { xlsxCrc.t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; xlsxCrc.t[n] = c >>> 0; } }
+      let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = xlsxCrc.t[(c ^ buf[i]) & 255] ^ (c >>> 8);
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+    function xlsxZip(files) {   // zip senza compressione
+      const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+      const u16 = function (v) { return [v & 255, (v >> 8) & 255]; }, u32 = function (v) { return [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255]; };
+      files.forEach(function (f) {
+        const name = enc.encode(f.name), data = enc.encode(f.data), crc = xlsxCrc(data);
+        const lh = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+        parts.push(new Uint8Array(lh), name, data);
+        cen.push({ name: name, crc: crc, size: data.length, off: off });
+        off += lh.length + name.length + data.length;
+      });
+      let cs = 0;
+      cen.forEach(function (c) {
+        const h = [].concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(c.crc), u32(c.size), u32(c.size), u16(c.name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(c.off));
+        parts.push(new Uint8Array(h), c.name); cs += h.length + c.name.length;
+      });
+      parts.push(new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(cen.length), u16(cen.length), u32(cs), u32(off), u16(0))));
+      return new Blob(parts, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    }
+    function xlsxEsc(t) { return String(t).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ""); }
+    function xlsxCol(i) { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+    function xlsxSheet(rows) {
+      let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>';
+      const w = rows.length ? rows[0].length : 0; for (let i = 0; i < w; i++) x += '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (i < 2 ? 14 : 22) + '" customWidth="1"/>';
+      x += '</cols><sheetData>';
+      rows.forEach(function (r, ri) {
+        x += '<row r="' + (ri + 1) + '">';
+        r.forEach(function (v, ci) {
+          const ref = xlsxCol(ci) + (ri + 1);
+          if (v == null || v === "") return;
+          if (typeof v === "number" && isFinite(v)) x += '<c r="' + ref + '"><v>' + v + '</v></c>';
+          else x += '<c r="' + ref + '" t="inlineStr"' + (ri === 0 ? ' s="1"' : '') + '><is><t xml:space="preserve">' + xlsxEsc(v) + '</t></is></c>';
+        });
+        x += '</row>';
+      });
+      return x + '</sheetData></worksheet>';
+    }
+    function xlsxBook(sheets) {
+      const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+      const files = [
+        { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + '</Types>' },
+        { name: "_rels/.rels", data: '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + rel + '/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+        { name: "xl/workbook.xml", data: '<?xml version="1.0" encoding="UTF-8"?><workbook ' + ns + ' xmlns:r="' + rel + '"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + xlsxEsc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join("") + '</sheets></workbook>' },
+        { name: "xl/_rels/workbook.xml.rels", data: '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + rel + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join("") + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + rel + '/styles" Target="styles.xml"/></Relationships>' },
+        { name: "xl/styles.xml", data: '<?xml version="1.0" encoding="UTF-8"?><styleSheet ' + ns + '><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>' }
+      ];
+      sheets.forEach(function (s, i) { files.push({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", data: xlsxSheet(s.rows) }); });
+      return xlsxZip(files);
+    }
+    function backupInfoRefresh() {
+      const el = document.getElementById("backupInfo"); if (!el) return;
+      let ts = 0; try { ts = +window.localStorage.getItem(BACKUP_TS_KEY) || 0; } catch (e) {}
+      const days = ts ? Math.floor((Date.now() - ts) / 86400000) : null;
+      el.innerHTML = (ts ? "Ultima copia: " + new Date(ts).toLocaleDateString("it-IT") + (days >= 7 ? ' — <b style="color:#fca5a5;">sono passati ' + days + ' giorni, scaricane una nuova</b>' : "") : '<b style="color:#fca5a5;">Non hai ancora scaricato nessuna copia.</b>') +
+        "<br>File Excel con consegne, km e storico orari. Conviene scaricarlo una volta a settimana.";
+    }
+    async function backupExcel() {
+      const btn = document.getElementById("backupBtn"); if (btn) { btn.disabled = true; btn.textContent = "Preparo il file…"; }
+      try {
+        const rows = await statGetAll("giro_consegne?select=day,giro,van,status,done_at,done_by,deleted,street:data->>street,civic:data->>civic,city:data->>city,name:data->>name,pi:data->>pi,lift:data->>lift,stairs:data->>stairs&order=done_at.desc.nullslast");
+        const kms = await statGetAll("giro_km?select=*&order=day.desc");
+        const hhmm = function (iso) { if (!iso) return ""; const d = new Date(iso); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+        const stTxt = { done: "Consegnata", failed: "Non consegnata", todo: "Da fare" };
+        const cons = [["Giorno", "Ora", "Corriere", "Giro", "Furgone", "Via", "Civico", "Città", "Cliente", "Stato", "Piano", "Ascensore", "Scale a piedi", "Eliminata"]];
+        rows.forEach(function (r) {
+          cons.push([r.day || (r.done_at ? statIso(new Date(r.done_at)) : ""), hhmm(r.done_at), r.done_by || "", r.giro || "", r.van || "", r.street || "", r.civic || "", r.city || "", r.name || "", stTxt[r.status] || r.status || "", r.pi || "", r.lift === "si" ? "Sì" : r.lift === "no" ? "No" : "", String(r.stairs) === "1" ? "Sì" : "", r.deleted ? "Sì" : ""]);
+        });
+        const km = [["Giorno", "Corriere", "Giro", "Km previsti", "Km fatti", "Minuti guida"]];
+        kms.forEach(function (k) { km.push([k.day || "", k.courier || "", k.giro || k.giro_key || "", +k.km_plan || 0, +k.km_done || 0, +k.drive_min || 0]); });
+        const mov = [["Giorno", "Ora", "Furgone", "Giro", "Corriere", "Movimento"]];
+        appState.logs.slice().sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); }).forEach(function (l) {
+          const t = String(l.timeStr || "").split(":");
+          mov.push([logDay(l), t[0] + ":" + (t[1] || "00"), l.vanId, l.route || "", l.driverName || "", l.label || ""]);
+        });
+        const blob = xlsxBook([{ name: "Consegne", rows: cons }, { name: "Km", rows: km }, { name: "Storico baia", rows: mov }]);
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+        a.download = "Roonito-copia-" + statIso(new Date()) + ".xlsx";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+        try { window.localStorage.setItem(BACKUP_TS_KEY, String(Date.now())); } catch (e) {}
+        showToast("Copia scaricata (" + rows.length + " consegne)");
+      } catch (e) { openBlockModal("Copia non riuscita", "Non riesco a leggere i dati adesso. Controlla internet e riprova."); }
+      if (btn) { btn.disabled = false; btn.textContent = "⬇ Scarica copia Excel"; }
+      backupInfoRefresh();
+    }
+
     function admTab(n) {
       ["res", "baia", "imp"].forEach(function (k) {
         const p = document.getElementById("admP-" + k), t = document.getElementById("admT-" + k);
@@ -2891,6 +3012,7 @@
         if (t) t.classList.toggle("on", k === n);
       });
       if (n === "res") { loadStats(statsPeriod); renderCestino(); }
+      if (n === "imp") backupInfoRefresh();
     }
     function openAdminPanel() {
       showOnlyView("viewAdminPanel");
@@ -3055,15 +3177,19 @@
       }
       return out;
     }
+    // "Mattia Menichetti", "menichetti mattia", "Mattia  Menichetti." = stessa persona
+    function nameKey(n) {
+      return String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).sort().join(" ");
+    }
     function corrSet(p) { corrPeriod = p; statsHtml = ""; loadStats(statsPeriod, true); }
     function corrHtml(list) {
       const key = corrPeriod === "day" ? "t" : corrPeriod === "week" ? "w" : "m";
       // tutti i corrieri: quelli con consegne nei dati + quelli registrati in BaiaCarico (anche se oggi non hanno ancora fatto nulla)
       const all = list.slice(), seen = {};
-      all.forEach(function (p) { seen[p.name.toLowerCase()] = 1; });
+      all.forEach(function (p) { seen[nameKey(p.name)] = 1; });
       (appState.drivers || []).forEach(function (d) {
-        const n = String(d.name || "").trim(); if (!n || seen[n.toLowerCase()]) return;
-        seen[n.toLowerCase()] = 1; all.push({ name: n, t: 0, w: 0, m: 0, days: {}, km: 0 });
+        const n = String(d.name || "").trim(); if (!n || seen[nameKey(n)]) return;
+        seen[nameKey(n)] = 1; all.push({ name: n, t: 0, w: 0, m: 0, days: {}, km: 0 });
       });
       const rows = all.sort(function (a, b) { return b[key] - a[key] || b.m - a.m || a.name.localeCompare(b.name); });
       const lab = { day: "oggi", week: "questa settimana", month: "questo mese" }[corrPeriod];
@@ -3181,7 +3307,7 @@
       const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart);
       const people = {};
       const get = function (n) {
-        const key = String(n || "").trim().toLowerCase() || "(senza nome)";
+        const key = nameKey(n) || "(senza nome)";
         return people[key] || (people[key] = { name: String(n || "").trim() || "(senza nome)", t: 0, w: 0, m: 0, days: {}, km: 0 });
       };
       (res[0] || []).forEach(function (r) {
@@ -3766,7 +3892,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0025";
+    var APP_VER = "2026-12-10-0045";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

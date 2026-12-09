@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2130">
+  <meta name="app-version" content="2026-12-09-2150">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2986,31 +2986,19 @@
           h += '<tr><td ' + td + '><b>' + escapeHtml(p.name) + '</b></td><td ' + td + '>' + p.t + '</td><td ' + td + '>' + p.w + '</td><td ' + td + '><b>' + p.m + '</b></td><td ' + td + '>' + (nd ? (p.m / nd).toFixed(1) : "–") + '</td><td ' + td + '>' + Math.round(p.km) + '</td></tr>';
         });
         h += '<tr><td ' + td + '><b>Totale</b></td><td ' + td + '><b>' + T.t + '</b></td><td ' + td + '><b>' + T.w + '</b></td><td ' + td + '><b>' + T.m + '</b></td><td ' + td + '></td><td ' + td + '></td></tr></table></div>';
-        const pl = list.filter(function (p) { return p.pc[2]; });
-        h += '<div style="font-weight:700;margin:14px 0 6px;">🏢 Consegne ai piani <span style="font-weight:400;color:var(--muted);">(oggi · settimana · mese)</span></div>';
-        if (!pl.length) h += '<div style="color:var(--muted);font-size:0.9rem;">Nessun piano registrato nel mese.</div>';
-        else {
-          h += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Corriere</th><th ' + th + '>Consegne al piano</th><th ' + th + '>Somma dei piani</th></tr>';
-          let TC = [0, 0, 0], TP = [0, 0, 0];
-          pl.forEach(function (p) {
-            for (let i = 0; i < 3; i++) { TC[i] += p.pc[i]; TP[i] += p.pf[i]; }
-            h += '<tr><td ' + td + '><b>' + escapeHtml(p.name) + '</b></td><td ' + td + '>' + p.pc[0] + ' · ' + p.pc[1] + ' · <b>' + p.pc[2] + '</b></td><td ' + td + '>' + p.pf[0] + ' · ' + p.pf[1] + ' · <b>' + p.pf[2] + '</b></td></tr>';
-          });
-          h += '<tr><td ' + td + '><b>Totale</b></td><td ' + td + '>' + TC[0] + ' · ' + TC[1] + ' · <b>' + TC[2] + '</b></td><td ' + td + '>' + TP[0] + ' · ' + TP[1] + ' · <b>' + TP[2] + '</b></td></tr></table></div>';
-          h += '<p class="sub" style="margin-top:6px;">Tutte le consegne con piano indicato, con scale o ascensore. “Somma dei piani” = tutti i piani messi insieme (3° + 2° + 5° = 10). Piano terra escluso.</p>';
-        }
         const sl = list.filter(function (p) { return p.st[2] || p.st[0] || p.st[1]; });
-        h += '<div style="font-weight:700;margin:14px 0 6px;">🪜 Solo con le scale <span style="font-weight:400;color:var(--muted);">(senza ascensore · oggi · settimana · mese)</span></div>';
-        if (!sl.length) h += '<div style="color:var(--muted);font-size:0.9rem;">Nessuna consegna con le scale registrata nel mese.</div>';
+        h += '<div style="font-weight:700;margin:16px 0 6px;">🪜 Piani fatti a piedi <span style="font-weight:400;color:var(--muted);">(senza ascensore)</span></div>';
+        if (!sl.length) h += '<div style="color:var(--muted);font-size:0.9rem;">Nessun piano a piedi registrato nel mese.</div>';
         else {
-          h += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Corriere</th><th ' + th + '>Consegne</th><th ' + th + '>Piani fatti</th><th ' + th + '>Km mese</th></tr>';
+          const cellS = function (i, p) { return '<td ' + td + '><div style="font-size:1.25rem;font-weight:900;line-height:1.1;">' + p.fl[i] + '</div><div style="font-size:0.75rem;color:var(--muted);">' + p.st[i] + (p.st[i] === 1 ? ' consegna' : ' consegne') + '</div></td>'; };
+          h += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Corriere</th><th ' + th + '>Oggi</th><th ' + th + '>Settimana</th><th ' + th + '>Mese</th></tr>';
           let TS = [0, 0, 0], TF = [0, 0, 0];
           sl.forEach(function (p) {
             for (let i = 0; i < 3; i++) { TS[i] += p.st[i]; TF[i] += p.fl[i]; }
-            h += '<tr><td ' + td + '><b>' + escapeHtml(p.name) + '</b></td><td ' + td + '>' + p.st[0] + ' · ' + p.st[1] + ' · <b>' + p.st[2] + '</b></td><td ' + td + '>' + p.fl[0] + ' · ' + p.fl[1] + ' · <b>' + p.fl[2] + '</b></td><td ' + td + '>' + Math.round(p.km) + '</td></tr>';
+            h += '<tr><td ' + td + '><b>' + escapeHtml(p.name) + '</b></td>' + cellS(0, p) + cellS(1, p) + cellS(2, p) + '</tr>';
           });
-          h += '<tr><td ' + td + '><b>Totale</b></td><td ' + td + '>' + TS[0] + ' · ' + TS[1] + ' · <b>' + TS[2] + '</b></td><td ' + td + '>' + TF[0] + ' · ' + TF[1] + ' · <b>' + TF[2] + '</b></td><td ' + td + '></td></tr></table></div>';
-          h += '<p class="sub" style="margin-top:6px;">Contano le consegne con piano indicato e “Scale” (senza ascensore); il piano terra no. “4° o più” vale 4.</p>';
+          h += '<tr><td ' + td + '><b>Totale</b></td>' + [0, 1, 2].map(function (i) { return '<td ' + td + '><div style="font-size:1.25rem;font-weight:900;line-height:1.1;">' + TF[i] + '</div><div style="font-size:0.75rem;color:var(--muted);">' + TS[i] + ' consegne</div></td>'; }).join("") + '</tr></table></div>';
+          h += '<p class="sub" style="margin-top:6px;">Numero grande = piani fatti a piedi (3° + 2° + 5° = 10). Sotto = quante consegne con le scale. Ascensore e piano terra non contano.</p>';
         }
         h += '<p class="sub" style="margin-top:6px;">Il nome è quello scritto nelle Impostazioni di Giro. Settimana da lunedì, mese dal 1°. La media conta solo i giorni lavorati.</p>';
       }
@@ -3553,7 +3541,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-09-2130";
+    var APP_VER = "2026-12-09-2150";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

@@ -2,18 +2,18 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2220">
+  <meta name="app-version" content="2026-12-09-2300">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Giro">
+  <meta name="apple-mobile-web-app-title" content="Roonito Giro">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>Giro Consegne</title>
+  <title>Roonito Logistics · Giro</title>
   <link rel="icon" href="data:," />
   <style>
     :root {
@@ -506,6 +506,7 @@
     .pf-row:first-of-type { border-top: 0; }
     .pf-row b { font-weight: 900; }
     .pf-note { color: var(--muted); font-size: .78rem; line-height: 1.45; margin: 14px 4px 0; }
+    .brand-dot { flex-shrink: 0; }
     body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1200px 600px at 50% -200px, #1a2550 0%, rgba(10,15,31,0) 60%); }
 </style>
 </head>
@@ -566,7 +567,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-09-2220";
+    var APP_VER = "2026-12-09-2300";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -4196,7 +4197,7 @@
 
     function syncInfo() {
       const giro = (state.settings.giro || "").trim();
-      if (!giro) { showModal("Sincronizzazione ferma", "Manca il <b>nome del giro</b> (es. Camion 6). Aprilo da BaiaCarico dopo l'accesso, oppure scrivilo in ⚙ Impostazioni.", [{ label: "OK", cls: "btn-primary" }], true); return; }
+      if (!giro) { showModal("Sincronizzazione ferma", "Manca il <b>nome del giro</b> (es. Camion 6). Aprilo da Roonito Logistics dopo l'accesso, oppure scrivilo in ⚙ Impostazioni.", [{ label: "OK", cls: "btn-primary" }], true); return; }
       let msg;
       if (syncOk === false) msg = "Giro <b>" + escapeHtml(giro) + "</b>: <b>non sincronizzato</b>.<br><br><span style='font-size:.85rem;word-break:break-word;'>" + escapeHtml(syncErr || "rete assente") + "</span>";
       else if (!syncLast.t) msg = "Giro <b>" + escapeHtml(giro) + "</b>: nessun invio ancora riuscito su questa pagina. Premi Riprova.";

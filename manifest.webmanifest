@@ -1,7 +1,7 @@
 {
-  "name": "BaiaCarico Live",
-  "short_name": "BaiaCarico",
-  "description": "Gestione baia di carico per i corrieri",
+  "name": "Roonito Logistics",
+  "short_name": "Roonito",
+  "description": "Roonito Logistics: baia di carico, giri e consegne dei corrieri",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

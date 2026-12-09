@@ -2,17 +2,17 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2240">
+  <meta name="app-version" content="2026-12-09-2300">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="BaiaCarico">
+  <meta name="apple-mobile-web-app-title" content="Roonito Logistics">
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>BaiaCarico Live</title>
+  <title>Roonito Logistics</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -611,6 +611,7 @@
     #statsBox tr:nth-child(even) td { background: rgba(255,255,255,.025); }
     #statsBox th { font-size: .72rem !important; text-transform: uppercase; letter-spacing: .06em; }
     #statsBox td b { font-weight: 900; }
+    .brand-dot { flex-shrink: 0; }
     body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1200px 600px at 50% -200px, #1a2550 0%, rgba(10,15,31,0) 60%); }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
@@ -620,7 +621,7 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-dot"></span>
-      <span>BaiaCarico</span>
+      <span>Roonito Logistics</span>
     </div>
     <div class="topbar-actions" id="topbarActions"></div>
   </header>
@@ -3624,7 +3625,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-09-2240";
+    var APP_VER = "2026-12-09-2300";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

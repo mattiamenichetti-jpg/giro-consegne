@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2355">
+  <meta name="app-version" content="2026-12-10-0005">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -653,6 +653,9 @@
     .pf-row:first-of-type { border-top: 0; }
     .pf-row b { font-weight: 900; }
     .pf-note { color: var(--muted); font-size: .78rem; line-height: 1.45; margin: 14px 4px 0; }
+    .adm-more { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    #statsBox table { min-width: 0; }
+    @media (max-width: 380px) { #statsBox th, #statsBox td { padding: 6px 5px !important; font-size: 0.8rem !important; } }
     body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1200px 600px at 50% -200px, #1a2550 0%, rgba(10,15,31,0) 60%); }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
@@ -3258,7 +3261,7 @@
           h += '</tr></table><p class="sub" style="margin-top:6px;">La media conta solo i giorni in cui quel giro ha lavorato.</p>';
         }
         if (!dayKeys.length || !cols.length) h += '<div style="color:var(--muted);margin:12px 0;">Nessuna consegna chiusa in questo periodo.</div>';
-        h += '<details class="adm-more"><summary>Più dettagli (per giro e per furgone)</summary>' + hDetail + '</details>';
+        h += '<details class="adm-more"><summary>Più dettagli (per giro e per furgone)</summary><div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">' + hDetail + '</div></details>';
         h += '<p class="sub" style="margin-top:8px;">Periodo dal ' + from.split("-").reverse().join("/") + '. Le consegne sono contate nel giorno in cui sono state chiuse.</p>';
         const now = new Date();
         const stamp = String(now.getHours()).padStart(2, "0") + ':' + String(now.getMinutes()).padStart(2, "0") + ':' + String(now.getSeconds()).padStart(2, "0");
@@ -3744,7 +3747,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-09-2355";
+    var APP_VER = "2026-12-10-0005";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

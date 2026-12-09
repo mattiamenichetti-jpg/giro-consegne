@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2115">
+  <meta name="app-version" content="2026-12-09-2130">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -463,7 +463,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-09-2115";
+    var APP_VER = "2026-12-09-2130";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -5086,7 +5086,7 @@
         pfFetchAll("giro_consegne?deleted=eq.false&done_by=ilike." + nm + "&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=status,done_at,pi:data->>pi,stairs:data->>stairs&order=done_at.desc"),
         sbFetch("giro_km?courier=ilike." + nm + "&day=gte." + pfIso(from) + "&select=day,km_done&limit=200")
       ]);
-      const mk = function () { return { done: 0, failed: 0, km: 0, st: 0, fl: 0 }; };
+      const mk = function () { return { done: 0, failed: 0, km: 0, st: 0, fl: 0, pc: 0, pf: 0 }; };
       const perDay = {};
       (res[0] || []).forEach(function (r) {
         if (!r.done_at) return;
@@ -5094,6 +5094,7 @@
         const o = perDay[d] = perDay[d] || mk();
         if (r.status === "done") {
           o.done++;
+          const fn = pfFloorNum(r.pi); if (fn > 0) { o.pc++; o.pf += fn; }
           if (String(r.stairs) === "1" || r.stairs === true) { o.st++; o.fl += pfFloorNum(r.pi); }
         } else o.failed++;
       });
@@ -5108,16 +5109,19 @@
       const ld = ldone.length, lf = loc.length - ld;
       const lst = ldone.filter(function (s) { return s.stairs; });
       const lfl = lst.reduce(function (a, s) { return a + pfFloorNum(s.pi); }, 0);
+      const lpc = ldone.filter(function (s) { return pfFloorNum(s.pi) > 0; });
+      const lpf = lpc.reduce(function (a, s) { return a + pfFloorNum(s.pi); }, 0);
       const t = perDay[today] = perDay[today] || mk();
+      if (lpc.length > t.pc) { t.pc = lpc.length; t.pf = lpf; }
       if (ld > t.done) t.done = ld;
       if (lf > t.failed) t.failed = lf;
       if (lst.length > t.st) { t.st = lst.length; t.fl = lfl; }
       const kp = (typeof kmProgress === "function") ? kmProgress().km : 0;
       if (kp > t.km) t.km = kp;
       const wk = pfIso(weekStart), mo = pfIso(monthStart);
-      const z = function () { return { n: 0, f: 0, km: 0, st: 0, fl: 0, days: 0 }; };
+      const z = function () { return { n: 0, f: 0, km: 0, st: 0, fl: 0, pc: 0, pf: 0, days: 0 }; };
       const sum = { today: z(), week: z(), month: z() };
-      const add = function (a, o) { a.n += o.done; a.f += o.failed; a.km += o.km; a.st += o.st; a.fl += o.fl; };
+      const add = function (a, o) { a.n += o.done; a.f += o.failed; a.km += o.km; a.st += o.st; a.fl += o.fl; a.pc += o.pc; a.pf += o.pf; };
       Object.keys(perDay).forEach(function (d) {
         const o = perDay[d];
         if (d === today) add(sum.today, o);
@@ -5133,7 +5137,11 @@
       const ttl = function (t) { return '<div style="font-weight:800;margin:10px 0 4px;">' + t + '</div>'; };
       let h = ttl("Consegne fatte").replace("margin:10px", "margin:0") + row([s.today.n, "oggi"], [s.week.n, "questa settimana"], [s.month.n, "questo mese"]) +
         row([avg ? avg.toFixed(1) : "–", "media al giorno"], [s.month.days, "giorni lavorati"], [Math.round(s.month.km), "km fatti nel mese"]);
-      h += ttl("🪜 Con le scale (senza ascensore)") +
+      h += ttl("🏢 Consegne ai piani") +
+        '<div class="sub" style="margin:-2px 0 4px;">Tutte le consegne con un piano indicato (con scale o ascensore). Piano terra escluso</div>' +
+        row([s.today.pc, "consegne oggi"], [s.week.pc, "consegne in settimana"], [s.month.pc, "consegne nel mese"]) +
+        row([s.today.pf, "piani totali oggi"], [s.week.pf, "piani totali in settimana"], [s.month.pf, "piani totali nel mese"]);
+      h += ttl("🪜 Solo con le scale (senza ascensore)") +
         '<div class="sub" style="margin:-2px 0 4px;">Consegne a piedi, per i piani che hai indicato</div>' +
         row([s.today.st, "consegne oggi"], [s.week.st, "consegne in settimana"], [s.month.st, "consegne nel mese"]) +
         row([s.today.fl, "piani oggi"], [s.week.fl, "piani in settimana"], [s.month.fl, "piani nel mese"]);
@@ -5146,7 +5154,7 @@
           h += ttl("Ultimi giorni") + '<div style="display:grid;gap:4px;">' + days.map(function (d) {
             const o = p.perDay[d], q = d.split("-");
             const dt = new Date(+q[0], +q[1] - 1, +q[2]);
-            return '<div style="display:flex;justify-content:space-between;gap:8px;background:#0f172a;border-radius:8px;padding:7px 10px;font-size:0.9rem;"><span>' + ["dom", "lun", "mar", "mer", "gio", "ven", "sab"][dt.getDay()] + " " + q[2] + "/" + q[1] + '</span><span style="text-align:right;"><b>' + o.done + '</b> consegne' + (o.st ? ' · 🪜 ' + o.st + ' (' + o.fl + ' piani)' : '') + (o.failed ? ' · ' + o.failed + ' no' : '') + (o.km ? ' · ' + Math.round(o.km) + ' km' : '') + '</span></div>';
+            return '<div style="display:flex;justify-content:space-between;gap:8px;background:#0f172a;border-radius:8px;padding:7px 10px;font-size:0.9rem;"><span>' + ["dom", "lun", "mar", "mer", "gio", "ven", "sab"][dt.getDay()] + " " + q[2] + "/" + q[1] + '</span><span style="text-align:right;"><b>' + o.done + '</b> consegne' + (o.pc ? ' · 🏢 ' + o.pc + ' (' + o.pf + ' piani)' : '') + (o.st ? ' · 🪜 ' + o.st : '') + (o.failed ? ' · ' + o.failed + ' no' : '') + (o.km ? ' · ' + Math.round(o.km) + ' km' : '') + '</span></div>';
           }).join("") + '</div>';
         }
         h += '<div class="sub" style="margin-top:8px;">Conto con le scale solo le consegne dove hai segnato il piano e "Scale" (senza ascensore). Piano terra non conta. Il "4° o più" vale 4. Settimana da lunedì.</div>';

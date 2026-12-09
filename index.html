@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2000">
+  <meta name="app-version" content="2026-12-09-2100">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2949,24 +2949,28 @@
       const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
       const from = monthStart < weekStart ? monthStart : weekStart;
       const res = await Promise.all([
-        statGetAll("giro_consegne?deleted=eq.false&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=done_by,status,done_at&order=done_at.desc"),
+        statGetAll("giro_consegne?deleted=eq.false&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=done_by,status,done_at,pi:data->>pi,stairs:data->>stairs&order=done_at.desc"),
         statGet("giro_km?day=gte." + statIso(from) + "&select=courier,day,km_done&limit=2000")
       ]);
       const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart);
       const people = {};
       const get = function (n) {
         const key = String(n || "").trim().toLowerCase() || "(senza nome)";
-        return people[key] || (people[key] = { name: String(n || "").trim() || "(senza nome)", t: 0, w: 0, m: 0, f: 0, days: {}, km: 0 });
+        return people[key] || (people[key] = { name: String(n || "").trim() || "(senza nome)", t: 0, w: 0, m: 0, f: 0, days: {}, km: 0, st: [0, 0, 0], fl: [0, 0, 0] });
       };
       (res[0] || []).forEach(function (r) {
         if (!r.done_at) return;
         const p = get(r.done_by), d = statIso(new Date(r.done_at));
         if (r.status === "failed") { if (d >= mo) p.f++; return; }
-        if (d === today) p.t++;
-        if (d >= wk) p.w++;
-        if (d >= mo) { p.m++; p.days[d] = 1; }
+        const sc = (String(r.stairs) === "1" || r.stairs === true), fl = r.pi === "PT" ? 0 : r.pi === "4+" ? 4 : (parseInt(r.pi, 10) || 0);
+        if (d === today) { p.t++; if (sc) { p.st[0]++; p.fl[0] += fl; } }
+        if (d >= wk) { p.w++; if (sc) { p.st[1]++; p.fl[1] += fl; } }
+        if (d >= mo) { p.m++; p.days[d] = 1; if (sc) { p.st[2]++; p.fl[2] += fl; } }
       });
-      (res[1] || []).forEach(function (k) { if (k.courier && k.day >= mo) get(k.courier).km += +k.km_done || 0; });
+      (res[1] || []).forEach(function (k) {
+        if (!k.courier || k.day < mo) return;
+        const p = get(k.courier); p.km += +k.km_done || 0;
+      });
       const list = Object.keys(people).map(function (k) { return people[k]; }).filter(function (p) { return p.m || p.t || p.w || p.km; }).sort(function (a, b) { return b.m - a.m; });
       const th = 'style="text-align:left;padding:6px 8px;color:var(--muted);font-weight:600;"';
       const td = 'style="padding:6px 8px;border-top:1px solid rgba(255,255,255,0.08);"';
@@ -2981,6 +2985,19 @@
           h += '<tr><td ' + td + '><b>' + escapeHtml(p.name) + '</b></td><td ' + td + '>' + p.t + '</td><td ' + td + '>' + p.w + '</td><td ' + td + '><b>' + p.m + '</b></td><td ' + td + '>' + (nd ? (p.m / nd).toFixed(1) : "–") + '</td><td ' + td + '>' + Math.round(p.km) + '</td></tr>';
         });
         h += '<tr><td ' + td + '><b>Totale</b></td><td ' + td + '><b>' + T.t + '</b></td><td ' + td + '><b>' + T.w + '</b></td><td ' + td + '><b>' + T.m + '</b></td><td ' + td + '></td><td ' + td + '></td></tr></table></div>';
+        const sl = list.filter(function (p) { return p.st[2] || p.st[0] || p.st[1]; });
+        h += '<div style="font-weight:700;margin:14px 0 6px;">🪜 Con le scale <span style="font-weight:400;color:var(--muted);">(senza ascensore · oggi · settimana · mese)</span></div>';
+        if (!sl.length) h += '<div style="color:var(--muted);font-size:0.9rem;">Nessuna consegna con le scale registrata nel mese.</div>';
+        else {
+          h += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Corriere</th><th ' + th + '>Consegne</th><th ' + th + '>Piani fatti</th><th ' + th + '>Km mese</th></tr>';
+          let TS = [0, 0, 0], TF = [0, 0, 0];
+          sl.forEach(function (p) {
+            for (let i = 0; i < 3; i++) { TS[i] += p.st[i]; TF[i] += p.fl[i]; }
+            h += '<tr><td ' + td + '><b>' + escapeHtml(p.name) + '</b></td><td ' + td + '>' + p.st[0] + ' · ' + p.st[1] + ' · <b>' + p.st[2] + '</b></td><td ' + td + '>' + p.fl[0] + ' · ' + p.fl[1] + ' · <b>' + p.fl[2] + '</b></td><td ' + td + '>' + Math.round(p.km) + '</td></tr>';
+          });
+          h += '<tr><td ' + td + '><b>Totale</b></td><td ' + td + '>' + TS[0] + ' · ' + TS[1] + ' · <b>' + TS[2] + '</b></td><td ' + td + '>' + TF[0] + ' · ' + TF[1] + ' · <b>' + TF[2] + '</b></td><td ' + td + '></td></tr></table></div>';
+          h += '<p class="sub" style="margin-top:6px;">Contano le consegne con piano indicato e “Scale” (senza ascensore); il piano terra no. “4° o più” vale 4.</p>';
+        }
         h += '<p class="sub" style="margin-top:6px;">Il nome è quello scritto nelle Impostazioni di Giro. Settimana da lunedì, mese dal 1°. La media conta solo i giorni lavorati.</p>';
       }
       corrCache = { t: Date.now(), html: h };
@@ -3522,7 +3539,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-09-2000";
+    var APP_VER = "2026-12-09-2100";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-08-2100">
+  <meta name="app-version" content="2026-12-09-1100">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -463,7 +463,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-08-2100";
+    var APP_VER = "2026-12-09-1100";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2580,7 +2580,7 @@
     // ==========================================
     const IT_UNITS = { zero: 0, uno: 1, una: 1, un: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11, dodici: 12, tredici: 13, quattordici: 14, quindici: 15, sedici: 16, diciassette: 17, diciotto: 18, diciannove: 19, venti: 20, trenta: 30, quaranta: 40, cinquanta: 50, sessanta: 60 };
     const MONTHS_RE = "gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre";
-    const STREET_WORDS = "via|viale|piazza|piazzale|corso|largo|vicolo|strada|lungomare|lungarno|borgo|salita|scali|scalo|traversa|località|localita|frazione|contrada";
+    const STREET_WORDS = "via|viale|piazza|piazzale|piazzetta|corso|largo|vicolo|strada|lungomare|lungarno|borgo|salita|scali|scalo|traversa|calata|passeggio|rione|vialetto|località|localita|frazione|contrada";
     const LOWER_PARTS = { della: 1, di: 1, del: 1, dei: 1, degli: 1, delle: 1, dello: 1, da: 1, e: 1, la: 1, le: 1, lo: 1, il: 1, dell: 1, al: 1, alla: 1, sul: 1, sulla: 1 };
 
     function wordToNum(w) {
@@ -2757,6 +2757,8 @@
       if (p.street) {
         const sn = snapKnown(p.street, "street");
         if (sn.exact) sc += 5; else if (sn.snapped) sc += 2;
+        const ds = streetBestScore(p.street, p.city);
+        if (ds >= 0.97) sc += 6; else if (ds >= 0.85) sc += 3.5; else if (ds >= 0.6) sc += 1;
       }
       return sc - idx * 0.3;
     }
@@ -2774,7 +2776,8 @@
 
     // completa la scheda con vie/citta' note e con l'archivio (nome, telefono, quante volte)
     function enrichSpoken(c) {
-      if (c.street) {
+      if (c.street && !c.streetResolved) { streetResolve(c); c.streetResolved = true; }
+      if (c.street && !streetsLoad()) {
         const sn = snapKnown(c.street, "street");
         if (sn.snapped) { c.street = sn.v; c.fixedNote = "via corretta con quelle già note"; }
       }
@@ -2890,6 +2893,15 @@
       const alts = Array.isArray(input) ? input : [input];
       const norm = function (t) { return t.toLowerCase().replace(/[.,!?]/g, " ").replace(/\s+/g, " ").trim(); };
       const lows = alts.map(norm);
+      // scelta della via a voce: "prima", "seconda", "terza" (o 1, 2, 3)
+      const q0 = dict.queue[0];
+      if (q0 && q0.choices) {
+        for (let li = 0; li < lows.length; li++) {
+          const cm = lows[li].match(/^(?:la |il |numero |opzione )?(prima|primo|uno|1|seconda|secondo|due|2|terza|terzo|tre|3|quarta|quarto|quattro|4)$/);
+          if (cm) { const w = cm[1]; const ix = /^(prima|primo|uno|1)$/.test(w) ? 0 : /^(seconda|secondo|due|2)$/.test(w) ? 1 : /^(terza|terzo|tre|3)$/.test(w) ? 2 : 3; if (q0.choices[ix]) { streetPick(ix); return; } }
+          if (/^(lascia così|lascia cosi|va bene così|va bene cosi|nessuna)$/.test(lows[li])) { streetKeep(); return; }
+        }
+      }
       // comandi: sì / no / fine / ottimizza
       const topCmd = dictCommand(lows[0]);
       let cmd = topCmd;
@@ -2930,6 +2942,7 @@
     function dictAccept() {
       const c = dict.queue[0];
       if (!c) { dict.msg = "Niente da confermare: dimmi una via."; renderDict(); return; }
+      if (c.choices) { dict.msg = "Prima scegli la via giusta: tocca una voce o dì “prima”, “seconda”."; dictBuzz([40, 40, 40]); renderDict(); return; }
       if (c.wsMin == null) { dict.msg = "Manca l'orario: dimmi “dalle 18 alle 20”."; dictBuzz([40, 40, 40]); renderDict(); return; }
       dict.queue.shift();
       const dup = state.stops.some(function (s) { return s.street.toLowerCase() === c.street.toLowerCase() && s.civic.toLowerCase() === String(c.civic).toLowerCase() && s.wsMin === c.wsMin; });
@@ -2983,12 +2996,21 @@
           (c.note ? '<div style="color:#e2e8f0;">📝 ' + escapeHtml(c.note) + '</div>' : '') +
           (c.hint && c.hint.visits ? '<div style="margin-top:6px;color:#93c5fd;font-weight:800;">↺ Già consegnato qui ' + c.hint.visits + (c.hint.visits === 1 ? " volta" : " volte") + '</div>' : '') +
           (c.fixedNote ? '<div class="sub" style="margin:6px 0 0;">' + escapeHtml(c.fixedNote) + '</div>' : '') + '</div>';
-        h += '<div class="grid-2" style="margin-bottom:10px;"><button type="button" class="btn btn-danger" style="padding:18px;font-size:1.15rem;" onclick="dictReject()">✗ No</button>' +
+        if (c.choices) {
+          h += '<div class="card" style="border-color:rgba(245,158,11,0.7);border-width:2px;"><div style="font-weight:900;margin-bottom:8px;">Quale via?</div>' +
+            c.choices.map(function (o, i) {
+              return '<button type="button" class="btn btn-primary" style="width:100%;text-align:left;margin-bottom:8px;padding:14px;font-size:1.05rem;" onclick="streetPick(' + i + ')">' + (i + 1) + ' · ' + escapeHtml(o.street) + (o.city ? ' <span style="opacity:.8;font-weight:600;">— ' + escapeHtml(o.city) + '</span>' : '') + '</button>';
+            }).join("") +
+            '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="streetKeep()">Lascia “' + escapeHtml(c.streetSpoken || c.street) + '” com\'è</button>' +
+            '<div class="sub" style="margin:8px 0 0;">Puoi dire “prima”, “seconda”, “terza”.</div></div>';
+          h += '<div style="margin-bottom:10px;"><button type="button" class="btn btn-danger" style="width:100%;padding:14px;" onclick="dictReject()">✗ No, rifaccio</button></div>';
+        } else h += '<div class="grid-2" style="margin-bottom:10px;"><button type="button" class="btn btn-danger" style="padding:18px;font-size:1.15rem;" onclick="dictReject()">✗ No</button>' +
           '<button type="button" class="btn btn-success" style="padding:18px;font-size:1.15rem;" onclick="dictAccept()">✓ Sì</button></div>';
       } else {
         h += '<div class="card"><div style="font-size:1.05rem;font-weight:800;line-height:1.4;">Detta una via e l\'orario,<br><span style="color:#93c5fd;">“via Garibaldi 12 Livorno, dalle 14 alle 16”</span></div>' +
           '<div class="sub" style="margin:8px 0 0;">Poi dì <b>“sì”</b> per confermare o <b>“no”</b> per rifare. Resto in ascolto.</div>' +
-          '<div class="sub" style="margin:8px 0 0;">Puoi aggiungere cose, in qualsiasi ordine. Esempio completo:<br><span style="color:#93c5fd;font-weight:800;">“via Garibaldi 12 Livorno, signora Bianchi, telefono 333 1234567, terzo piano, dalle 14 alle 16”</span><br><i>Altre parole utili: campanello Rossi · interno 3 · del pomeriggio · del mattino</i>. Per correggere dì solo la parte giusta (“civico 21”, “dalle 17 alle 19”). “Ottimizza” o “fine” per chiudere.</div></div>';
+          '<div class="sub" style="margin:8px 0 0;">Puoi aggiungere cose, in qualsiasi ordine. Esempio completo:<br><span style="color:#93c5fd;font-weight:800;">“via Garibaldi 12 Livorno, signora Bianchi, telefono 333 1234567, terzo piano, dalle 14 alle 16”</span><br><i>Altre parole utili: campanello Rossi · interno 3 · del pomeriggio · del mattino</i>. Per correggere dì solo la parte giusta (“civico 21”, “dalle 17 alle 19”). “Ottimizza” o “fine” per chiudere.</div></div>' +
+          '<div class="sub" style="margin:0 0 10px;text-align:center;">📍 ' + escapeHtml(streetStatusText()) + '</div>';
       }
       if (dict.msg) h += '<div class="info-msg" style="margin:0 0 10px;font-size:0.95rem;">' + escapeHtml(dict.msg) + '</div>';
       if (dict.interim) h += '<div style="color:#94a3b8;font-style:italic;margin-bottom:10px;">“' + escapeHtml(dict.interim) + '”</div>';
@@ -3660,6 +3682,9 @@
         '<div class="grid-2">' + f("Orario di partenza", timeSelect("setTime", s.startTime || "", "Adesso")) + f("Minuti per consegna", '<input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '">') + '</div>' +
         f("Anticipo consentito (minuti)", '<input type="number" id="setEarlyTol" min="0" max="60" value="' + (s.earlyTol != null ? s.earlyTol : 15) + '">') +
         f("Traffico", '<select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso</option></select>') +
+        f("Comuni per capire le vie a voce", '<input type="text" id="setStreetZones" value="' + escapeHtml(s.streetZones || STREET_ZONES_DEFAULT) + '">') +
+        '<div class="sub" id="streetStatus" style="margin:-4px 0 8px;">' + escapeHtml(streetStatusText()) + '</div>' +
+        '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:8px;" onclick="streetsRefreshClick()">🔄 Scarica / aggiorna le vie</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button>' +
         '<p class="sub" style="margin-top:10px;">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza.</p><p class="sub">Versione app: ' + APP_VER + '</p></details>';
       showModal("Impostazioni giro", html, [
@@ -3683,6 +3708,7 @@
       s.traffic = +g("setTraffic").value || 1.2;
       s.priority = g("setPriority").value;
       s.earlyTol = Math.max(0, Math.min(60, parseInt(g("setEarlyTol").value, 10) || 0));
+      if (g("setStreetZones")) { const nz = g("setStreetZones").value.trim() || STREET_ZONES_DEFAULT; if (nz !== (s.streetZones || STREET_ZONES_DEFAULT)) { s.streetZones = nz; setTimeout(function () { streetsFetch(true); }, 300); } }
       s.courier = (g("setCourier").value || "").trim();
       s.giro = (g("setGiro").value || "").trim();
       s.startTime = g("setTime").value || ""; s.serviceMin = Math.max(0, Math.min(30, +g("setSvc").value || 0));
@@ -4606,6 +4632,376 @@
       setTimeout(function () { const el = document.getElementById("codiceIn"); if (el) el.focus(); }, 150);
     }
     setTimeout(function () { codiceCheck(); }, 2500);
+    // ==========================================
+    // VIE DELLA ZONA (Livorno, Pisa...) per capire la dettatura al volo.
+    // L'elenco si scarica una volta da OpenStreetMap (gratis) e resta nel telefono.
+    // ==========================================
+    const STREETDB_KEY = "giro_vie_v1";
+    const STREET_ZONES_DEFAULT = "Toscana";
+    const PRIORITY_COMUNI = ["Livorno", "Pisa", "Piombino", "Follonica", "Collesalvetti", "Rosignano Marittimo", "Cecina", "Cascina", "Pontedera", "San Giuliano Terme", "Grosseto", "Massa Marittima", "Firenze", "Lucca", "Viareggio", "Siena", "Prato", "Pistoia", "Arezzo", "Massa", "Carrara"];
+    const ST_TYPES_LIST = "via|viale|piazza|piazzale|piazzetta|corso|largo|vicolo|strada|lungomare|lungarno|borgo|salita|scali|scalo|traversa|calata|passeggio|rione|vialetto|contrada|localita|frazione|fosso|spianata|banchina|molo|darsena|ponte|stradone";
+    const STREET_TYPE_SET = {};
+    ST_TYPES_LIST.split("|").forEach(function (t) { STREET_TYPE_SET[t] = 1; });
+    const STREET_STOP = {};
+    "di del della dello dell dei degli delle d la il lo le i gli l ai al alla agli a e".split(" ").forEach(function (w) { STREET_STOP[w] = 1; });
+
+    let streetDB = null;       // { ts, zone, d: { Comune: [nomi...] } }
+    let streetIdx = null;      // indice per la ricerca
+    let streetFetching = false;
+    let streetProgress = "";
+
+    function streetsLoad() {
+      if (streetDB) return streetDB;
+      try { streetDB = JSON.parse(window.localStorage.getItem(STREETDB_KEY) || "null"); } catch (e) { streetDB = null; }
+      if (streetDB && !streetDB.d) streetDB = null;
+      return streetDB;
+    }
+    function streetsSave() { try { window.localStorage.setItem(STREETDB_KEY, JSON.stringify(streetDB)); } catch (e) { streetSaveFail = true; } }
+    let streetSaveFail = false;
+    function streetZones() {
+      const z = String((state.settings && state.settings.streetZones) || STREET_ZONES_DEFAULT);
+      return z.split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    }
+    function isTuscany(zs) { return zs.some(function (z) { return /^toscana$/i.test(z); }); }
+    function comuniNames() { const db = streetsLoad(); return db ? Object.keys(db.d) : []; }
+    function streetCount() {
+      const db = streetsLoad(); if (!db) return 0;
+      let n = 0; Object.keys(db.d).forEach(function (k) { n += db.d[k].length; }); return n;
+    }
+
+    // ---- normalizzazione: minuscole, senza accenti, numeri romani -> arabi ("XX Settembre" = "20 Settembre")
+    const ROMAN_VAL = { i: 1, v: 5, x: 10, l: 50, c: 100 };
+    function romanToInt(t) {
+      if (!/^[ivxlc]{2,6}$/.test(t) || !/^(?:c{0,2})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/.test(t)) return null;
+      let n = 0;
+      for (let i = 0; i < t.length; i++) { const a = ROMAN_VAL[t[i]], b = ROMAN_VAL[t[i + 1]] || 0; n += a < b ? -a : a; }
+      return n;
+    }
+    const NUMW = {};
+    (function () {
+      const u = "uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici diciassette diciotto diciannove venti".split(" ");
+      u.forEach(function (w, i) { NUMW[w] = i + 1; });
+      NUMW["primo"] = 1; NUMW["una"] = 1; NUMW["trenta"] = 30; NUMW["trentuno"] = 31; NUMW["ventuno"] = 21; NUMW["ventotto"] = 28;
+      for (let n = 21; n <= 29; n++) { if (!NUMW["venti" + u[n - 21]]) NUMW["venti" + u[n - 21]] = n; }
+      NUMW["ventitre"] = 23; NUMW["ventitré"] = 23;
+    })();
+    function stTokens(s) {
+      const t = String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/['’`]/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+      if (!t) return [];
+      return t.split(" ").map(function (w) {
+        if (w === "s" || w === "sn") return "san";
+        if (w === "sta") return "santa";
+        if (w === "g" ) return "giuseppe";
+        if (NUMW[w] != null) return String(NUMW[w]);
+        const r = romanToInt(w); return r != null ? String(r) : w;
+      });
+    }
+    // "suono" di una parola: come la sente l'orecchio italiano (cia/cha, ch/c, doppie, h muta...)
+    function phon(w) {
+      return w.replace(/ph/g, "f").replace(/ch/g, "k").replace(/gh/g, "g").replace(/qu/g, "kw").replace(/q/g, "k")
+        .replace(/sci/g, "S").replace(/sce/g, "Se").replace(/sc(?=[ei])/g, "S")
+        .replace(/gli/g, "L").replace(/gn/g, "N")
+        .replace(/c(?=[aouàèìòù])/g, "k").replace(/c(?=[ei])/g, "C").replace(/c/g, "k")
+        .replace(/g(?=[ei])/g, "G")
+        .replace(/h/g, "").replace(/w/g, "v").replace(/[yj]/g, "i").replace(/x/g, "ks").replace(/k/g, "k")
+        .replace(/z+/g, "z").replace(/(.)\1+/g, "$1");
+    }
+    function lev(a, b) {
+      if (a === b) return 0;
+      const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+      let prev = [], cur;
+      for (let j = 0; j <= n; j++) prev.push(j);
+      for (let i = 1; i <= m; i++) {
+        cur = [i];
+        for (let j = 1; j <= n; j++) cur.push(Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1)));
+        prev = cur;
+      }
+      return prev[n];
+    }
+    function simStr(a, b) { const m = Math.max(a.length, b.length); return m ? 1 - lev(a, b) / m : 0; }
+    const tokSimCache = {};
+    function tokSim(a, b) {
+      if (a === b) return 1;
+      const key = a < b ? a + "|" + b : b + "|" + a;
+      if (tokSimCache[key] != null) return tokSimCache[key];
+      let s;
+      if (/^\d+$/.test(a) || /^\d+$/.test(b)) s = 0;                      // i numeri devono coincidere
+      else if (Math.min(a.length, b.length) <= 3) s = 0;                  // parole cortissime: o uguali o niente
+      else {
+        const pa = phon(a), pb = phon(b);
+        s = Math.max(simStr(a, b), simStr(pa, pb) * 0.97);
+        if (Math.abs(a.length - b.length) >= 4 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) s = Math.max(s, 0.6); // abbreviazioni
+      }
+      if (Object.keys(tokSimCache).length > 50000) { for (const k in tokSimCache) delete tokSimCache[k]; }
+      tokSimCache[key] = s; return s;
+    }
+    function sigTokens(toks) {
+      const s = toks.filter(function (w) { return !STREET_STOP[w]; });
+      return s.length ? s : toks;
+    }
+
+    // costruisce l'indice (una voce per nome di via, con la lista dei comuni dove esiste)
+    function streetIndex() {
+      if (streetIdx) return streetIdx;
+      const db = streetsLoad(); if (!db) return null;
+      const map = {};
+      Object.keys(db.d).forEach(function (com) {
+        db.d[com].forEach(function (name) {
+          const toks = stTokens(name); if (!toks.length) return;
+          const key = toks.join(" ");
+          (map[key] = map[key] || { name: name, key: key, toks: toks, comuni: [] }).comuni.push(com);
+        });
+      });
+      streetIdx = Object.keys(map).map(function (k) {
+        const e = map[k];
+        e.type = STREET_TYPE_SET[e.toks[0]] ? e.toks[0] : "";
+        e.rest = e.type ? e.toks.slice(1) : e.toks;
+        e.sig = sigTokens(e.rest);
+        e.joined = phon(e.sig.join(""));
+        return e;
+      });
+      return streetIdx;
+    }
+
+    // punteggio 0..1: quanto la via detta somiglia a una via dell'elenco
+    function streetScore(D, dType, E) {
+      if (!D.length || !E.sig.length) return 0;
+      const hasNumD = D.some(function (w) { return /^\d+$/.test(w); }), hasNumE = E.sig.some(function (w) { return /^\d+$/.test(w); });
+      if (hasNumD !== hasNumE) return 0;
+      let covD = 0, wD = 0;
+      D.forEach(function (d) { let b = 0; E.sig.forEach(function (c) { const s = tokSim(d, c); if (s > b) b = s; }); covD += b * d.length; wD += d.length; });
+      covD /= wD || 1;
+      let covC = 0, wC = 0;
+      E.sig.forEach(function (c) { let b = 0; D.forEach(function (d) { const s = tokSim(d, c); if (s > b) b = s; }); covC += b * c.length; wC += c.length; });
+      covC /= wC || 1;
+      let sc = 0.65 * covD + 0.35 * covC;
+      const jd = phon(D.join(""));
+      sc = Math.max(sc, simStr(jd, E.joined) * 0.97);          // parole spezzate o unite male dal microfono
+      if (dType && E.type) sc += dType === E.type ? 0.02 : -0.03;
+      if (D.join(" ") === E.sig.join(" ")) sc = Math.max(sc, dType && E.type && dType !== E.type ? 0.96 : 1);
+      return Math.min(1, sc);
+    }
+
+    // comuni "di contesto": quello detto, poi quelli delle consegne di oggi, poi la città predefinita
+    function streetContext(cityText) {
+      const out = [];
+      const add = function (c) { const k = stTokens(c).join(" "); if (k && out.indexOf(k) < 0) out.push(k); };
+      if (cityText) add(cityText);
+      const cnt = {};
+      state.stops.forEach(function (s) { if (s.city) { const k = stTokens(s.city).join(" "); cnt[k] = (cnt[k] || 0) + 1; } });
+      Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+      if (state.settings.defaultCity) add(state.settings.defaultCity);
+      return out;
+    }
+
+    // cerca la via detta. Restituisce { status: "ok"|"choose"|"none", best, options:[{street, city, score}] }
+    function snapCity(cityText) {
+      if (!cityText) return "";
+      const k = stTokens(cityText).join(" "); if (!k) return cityText;
+      let best = "", bs = 0;
+      comuniNames().forEach(function (c) {
+        const ck = stTokens(c).join(" ");
+        const sc = ck === k ? 1 : Math.max(simStr(k, ck), simStr(phon(k.replace(/ /g, "")), phon(ck.replace(/ /g, ""))) * 0.97);
+        if (sc > bs) { bs = sc; best = c; }
+      });
+      return bs >= 0.85 ? best : cityText;
+    }
+    function streetFind(spokenStreet, cityText) {
+      const idx = streetIndex(); if (!idx || !spokenStreet) return { status: "none", options: [] };
+      let toks = stTokens(spokenStreet);
+      let dType = "";
+      if (toks.length && STREET_TYPE_SET[toks[0]]) { dType = toks[0]; toks = toks.slice(1); }
+      const D = sigTokens(toks); if (!D.length) return { status: "none", options: [] };
+      const ctx = streetContext(cityText);
+      const dictCity = cityText ? stTokens(cityText).join(" ") : "";
+      const scored = [];
+      const inComune = function (e, ck) { return e.comuni.some(function (c) { return stTokens(c).join(" ") === ck; }); };
+      const scan = function (filter) {
+        for (let i = 0; i < idx.length; i++) {
+          const e = idx[i];
+          if (filter && !filter(e)) continue;
+          const sc = streetScore(D, dType, e);
+          if (sc >= 0.5) scored.push({ e: e, sc: sc });
+        }
+      };
+      // veloce: prima solo la citta' detta (o quelle di oggi); se non basta, tutta la Toscana
+      if (dictCity) scan(function (e) { return inComune(e, dictCity); });
+      if (!scored.length || scored[0] === undefined || Math.max.apply(null, scored.map(function (x) { return x.sc; })) < 0.82) {
+        scored.length = 0; scan(null);
+      }
+      if (!scored.length) return { status: "none", options: [] };
+      // se ho detto la città, conto solo le vie di quella città (se ce ne sono)
+      let pool = scored;
+      if (dictCity) {
+        const inCity = scored.filter(function (x) { return x.e.comuni.some(function (c) { return stTokens(c).join(" ") === dictCity; }); });
+        if (inCity.length) pool = inCity;
+      }
+      pool.sort(function (a, b) { return b.sc - a.sc || a.e.name.length - b.e.name.length; });
+      const mk = function (x) {
+        // comune: quello detto; altrimenti il primo di contesto dove la via esiste; altrimenti quello unico
+        let com = "";
+        const cs = x.e.comuni.slice();
+        const norm = function (c) { return stTokens(c).join(" "); };
+        for (let i = 0; i < ctx.length && !com; i++) { const f = cs.filter(function (c) { return norm(c) === ctx[i]; })[0]; if (f) com = f; }
+        const ambiguousCity = !com && cs.length > 1;
+        if (!com && cs.length === 1) com = cs[0];
+        return { street: x.e.name, city: com, score: x.sc, cities: cs, ambiguousCity: ambiguousCity };
+      };
+      const top = mk(pool[0]);
+      const second = pool.length > 1 ? pool[1] : null;
+      const margin = second ? pool[0].sc - second.sc : 1;
+      const options = pool.slice(0, 4).map(mk);
+      // vie con nome identico in piu' comuni, e nessun contesto per scegliere: devo chiedere
+      if (top.ambiguousCity && top.score >= 0.8) {
+        const opts = [];
+        top.cities.slice(0, 4).forEach(function (c) { opts.push({ street: top.street, city: c, score: top.score }); });
+        return { status: "choose", best: top, options: opts, why: "city" };
+      }
+      if (top.score >= 0.97 && margin >= 0.02) return { status: "ok", best: top, options: options };
+      if (top.score >= 0.82 && margin >= 0.09) return { status: "ok", best: top, options: options };
+      if (top.score >= 0.55) return { status: "choose", best: top, options: options.slice(0, 3), why: "street" };
+      return { status: "none", options: [] };
+    }
+
+    // applica alla scheda detta a voce. Se non e' sicura, mette c.choices (l'utente sceglie)
+    function streetResolve(c) {
+      if (!c || !c.street || !streetsLoad()) return c;
+      const spoken = c.streetSpoken || c.street;
+      c.streetSpoken = spoken;
+      if (c.city) { const sc2 = snapCity(c.city); if (sc2 !== c.city) { c.fixedNote = "Città capita: «" + c.city + "» → " + sc2; c.city = sc2; } }
+      const r = streetFind(spoken, c.city || "");
+      c.choices = null;
+      if (r.status === "ok") {
+        const changed = r.best.street.toLowerCase() !== spoken.toLowerCase();
+        c.street = r.best.street;
+        if (!c.city && r.best.city) c.city = r.best.city;
+        if (changed) c.fixedNote = "Via capita: «" + spoken + "» → " + r.best.street;
+      } else if (r.status === "choose") {
+        c.choices = r.options.map(function (o) { return { street: o.street, city: o.city }; });
+        c.fixedNote = r.why === "city" ? "Questa via esiste in più città: scegli" : "Non sono sicuro della via: scegli quella giusta";
+      }
+      return c;
+    }
+    function streetPick(i) {
+      const c = dict.queue[0]; if (!c || !c.choices || !c.choices[i]) return;
+      const o = c.choices[i];
+      c.street = o.street; if (o.city) c.city = o.city;
+      c.choices = null; c.fixedNote = "Via scelta: " + o.street + (o.city ? " (" + o.city + ")" : "");
+      enrichSpokenAfterPick(c);
+      dict.msg = ""; dictBuzz(60); renderDict();
+    }
+    function streetKeep() {
+      const c = dict.queue[0]; if (!c) return;
+      c.street = c.streetSpoken || c.street; c.choices = null; c.fixedNote = "Lascio la via come l'hai detta";
+      renderDict();
+    }
+    function enrichSpokenAfterPick(c) {
+      c.hint = null;
+      const probe = { street: c.street, civic: c.civic, city: c.city || state.settings.defaultCity || "" };
+      const h = histLookup(probe), v = histVisits(probe, "");
+      if (h || v.n) c.hint = { name: h ? h.name : "", phone: h ? h.phone : "", visits: v.n, last: v.last };
+    }
+    // punteggio per scegliere tra le alternative del microfono
+    function streetBestScore(street, city) {
+      if (!streetsLoad() || !street) return 0;
+      const r = streetFind(street, city || "");
+      return r.options && r.options.length ? r.options[0].score : 0;
+    }
+
+    // ---- scarico delle vie da OpenStreetMap (una volta, poi si aggiorna ogni 30 giorni) ----
+    const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+    async function overpassNames(comune) {
+      const q = '[out:json][timeout:90];area["boundary"="administrative"]["admin_level"="8"]["name"="' + comune.replace(/"/g, "") + '"]->.a;' +
+        '(way(area.a)["highway"~"^(residential|tertiary|secondary|primary|unclassified|living_street|pedestrian|road|trunk|service|tertiary_link|secondary_link|primary_link)$"]["name"];' +
+        'way(area.a)["place"="square"]["name"];);out tags qt;';
+      let lastErr = null;
+      for (let i = 0; i < OVERPASS.length; i++) {
+        try {
+          const ctl = new AbortController(); const to = setTimeout(function () { ctl.abort(); }, 100000);
+          const r = await fetch(OVERPASS[i], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctl.signal });
+          clearTimeout(to);
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          const j = await r.json();
+          const set = {};
+          (j.elements || []).forEach(function (el) { const n = el.tags && el.tags.name; if (n) set[n.trim()] = 1; });
+          return Object.keys(set);
+        } catch (e) { lastErr = e; }
+      }
+      throw lastErr || new Error("rete");
+    }
+    async function overpassComuni() {
+      const q = '[out:json][timeout:60];area(3600041977)->.t;rel(area.t)["boundary"="administrative"]["admin_level"="8"]["name"];out tags;';
+      let lastErr = null;
+      for (let i = 0; i < OVERPASS.length; i++) {
+        try {
+          const r = await fetch(OVERPASS[i], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          const j = await r.json(); const set = {};
+          (j.elements || []).forEach(function (el) { const n = el.tags && el.tags.name; if (n) set[n.trim()] = 1; });
+          const l = Object.keys(set); if (l.length > 100) return l;
+          throw new Error("lista corta");
+        } catch (e) { lastErr = e; }
+      }
+      throw lastErr || new Error("rete");
+    }
+    function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    async function streetsFetch(force) {
+      if (streetFetching || !navigator.onLine) return;
+      const zones = streetZones();
+      const zkey = zones.join(",");
+      let db = streetsLoad();
+      if (!db || db.zone !== zkey) db = streetDB = { ts: 0, zone: zkey, d: {}, t: {}, list: null };
+      db.t = db.t || {};
+      streetFetching = true; let okAny = false;
+      try {
+        let list = zones.filter(function (z) { return !/^toscana$/i.test(z); });
+        if (isTuscany(zones)) {
+          if (!db.list || force) { streetProgress = "Cerco i comuni della Toscana…"; refreshStreetStatus(); try { db.list = await overpassComuni(); streetsSave(); } catch (e) { db.list = db.list || null; } }
+          if (db.list) list = list.concat(db.list);
+        }
+        const seen = {}; list = list.filter(function (z) { if (seen[z]) return false; seen[z] = 1; return true; });
+        list.sort(function (a, b) { const pa = PRIORITY_COMUNI.indexOf(a), pb = PRIORITY_COMUNI.indexOf(b); return (pa < 0 ? 999 : pa) - (pb < 0 ? 999 : pb); });
+        const todo = list.filter(function (z) { return !db.d[z] || !db.t[z] || Date.now() - db.t[z] > 30 * 86400000 || force; });
+        let done = list.length - todo.length;
+        for (let i = 0; i < todo.length; i++) {
+          const z = todo[i];
+          if (!navigator.onLine) break;
+          streetProgress = "Scarico le vie: " + z + " (" + (done + 1) + "/" + list.length + ")…";
+          refreshStreetStatus();
+          try {
+            const names = await overpassNames(z);
+            db.d[z] = names; db.t[z] = Date.now(); db.ts = Date.now(); okAny = true; done++;
+            streetIdx = null; streetsSave();
+          } catch (e) { await sleep(3000); }
+          await sleep(1200);
+        }
+      } finally {
+        streetFetching = false; streetProgress = "";
+        if (okAny) { streetIdx = null; streetsSave(); }
+        refreshStreetStatus();
+      }
+    }
+    function streetStatusText() {
+      if (streetFetching) return streetProgress || "Scarico le vie…";
+      const n = streetCount();
+      if (!n) return navigator.onLine ? "Elenco vie non ancora scaricato." : "Elenco vie non scaricato (serve internet una volta).";
+      const db = streetsLoad();
+      const tot = db.list ? db.list.length : 0;
+      return n.toLocaleString("it-IT") + " vie salvate, " + Object.keys(db.d).length + (tot ? " comuni su " + tot : " comuni") + (db.ts ? " · agg. " + new Date(db.ts).toLocaleDateString("it-IT") : "");
+    }
+    function refreshStreetStatus() {
+      const el = document.getElementById("streetStatus"); if (el) el.textContent = streetStatusText();
+    }
+    function streetsRefreshClick() {
+      const inp = document.getElementById("setStreetZones");
+      if (inp) { state.settings.streetZones = inp.value.trim() || STREET_ZONES_DEFAULT; saveState(); }
+      streetIdx = null;
+      streetsFetch(true);
+      showToast("Scarico le vie… ci vuole qualche minuto");
+    }
+    // all'avvio: se manca l'elenco, lo scarico in silenzio (con la rete)
+    setTimeout(function () { try { streetsLoad(); streetsFetch(false); } catch (e) {} }, 4000);
+    window.addEventListener("online", function () { try { streetsFetch(false); } catch (e) {} });
 
     // ==========================================
     // AGGIORNAMENTO AUTOMATICO: confronta la versione di questa pagina con quella su GitHub

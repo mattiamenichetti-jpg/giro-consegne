@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2210">
+  <meta name="app-version" content="2026-12-09-2220">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -566,7 +566,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-09-2210";
+    var APP_VER = "2026-12-09-2220";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -4581,7 +4581,7 @@
       let el = document.getElementById("floorBar");
       if (!el) { el = document.createElement("div"); el.id = "floorBar"; document.body.appendChild(el); }
       el.innerHTML = html;
-      floorTimer = setTimeout(floorHide, ms || 10000);
+      floorTimer = setTimeout(floorHide, ms || 20000);
     }
     var floorSid = null;
     function floorPiBar() {
@@ -4618,10 +4618,17 @@
       let n = 0;
       state.stops.forEach(function (s) {
         if (s.status !== "done" || s.pi || !infoKey(s)) return;
-        const f = floorFor(s);
-        if (!f || !(f.exact || f.pis.length === 1)) return;
         const r = infoRec(s) || {};
-        s.pi = f.pis[0]; if (r.as) s.lift = r.as;
+        // 1) il piano inserito subito dopo aver chiuso questa consegna (entro 10 minuti): e' quello giusto
+        let pi = "";
+        if (s.doneAt) {
+          const near = floorEntries(r).filter(function (e) { return e.u && e.u >= s.doneAt - 2000 && e.u <= s.doneAt + 600000; });
+          if (near.length) pi = near.sort(function (x, y) { return x.u - y.u; })[0].pi;
+        }
+        // 2) altrimenti il piano di questo cliente, o l'unico piano noto per l'indirizzo
+        if (!pi) { const f = floorFor(s); if (f && (f.exact || f.pis.length === 1)) pi = f.pis[0]; }
+        if (!pi) return;
+        s.pi = pi; if (r.as) s.lift = r.as;
         s.stairs = (s.pi !== "PT" && s.lift === "no") ? 1 : 0;
         s.upd = Date.now(); n++;
       });
@@ -5235,7 +5242,8 @@
         if (d >= wk) add(sum.week, o);
         if (d >= mo) { add(sum.month, o); if (o.done) sum.month.days++; }
       });
-      return { sum: sum, perDay: perDay, today: today };
+      const chk = { closed: loc.length, withPi: loc.filter(function (s) { return s.pi; }).length };
+      return { sum: sum, perDay: perDay, today: today, chk: chk };
     }
     function profileHtml(p, name, compact) {
       const s = p.sum, avg = s.month.days ? s.month.n / s.month.days : 0;
@@ -5306,6 +5314,7 @@
           (s.month.f ? '<div class="pf-row"><span>Non consegnate</span><b>' + s.month.f + '</b></div>' : '') +
         '</div>' +
         (rows ? '<div class="pf-card"><h4>Giorno per giorno</h4>' + rows + '</div>' : '') +
+        (p.chk && p.chk.closed ? '<div class="pf-card"><h4>Controllo di oggi (su questo telefono)</h4><div class="pf-row"><span>Consegne chiuse</span><b>' + p.chk.closed + '</b></div><div class="pf-row"><span>Con il piano salvato</span><b>' + p.chk.withPi + '</b></div>' + (p.chk.withPi < p.chk.closed ? '<div class="pf-note" style="margin:6px 0 0;">Le altre non hanno il piano salvato: dopo “Consegnata” tocca il piano nella barra che compare in basso (resta per 20 secondi).</div>' : '') + '</div>' : '') +
         '<div class="pf-note">Contano solo le consegne dove hai segnato il piano e “Scale” (senza ascensore). Piano terra e ascensore non contano. “4° o più” vale 4. La settimana parte da lunedì.</div>';
     }
     async function openProfile() {

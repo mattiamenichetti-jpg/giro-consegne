@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2345">
+  <meta name="app-version" content="2026-12-09-2355">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3036,14 +3036,27 @@
     function corrSet(p) { corrPeriod = p; statsHtml = ""; loadStats(statsPeriod, true); }
     function corrHtml(list) {
       const key = corrPeriod === "day" ? "t" : corrPeriod === "week" ? "w" : "m";
-      const rows = list.filter(function (p) { return p[key] > 0; }).sort(function (a, b) { return b[key] - a[key] || b.m - a.m; });
+      // tutti i corrieri: quelli con consegne nei dati + quelli registrati in BaiaCarico (anche se oggi non hanno ancora fatto nulla)
+      const all = list.slice(), seen = {};
+      all.forEach(function (p) { seen[p.name.toLowerCase()] = 1; });
+      (appState.drivers || []).forEach(function (d) {
+        const n = String(d.name || "").trim(); if (!n || seen[n.toLowerCase()]) return;
+        seen[n.toLowerCase()] = 1; all.push({ name: n, t: 0, w: 0, m: 0, days: {}, km: 0 });
+      });
+      const rows = all.sort(function (a, b) { return b[key] - a[key] || b.m - a.m || a.name.localeCompare(b.name); });
       const lab = { day: "oggi", week: "questa settimana", month: "questo mese" }[corrPeriod];
       let h = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:16px 0 8px;"><div style="font-weight:800;font-size:1.05rem;">🏆 Classifica corrieri</div>' +
         '<div style="display:flex;gap:4px;background:rgba(255,255,255,.07);border-radius:12px;padding:3px;">' +
         [["day", "Oggi"], ["week", "Settimana"], ["month", "Mese"]].map(function (x) { return '<button type="button" onclick="corrSet(\'' + x[0] + '\')" style="border:0;border-radius:9px;padding:7px 10px;font-weight:800;font-size:0.8rem;cursor:pointer;background:' + (corrPeriod === x[0] ? '#fff' : 'transparent') + ';color:' + (corrPeriod === x[0] ? '#0a0f1f' : 'var(--muted)') + ';">' + x[1] + '</button>'; }).join("") + '</div></div>';
-      if (!rows.length) return h + '<div style="color:var(--muted);font-size:0.9rem;">Nessuna consegna chiusa ' + lab + '.</div>';
-      const max = rows[0][key], medals = ["🥇", "🥈", "🥉"];
+      if (!rows.length) return h + '<div style="color:var(--muted);font-size:0.9rem;">Nessun corriere registrato.</div>';
+      const max = Math.max(rows[0][key], 1), medals = ["🥇", "🥈", "🥉"];
       h += rows.map(function (p, i) {
+        if (i >= 3) {
+          return '<div role="button" onclick="cdOpen(\'' + escapeJsStr(p.name) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 12px;margin-bottom:6px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid var(--border);' + (p[key] ? '' : 'opacity:.6;') + '">' +
+            '<div style="width:30px;text-align:center;font-size:0.85rem;font-weight:900;color:var(--muted);">' + (i + 1) + '°</div>' +
+            '<div style="flex:1;min-width:0;font-weight:800;font-size:0.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(p.name) + '</div>' +
+            '<div style="font-size:1.15rem;font-weight:900;">' + p[key] + '</div><div style="font-size:0.66rem;color:var(--muted);font-weight:800;">consegne</div><div style="color:var(--muted);font-size:1.1rem;">›</div></div>';
+        }
         const pc = Math.max(6, Math.round(100 * p[key] / max));
         const nd = Object.keys(p.days).length;
         return '<div role="button" onclick="cdOpen(\'' + escapeJsStr(p.name) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 12px;margin-bottom:8px;border-radius:16px;background:' + (i === 0 ? 'linear-gradient(135deg,rgba(251,191,36,.18),rgba(251,191,36,.05))' : 'rgba(255,255,255,.045)') + ';border:1px solid ' + (i === 0 ? 'rgba(251,191,36,.45)' : 'var(--border)') + ';">' +
@@ -3731,7 +3744,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-09-2345";
+    var APP_VER = "2026-12-09-2355";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

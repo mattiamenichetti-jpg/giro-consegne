@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2100">
+  <meta name="app-version" content="2026-12-09-2115">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -463,7 +463,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-09-2100";
+    var APP_VER = "2026-12-09-2115";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -4506,6 +4506,22 @@
       if (s.pi) s.stairs = (s.pi !== "PT" && s.lift === "no") ? 1 : 0;
       s.upd = Date.now(); saveState();
     }
+    // consegne gia' chiuse prima dell'aggiornamento: recupero piano e scale da quello che era gia' salvato per l'indirizzo
+    function floorBackfill() {
+      let n = 0;
+      state.stops.forEach(function (s) {
+        if (s.status !== "done" || s.pi || !infoKey(s)) return;
+        const f = floorFor(s);
+        if (!f || !(f.exact || f.pis.length === 1)) return;
+        const r = infoRec(s) || {};
+        s.pi = f.pis[0]; if (r.as) s.lift = r.as;
+        s.stairs = (s.pi !== "PT" && s.lift === "no") ? 1 : 0;
+        s.upd = Date.now(); n++;
+      });
+      if (n) saveState();
+      return n;
+    }
+    setTimeout(function () { try { floorBackfill(); } catch (e) {} }, 6000);
     function floorAfterDone(s) {
       if (!infoKey(s)) return;
       const r = infoRec(s), f = floorFor(s);
@@ -5060,6 +5076,7 @@
       return out;
     }
     async function profileLoad(name) {
+      try { if (typeof floorBackfill === "function") floorBackfill(); } catch (e) {}
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
       const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));

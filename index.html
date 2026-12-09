@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-09-2210">
+  <meta name="app-version" content="2026-12-09-2240">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -838,6 +838,11 @@
       </div>
 
       <div id="admP-res">
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;"><h3 style="margin:0;">🚚 Furgoni in diretta</h3><span class="sub" style="margin:0;" id="liveStamp"></span></div>
+        <div id="liveBox"><div class="sub">Carico…</div></div>
+      </div>
+
       <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
           <h3 style="margin:0;">Consegne e km</h3>
@@ -3147,10 +3152,43 @@
         if (!silent || !statsHtml) box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Non riesco a leggere i dati (rete o tabelle non create). Riprova.</div>';
       } finally { statsBusy = false; }
     }
+    // ---- furgoni in diretta: barra di avanzamento delle consegne di oggi ----
+    let liveCache = { cnt: {}, t: 0 }, liveBusy = false;
+    function liveRender() {
+      const box = document.getElementById("liveBox"); if (!box) return;
+      const list = (appState.assignments || []).slice();
+      if (!list.length) { box.innerHTML = '<div class="sub" style="margin:0;">Nessun furgone online in questo momento. Compaiono qui appena un corriere sceglie giro e furgone.</div>'; return; }
+      list.sort(function (a, b) { return String(a.route).localeCompare(String(b.route)); });
+      box.innerHTML = list.map(function (a) {
+        const key = slugGiro(a.route || ""), c = liveCache.cnt[key] || { done: 0, failed: 0, todo: 0 };
+        const tot = c.done + c.failed + c.todo, cl = c.done + c.failed;
+        const pc = tot ? Math.round(100 * cl / tot) : 0, fin = tot > 0 && cl === tot;
+        const sess = (appState.activeSessions || []).filter(function (x) { return x.driverId === a.driverId; })[0];
+        const info = sess ? getStepBadgeInfo(sess.step) : null;
+        return '<div class="live-item" style="margin-bottom:10px;">' +
+          '<div class="live-item-top"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' + renderVanBadgeHtml(a.vanId, a.route) + '<strong>' + escapeHtml(a.driverName) + '</strong></div>' +
+          (info ? '<span class="live-status-pill ' + info.cls + '">' + escapeHtml(info.text) + '</span>' : '') + '</div>' +
+          '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:10px;"><span style="font-size:1.7rem;font-weight:900;letter-spacing:-0.03em;">' + cl + '<span style="font-size:1rem;color:var(--muted);font-weight:800;"> / ' + (tot || "–") + '</span></span>' +
+          '<span style="font-size:0.85rem;font-weight:800;color:' + (fin ? '#6ee7b7' : 'var(--muted)') + ';">' + (!tot ? 'Nessuna consegna ancora' : fin ? '✓ Giro finito' : pc + '%') + '</span></div>' +
+          '<div style="height:12px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:6px;"><div style="height:100%;width:' + pc + '%;border-radius:99px;background:' + (fin ? 'linear-gradient(90deg,#34d399,#10b981)' : 'linear-gradient(90deg,#4f8cff,#7c4dff)') + ';transition:width .6s ease;"></div></div>' +
+          (c.failed ? '<div class="sub" style="margin:6px 0 0;">' + c.failed + ' non consegnat' + (c.failed === 1 ? 'a' : 'e') + '</div>' : '') + '</div>';
+      }).join("");
+    }
+    async function liveLoad() {
+      if (liveBusy) return; liveBusy = true;
+      try {
+        const rows = await statGet("giro_conteggi?day=eq." + statIso(new Date()) + "&select=giro_key,status,n&limit=500");
+        const cnt = {};
+        (rows || []).forEach(function (r) { const o = cnt[r.giro_key] = cnt[r.giro_key] || { done: 0, failed: 0, todo: 0 }; if (r.status === "done") o.done += r.n; else if (r.status === "failed") o.failed += r.n; else o.todo += r.n; });
+        liveCache = { cnt: cnt, t: Date.now() };
+        const st = document.getElementById("liveStamp"); if (st) { const n = new Date(); st.textContent = "agg. " + String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0") + ":" + String(n.getSeconds()).padStart(2, "0"); }
+      } catch (e) { /* mostro l'ultimo dato noto */ }
+      liveBusy = false; liveRender();
+    }
     // aggiornamento automatico (PC e telefono): ogni 5 secondi finché il pannello Capo è aperto
     setInterval(function () {
       const v = document.getElementById("viewAdminPanel");
-      if (v && !v.classList.contains("hidden") && !document.hidden) loadStats(statsPeriod, true);
+      if (v && !v.classList.contains("hidden") && !document.hidden) { loadStats(statsPeriod, true); liveLoad(); }
     }, 5000);
     document.addEventListener("visibilitychange", function () {
       const v = document.getElementById("viewAdminPanel");
@@ -3159,6 +3197,7 @@
 
     function renderAdminPanel() {
       document.getElementById("adminCapacityVal").textContent = appState.capacity;
+      liveRender(); if (Date.now() - liveCache.t > 3000) liveLoad();
 
       const activeBox = document.getElementById("adminActiveList");
       if (appState.activeSessions.length === 0) {
@@ -3585,7 +3624,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-09-2210";
+    var APP_VER = "2026-12-09-2240";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

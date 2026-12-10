@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0190">
+  <meta name="app-version" content="2026-12-10-0220">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0190";
+    var APP_VER = "2026-12-10-0220";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -915,6 +915,18 @@
       try { window.localStorage.setItem(PARK_KEY, JSON.stringify(park)); } catch (e) {}
       state.settings.giro = name;
       state.stopsGiro = newKey;
+    }
+    // "nessun giro": metto da parte la lista del giro di prima (senza cancellarla dal database) e riparto vuoto, senza giro e senza furgone
+    function giroClear() {
+      const oldKey = state.stopsGiro || giroSwitchKey(state.settings.giro || "");
+      if (oldKey) {
+        let park = {};
+        try { park = JSON.parse(window.localStorage.getItem(PARK_KEY) || "{}") || {}; } catch (e) { park = {}; }
+        park[oldKey] = { day: dayKey(Date.now()), stops: state.stops, opt: state.opt, nextId: state.nextId };
+        try { window.localStorage.setItem(PARK_KEY, JSON.stringify(park)); } catch (e) {}
+        state.stops = []; state.opt = null;
+      }
+      state.settings.giro = ""; state.settings.van = ""; state.stopsGiro = "";
     }
     function saveState() {
       memoryFallback = state;
@@ -1791,11 +1803,11 @@
     // INTERFACCIA: avvisi, finestre
     // ==========================================
     let toastTimer = null;
-    function showToast(msg) {
+    function showToast(msg, ms) {
       const t = document.getElementById("toast");
       t.textContent = msg; t.classList.remove("hidden");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(function () { t.classList.add("hidden"); }, 2800);
+      toastTimer = setTimeout(function () { t.classList.add("hidden"); }, ms || 2800);
     }
     function showBusy(msg) { document.getElementById("busyText").textContent = msg || "Attendi…"; document.getElementById("busy").classList.remove("hidden"); }
     function hideBusy() { document.getElementById("busy").classList.add("hidden"); }
@@ -4090,15 +4102,23 @@
         const completo = (q.get("nomecompleto") || "").trim();
         if (completo) { state.settings.courier = completo; saveState(); }
         const giroQ = (q.get("giro") || "").trim();
+        const senza = q.get("senzagiro") === "1";
+        if (senza) {
+          // arrivo da BaiaCarico senza aver scelto giro: entro senza giro e senza furgone (resta solo il nome)
+          giroClear(); saveState();
+          try { window.localStorage.setItem("giro_senza_v1", String(Date.now())); } catch (e) {}   // da ora ignoro i giri scelti in BaiaCarico PRIMA di questo momento
+          try { const qq = new URLSearchParams(window.location.search); qq.delete("senzagiro"); history.replaceState(null, "", window.location.pathname + (qq.toString() ? "?" + qq.toString() : "")); } catch (e) {}
+        }
         if (giroQ) { giroSwitch(giroQ); saveState(); }
-        const vanQ = (q.get("van") || "").trim().toUpperCase();
+        const vanQ = senza ? "" : (q.get("van") || "").trim().toUpperCase();
         if (vanQ) { state.settings.van = vanQ; saveState(); }
         // quello che manca nel link lo prendo da BaiaCarico (stesso sito, stesso telefono)
         try {
           const ls = (function (k) { try { return JSON.parse(window.localStorage.getItem(k) || "null"); } catch (e) { return null; } })("baiacarico_giro_v1");
           const ss = (function (k) { try { return JSON.parse(window.localStorage.getItem(k) || "null"); } catch (e) { return null; } })("baiacarico_session_v1");
-          const fresh = function (o) { return o && (Date.now() - (o.ts || 0)) < 18 * 3600 * 1000; };
-          const src = fresh(ls) ? ls : (fresh(ss) && ss.role === "driver" ? ss : null);
+          const senzaTs = +(window.localStorage.getItem("giro_senza_v1") || 0) || 0;
+          const fresh = function (o) { return o && (Date.now() - (o.ts || 0)) < 18 * 3600 * 1000 && (o.ts || 0) > senzaTs; };
+          const src = senza ? null : (fresh(ls) ? ls : (fresh(ss) && ss.role === "driver" ? ss : null));
           if (src) {
             if (!giroQ && src.route) giroSwitch(String(src.route));
             if (!vanQ && src.vanId) state.settings.van = String(src.vanId).toUpperCase();
@@ -4112,7 +4132,8 @@
         if (nome) setBrand(state.settings.giro || "Giro", nome);
         if (q.get("da") === "baia") {
           document.getElementById("backBaia").classList.remove("hidden");
-          showToast("Scansiona le consegne, poi premi ⚡ Ottimizza");
+          if (senza) showToast("Non hai selezionato nessun giro: puoi comunque scansionare e ottimizzare.", 5000);
+          else showToast("Scansiona le consegne, poi premi ⚡ Ottimizza");
         }
       } catch (e) {}
     })();

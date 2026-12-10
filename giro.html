@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0160">
+  <meta name="app-version" content="2026-12-10-0190">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0160";
+    var APP_VER = "2026-12-10-0190";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -4063,6 +4063,7 @@
         '<button type="button" class="btn btn-ghost" onclick="closeModal();exportBackup()">💾 Copia di sicurezza archivio</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();importBackup()">📥 Ripristina archivio da file</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();clearClosed()">🧹 Togli le consegne chiuse</button>' +
+        '<button type="button" class="btn btn-ghost" onclick="closeModal();dropOthersAsk()">🙅 Togli le consegne che non sono mie</button>' +
         '<button type="button" class="btn btn-danger" onclick="closeModal();clearAll()">🗑 Nuovo giro (svuota la lista)</button></div>',
         [{ label: "Chiudi", cls: "btn-ghost" }]);
     }
@@ -4225,6 +4226,24 @@
     function cKey(n) { return String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).sort().join(" "); }
     // una consegna inserita da un altro corriere (anche sullo stesso giro) non deve comparire sul mio telefono
     function isForeign(courier) { const me = cKey(state.settings.courier); return !!(me && courier && cKey(courier) !== me); }
+    function loc0(uid) { return state.stops.some(function (s) { return s.uid === uid; }); }
+    // toglie dal telefono le consegne ancora da fare che non sono mie (senza cancellarle per gli altri)
+    function dropOthers() {
+      const mine = cKey(state.settings.courier);
+      const out = state.stops.filter(function (s) { return s.status === 'todo' && !(mine && s.courier && cKey(s.courier) === mine); });
+      return out;
+    }
+    function dropOthersGo() {
+      const out = dropOthers(), t = dayKey(Date.now());
+      out.forEach(function (s) { hiddenUids[s.uid] = t; if (syncMem && syncMem.sent) delete syncMem.sent[s.uid]; });
+      try { window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenUids)); } catch (e) {}
+      state.stops = state.stops.filter(function (s) { return out.indexOf(s) < 0; }); state.opt = null; syncSave(); saveState(); renderAll();
+    }
+    function dropOthersAsk() {
+      const n = dropOthers().length;
+      if (!n) { showToast('Non ci sono consegne da togliere.'); return; }
+      showModal('Togli le consegne non mie', 'Sul telefono ci sono ' + n + ' consegne ancora da fare che non risultano inserite da te (' + escapeHtml(state.settings.courier || 'nome non impostato') + '). Le tolgo da qui. <b>Per gli altri corrieri non cambia niente</b>: non le cancello dal database. Se alcune erano tue, riaggiungile.', [{ label: 'No', cls: 'btn-ghost' }, { label: 'Sì, toglile', cls: 'btn-danger', onClick: dropOthersGo }], true);
+    }
     function syncSoon() {
       if (!state.settings.giro) return;
       clearTimeout(syncTimer);
@@ -4274,7 +4293,7 @@
         let changed = false;
         (remote || []).forEach(function (r) {
           if (hiddenUids[r.uid]) return;
-          if (!r.deleted && r.data && isForeign(r.data.courier)) return;   // di un altro corriere
+          if (!r.deleted && r.data && (isForeign(r.data.courier) || (!r.data.courier && cKey(state.settings.courier) && !loc0(r.uid)))) return;   // di un altro corriere (o senza nome: vecchie)
           const loc = state.stops.find(function (s) { return s.uid === r.uid; });
           if (r.deleted) {
             if (loc) { state.stops = state.stops.filter(function (s) { return s.uid !== r.uid; }); changed = true; }

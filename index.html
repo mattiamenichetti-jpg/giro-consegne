@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0180">
+  <meta name="app-version" content="2026-12-10-0190">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1705,12 +1705,18 @@
 
     // Dopo la partenza: saluto e proposta di ottimizzare il giro
     function giroToday() {
+      const none = { n: 0, todo: 0, ordered: false };
       try {
+        // finche' non scelgo il giro non conto niente; poi conto solo le consegne di QUEL giro e inserite da me
+        const route = currentUser && currentUser.route;
+        if (!route) return none;
         const st = JSON.parse(window.localStorage.getItem("giro_consegne_v1") || "null");
+        if (!st || slugGiro((st.stopsGiro || (st.settings && st.settings.giro)) || "") !== slugGiro(route)) return none;
         const d = new Date(), key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-        const mine = ((st && st.stops) || []).filter(function (x) { return x.day === key; });
+        const me = nameKey(currentUser.name);
+        const mine = ((st && st.stops) || []).filter(function (x) { return x.day === key && !(x.courier && me && nameKey(x.courier) !== me); });
         return { n: mine.length, todo: mine.filter(function (x) { return x.status === "todo"; }).length, ordered: mine.some(function (x) { return x.rank != null; }) };
-      } catch (e) { return { n: 0, todo: 0, ordered: false }; }
+      } catch (e) { return none; }
     }
     function refreshGiroBtns() {
       const g = giroToday();
@@ -4094,7 +4100,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0180";
+    var APP_VER = "2026-12-10-0190";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

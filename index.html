@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0170">
+  <meta name="app-version" content="2026-12-10-0180">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3619,13 +3619,28 @@
         const today = statIso(new Date()), mid = new Date(); mid.setHours(0, 0, 0, 0);
         let cnt = {};
         try {
-          const rows = await statGetAll("giro_consegne?deleted=eq.false&or=(day.eq." + today + ",done_at.gte." + encodeURIComponent(mid.toISOString()) + ")&select=giro_key,status,courier:data->>courier,done_by,day,done_at&order=uid.asc");
+          const rows = await statGetAll("giro_consegne?deleted=eq.false&or=(day.eq." + today + ",done_at.gte." + encodeURIComponent(mid.toISOString()) + ")&select=giro_key,status,courier:data->>courier,done_by,day,done_at,added:data->>addedAt&order=uid.asc");
+          // raggruppo per giro e corriere; ogni gruppo puo' avere piu' "giri" nella giornata (mattina, pomeriggio...)
+          const grp = {};
           (rows || []).forEach(function (r) {
             const d = r.done_at ? statIso(new Date(r.done_at)) : r.day;
             if (d !== today) return;
-            const who = nameKey((r.status === "done" || r.status === "failed") ? (r.done_by || r.courier) : (r.courier || r.done_by));
-            const o = cnt[r.giro_key + "|" + who] = cnt[r.giro_key + "|" + who] || { done: 0, failed: 0, todo: 0 };
-            if (r.status === "done") o.done++; else if (r.status === "failed") o.failed++; else o.todo++;
+            const closed = r.status === "done" || r.status === "failed";
+            const who = nameKey(closed ? (r.done_by || r.courier) : (r.courier || r.done_by));
+            (grp[r.giro_key + "|" + who] = grp[r.giro_key + "|" + who] || []).push({ st: r.status, add: +r.added || 0, at: r.done_at ? Date.parse(r.done_at) : 0 });
+          });
+          // un nuovo giro comincia quando una consegna viene inserita DOPO che tutte le precedenti erano gia' chiuse: conto solo l'ultimo giro
+          Object.keys(grp).forEach(function (k) {
+            const L = grp[k].slice().sort(function (x, y) { return (x.add || 9e15) - (y.add || 9e15); });
+            let start = 0;
+            for (let i = 1; i < L.length; i++) {
+              if (!L[i].add) continue;
+              let allClosed = true;
+              for (let j = 0; j < i; j++) { if (!(L[j].st === "done" || L[j].st === "failed") || !L[j].at || L[j].at > L[i].add) { allClosed = false; break; } }
+              if (allClosed) start = i;
+            }
+            const o = cnt[k] = { done: 0, failed: 0, todo: 0 };
+            L.slice(start).forEach(function (x) { if (x.st === "done") o.done++; else if (x.st === "failed") o.failed++; else o.todo++; });
           });
         } catch (e1) {
           // se la lettura dettagliata non va, uso i conteggi per giro (come prima): meglio un dato un po' meno preciso che nessun dato
@@ -4079,7 +4094,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0170";
+    var APP_VER = "2026-12-10-0180";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

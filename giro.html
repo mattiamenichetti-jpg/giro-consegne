@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0290">
+  <meta name="app-version" content="2026-12-10-0330">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -595,7 +595,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0290";
+    var APP_VER = "2026-12-10-0330";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -4368,18 +4368,26 @@
         if (kloc && (kloc.km > 0 || kloc.done > 0)) {
           const sig = key + today + Math.round((kloc.km || 0) * 10) + "d" + Math.round((kloc.done || 0) * 10) + (state.settings.van || "");
           if (sig !== syncKmSig) {
+            // una riga per giro, giorno E corriere: i km del mattino (Mattia) e del pomeriggio (Kevin) restano separati e si sommano nel Gestionale
+            const cour = (state.settings.courier || "").trim();
+            const baseQ = "giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today;
             let ex = null, hasDone = true;
-            try { ex = await sbFetch("giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=km_plan,km_done"); }
-            catch (e1) { hasDone = false; ex = await sbFetch("giro_km?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=km_plan"); }
+            try { ex = await sbFetch(baseQ + "&courier=eq." + encodeURIComponent(cour) + "&select=km_plan,km_done"); }
+            catch (e1) {
+              try { ex = await sbFetch(baseQ + "&select=km_plan,km_done"); }
+              catch (e2) { hasDone = false; ex = await sbFetch(baseQ + "&select=km_plan"); }
+            }
             const km = (+kloc.km || 0) > 0 ? +kloc.km : (ex && ex[0] ? +ex[0].km_plan : 0);
             const kd = Math.max(+kloc.done || 0, ex && ex[0] && ex[0].km_done ? +ex[0].km_done : 0);
             const row = {
-              giro_key: key, day: today, giro: giro, van: state.settings.van || "", courier: state.settings.courier || "",
+              giro_key: key, day: today, giro: giro, van: state.settings.van || "", courier: cour,
               km_plan: Math.round(km * 10) / 10, drive_min: Math.round(kloc.drive || 0),
               stops_total: state.stops.filter(function (s) { return s.day === today; }).length, updated_at: new Date().toISOString()
             };
             if (hasDone) row.km_done = Math.round(kd * 10) / 10;
-            await sbFetch("giro_km?on_conflict=giro_key,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: [row] });
+            const kmH = { Prefer: "resolution=merge-duplicates,return=minimal" };
+            try { await sbFetch("giro_km?on_conflict=giro_key,day,courier", { method: "POST", headers: kmH, body: [row] }); }
+            catch (e3) { await sbFetch("giro_km?on_conflict=giro_key,day", { method: "POST", headers: kmH, body: [row] }); }   // tabella ancora senza la chiave per corriere
             if (!hasDone) syncNote = "Manca la colonna km_done: esegui in Supabase il file supabase_km_fatti.sql";
             syncKmSig = sig; syncLast.km = Math.round(km * 10) / 10; syncLast.done = Math.round(kd * 10) / 10;
           }

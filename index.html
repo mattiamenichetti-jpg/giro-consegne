@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0320">
+  <meta name="app-version" content="2026-12-10-0330">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3185,7 +3185,7 @@
       const c = cestinoGet(), it = c.filter(function (x) { return x.id === id; })[0];
       if (!it) return;
       try {
-        if (it.tipo === "km") await sbReq("POST", "giro_km?on_conflict=giro_key,day", it.rows, "resolution=merge-duplicates,return=minimal");
+        if (it.tipo === "km") { try { await sbReq("POST", "giro_km?on_conflict=giro_key,day,courier", it.rows, "resolution=merge-duplicates,return=minimal"); } catch (e0) { await sbReq("POST", "giro_km?on_conflict=giro_key,day", it.rows, "resolution=merge-duplicates,return=minimal"); } }
         else {
           const rows = it.rows.map(function (r) { const o = Object.assign({}, r); o.deleted = false; o.upd = Date.now(); o.updated_at = new Date().toISOString(); return o; });
           await sbReq("POST", "giro_consegne?on_conflict=uid", rows, "resolution=merge-duplicates,return=minimal");
@@ -3290,7 +3290,7 @@
       const orK = "or=(" + toks.map(function (w) { return "courier.ilike.*" + encodeURIComponent(w) + "*"; }).join(",") + ")";
       const res = await Promise.all([
         statGetAll("giro_consegne?deleted=eq.false&" + (isG ? "giro_key=eq." + encodeURIComponent(slugGiro(name)) : orC) + "&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=status,done_at,done_by,pi:data->>pi,stairs:data->>stairs&order=done_at.desc"),
-        statGetAll("giro_km?" + (isG ? "giro_key=eq." + encodeURIComponent(slugGiro(name)) : orK) + "&day=gte." + statIso(from) + "&select=day,km_done,courier&order=day.asc,giro_key.asc")
+        statGetAll("giro_km?" + (isG ? "giro_key=eq." + encodeURIComponent(slugGiro(name)) : orK) + "&day=gte." + statIso(from) + "&select=day,km_done,courier&order=day.asc,giro_key.asc,courier.asc")
       ]);
       if (!isG) { res[0] = (res[0] || []).filter(function (r) { return sameP(r.done_by); }); res[1] = (res[1] || []).filter(function (k) { return sameP(k.courier); }); }
       const mk = function () { return { done: 0, failed: 0, km: 0, st: 0, fl: 0, t0: 0, t1: 0 }; };
@@ -3408,7 +3408,7 @@
       const now = new Date();
       const cutD = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3);
       const cutIso = cutD.toISOString(), cutDay = statIso(cutD);
-      const selD = "&select=done_by,done_at,giro_key,giro&order=done_at.asc,uid.asc", selK = "&select=courier,day,km_done,giro_key,giro,van&order=day.asc,giro_key.asc";
+      const selD = "&select=done_by,done_at,giro_key,giro&order=done_at.asc,uid.asc", selK = "&select=courier,day,km_done,giro_key,giro,van&order=day.asc,giro_key.asc,courier.asc";
       if (!corrRaw.oldD || corrRaw.cut !== cutDay || Date.now() - corrRaw.oldT > 900000) {
         const o = await Promise.all([
           statGetAll("giro_consegne?deleted=eq.false&status=eq.done&done_at=lt." + encodeURIComponent(cutIso) + selD, 1000000),
@@ -3596,7 +3596,7 @@
         const from = statFrom(statsPeriod);
         const res = await Promise.all([
           statGetAll("giro_conteggi?day=gte." + from + "&select=giro_key,giro,status,n,day&order=day.asc,giro_key.asc,status.asc"),
-          statGetAll("giro_km?day=gte." + from + "&select=*&order=day.asc,giro_key.asc")
+          statGetAll("giro_km?day=gte." + from + "&select=*&order=day.asc,giro_key.asc,courier.asc")
         ]);
         const cnt = res[0] || [], kms = res[1] || [];
         const giri = {};
@@ -4192,7 +4192,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0320";
+    var APP_VER = "2026-12-10-0330";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

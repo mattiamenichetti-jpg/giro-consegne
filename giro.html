@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0100">
+  <meta name="app-version" content="2026-12-10-0120">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0100";
+    var APP_VER = "2026-12-10-0120";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1112,7 +1112,45 @@
       return arr;
     }
 
+    // app di navigazione scelta da ogni corriere (nelle Impostazioni): Google Maps, Mappe di Apple, Waze
+    function isAppleDevice() { return /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent || ""); }
+    function navChosen() { const v = state.settings && state.settings.navApp; return v === "apple" || v === "waze" || v === "google"; }
+    function navApp() {
+      const v = state.settings && state.settings.navApp;
+      if (v === "google" || v === "waze") return v;
+      if (v === "apple" && isAppleDevice()) return v;
+      return "google";
+    }
+    // la prima volta che si preme 🧭 chiede quale app usare; poi si ricorda (cambiabile nelle Impostazioni)
+    function navAsk(after) {
+      const apps = [["google", "🗺 Google Maps"]];
+      if (isAppleDevice()) apps.push(["apple", "🍎 Mappe di Apple"]);
+      apps.push(["waze", "🚙 Waze"]);
+      window._navPick = function (v) { state.settings.navApp = v; saveState(); closeModal(); showToast("Ok, userò " + apps.filter(function (a) { return a[0] === v; })[0][1].replace(/^\S+\s/, "")); if (after) after(); };
+      showModal("Con quale app vuoi navigare?",
+        '<div style="display:grid;gap:10px;margin-top:6px;">' + apps.map(function (a) {
+          return '<button type="button" class="btn btn-primary" style="padding:16px;font-size:1.05rem;" onclick="_navPick(\'' + a[0] + '\')">' + a[1] + '</button>';
+        }).join("") + '</div><div style="margin-top:10px;font-size:.8rem;opacity:.7;">Lo chiedo solo questa volta. Puoi cambiarla quando vuoi da Impostazioni → App per navigare.</div>',
+        [{ label: "Annulla", cls: "btn-ghost" }]);
+    }
+    document.addEventListener("click", function (e) {
+      const a = e.target && e.target.closest ? e.target.closest("a[data-nav]") : null;
+      if (!a || navChosen()) return;
+      e.preventDefault();
+      const url0 = a.getAttribute("data-nav");
+      navAsk(function () { const st = (state.stops || []).find(function (x) { return String(x.id) === url0; }); if (st) window.open(mapsUrl(st), "_blank"); });
+    }, true);
     function mapsUrl(s) {
+      const app = navApp();
+      const exact = s.lat != null && s.lon != null && s.geo === "ok" && !s.geoApprox;
+      if (app === "apple") {
+        const dest = exact ? s.lat + "," + s.lon : fullAddress(s) + ", Italia";
+        return "https://maps.apple.com/?dirflg=d&daddr=" + encodeURIComponent(dest);
+      }
+      if (app === "waze") {
+        if (exact) return "https://waze.com/ul?ll=" + s.lat + "," + s.lon + "&navigate=yes";
+        return "https://waze.com/ul?q=" + encodeURIComponent(fullAddress(s) + ", Italia") + "&navigate=yes";
+      }
       let dest;
       if (s.geoManual && s.lat != null && s.lon != null) dest = s.lat + "," + s.lon;
       else if (s.street && s.city) dest = fullAddress(s) + ", Italia";
@@ -1847,14 +1885,14 @@
       h += geo;
       if (s.status === "todo" && compact) {
         h += '<div class="stop-one">' +
-          '<a class="btn btn-primary" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener" aria-label="Naviga">🧭</a>' +
+          '<a class="btn btn-primary" data-nav="' + s.id + '" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener" aria-label="Naviga">🧭</a>' +
           callBtn(s, true) +
           '<button type="button" class="btn btn-success" onclick="askStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
           '<button type="button" class="btn btn-ghost" onclick="askStatus(' + s.id + ',\'failed\')" aria-label="Non consegnata">✗</button>' +
           '<button type="button" class="btn btn-ghost" onclick="editStop(' + s.id + ')" aria-label="Modifica">✎</button></div>';
       } else if (s.status === "todo") {
         const call = callBtn(s, false);
-        h += '<div class="stop-actions"><a class="btn btn-primary" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener">🧭 Naviga</a>' + call + '</div>';
+        h += '<div class="stop-actions"><a class="btn btn-primary" data-nav="' + s.id + '" href="' + escapeHtml(mapsUrl(s)) + '" target="_blank" rel="noopener">🧭 Naviga</a>' + call + '</div>';
         h += '<div class="stop-foot">' +
           '<button type="button" class="btn btn-success" onclick="askStatus(' + s.id + ',\'done\')">✓ Consegnata</button>' +
           '<button type="button" class="btn btn-ghost" onclick="askStatus(' + s.id + ',\'failed\')">✗ Non consegnata</button>' +
@@ -1962,6 +2000,7 @@
     function navigateNext() {
       const n = pendingList()[0];
       if (!n) { showToast("Nessuna consegna da fare"); return; }
+      if (!navChosen()) { navAsk(function () { window.open(mapsUrl(n), "_blank"); }); return; }
       window.open(mapsUrl(n), "_blank");
     }
 
@@ -3447,7 +3486,7 @@
           });
         }
       }
-      if (s.lat != null) h += '<div style="margin-top:10px;"><a href="https://www.google.com/maps/search/?api=1&query=' + s.lat + ',' + s.lon + '" target="_blank" rel="noopener" style="color:#93c5fd;font-weight:800;">🗺 Vedi il punto su Google Maps</a></div>';
+      if (s.lat != null) h += '<div style="margin-top:10px;"><a href="' + escapeHtml(navApp() === "apple" ? "https://maps.apple.com/?ll=" + s.lat + "," + s.lon : "https://www.google.com/maps/search/?api=1&query=" + s.lat + "," + s.lon) + '" target="_blank" rel="noopener" style="color:#93c5fd;font-weight:800;">🗺 Vedi il punto su ' + (navApp() === "apple" ? "Mappe" : "Google Maps") + '</a></div>';
       showModal("Posizione modificata", h, [
         { label: "↺ Torna all'automatica", cls: "btn-ghost", onClick: function () { resetPos(id); } },
         { label: "Chiudi", cls: "btn-primary" }
@@ -3943,6 +3982,7 @@
         f("Priorità del giro", '<select id="setPriority"><option value="fast"' + sel("fast", s.priority || "fast") + '>Finire prima (consigliato)</option><option value="orari"' + sel("orari", s.priority) + '>Evitare le attese davanti ai clienti</option></select>') +
         f("Parto da", '<select id="setStart"><option value="gps"' + sel("gps", s.start) + '>Dalla mia posizione (GPS)</option><option value="depot"' + sel("depot", s.start) + '>Dal magazzino</option></select>') +
         f("Chiudo il giro", '<select id="setEnd"><option value="start"' + sel("start", s.end) + '>Dove sono partito</option><option value="depot"' + sel("depot", s.end) + '>Al magazzino</option><option value="last"' + sel("last", s.end) + '>All\'ultima consegna</option><option value="custom"' + sel("custom", s.end) + '>In un altro indirizzo</option></select>') +
+        f("App per navigare (🧭)", '<select id="setNavApp">' + (navChosen() ? "" : '<option value="">— da scegliere (te lo chiedo al primo 🧭) —</option>') + '<option value="google"' + (navChosen() && navApp() === "google" ? " selected" : "") + '>Google Maps</option>' + (isAppleDevice() ? '<option value="apple"' + (navApp() === "apple" ? " selected" : "") + '>Mappe di Apple</option>' : '') + '<option value="waze"' + (navChosen() && navApp() === "waze" ? " selected" : "") + '>Waze</option></select>') +
         '<details class="more"' + (s.end === "custom" ? " open" : "") + '><summary>Altre impostazioni</summary>' +
         f("Indirizzo di chiusura (solo per \"altro indirizzo\")", '<input type="text" id="setEndAddr" value="' + escapeHtml(s.endCustom ? s.endCustom.label : "") + '" placeholder="Via, civico, città">') +
         '<div class="grid-2">' + f("Orario di partenza", timeSelect("setTime", s.startTime || "", "Adesso")) + f("Minuti per consegna", '<input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '">') + '</div>' +
@@ -3974,6 +4014,7 @@
       s.traffic = +g("setTraffic").value || 1.2;
       s.priority = g("setPriority").value;
       s.earlyTol = Math.max(0, Math.min(60, parseInt(g("setEarlyTol").value, 10) || 0));
+      if (g("setNavApp") && g("setNavApp").value) s.navApp = g("setNavApp").value;
       if (g("setStreetZones")) { const nz = g("setStreetZones").value.trim() || STREET_ZONES_DEFAULT; if (nz !== (s.streetZones || STREET_ZONES_DEFAULT)) { s.streetZones = nz; setTimeout(function () { streetsFetch(true); }, 300); } }
       s.courier = (g("setCourier").value || "").trim();
       s.giro = (g("setGiro").value || "").trim();

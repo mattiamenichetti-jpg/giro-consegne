@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0090">
+  <meta name="app-version" content="2026-12-10-0100">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0090";
+    var APP_VER = "2026-12-10-0100";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1139,7 +1139,13 @@
     // ==========================================
     // GEOCODIFICA (Nominatim / OpenStreetMap, gratuito: 1 richiesta al secondo)
     // ==========================================
+    let nominatimNext = 0;
+    async function nominatimGate() {   // regola di Nominatim: al massimo 1 richiesta al secondo
+      const now = Date.now(), at = Math.max(now, nominatimNext); nominatimNext = at + 1100;
+      if (at > now) await sleep(at - now);
+    }
     async function nominatim(params) {
+      await nominatimGate();
       const q = Object.keys(params).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
       const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&countrycodes=it&accept-language=it&" + q;
       const r = await fetchJson(url, 12000);
@@ -1249,6 +1255,24 @@
       return null;
     }
 
+    // prima ricerca: Photon e Nominatim insieme, vince il primo risultato buono (preferisco quello col civico esatto)
+    async function geoRace(s, firstAttempt) {
+      const wrap = function (pr) { return pr.then(function (r) { return r && cityOkFor(s, r) ? r : null; }).catch(function () { return null; }); };
+      const ps = [wrap(photonGeocode(s)), wrap(firstAttempt ? nominatim(firstAttempt) : Promise.resolve(null))];
+      return new Promise(function (resolve) {
+        let left = ps.length, best = null, timer = null, closed = false;
+        const end = function () { if (closed) return; closed = true; clearTimeout(timer); resolve(best); };
+        ps.forEach(function (pr) {
+          pr.then(function (r) {
+            if (r) {
+              if (!r.approx) { best = r; end(); return; }
+              if (!best) { best = r; timer = setTimeout(end, 1500); }   // approssimata: aspetto un attimo se l'altro ha il civico
+            }
+            if (--left <= 0) end();
+          });
+        });
+      });
+    }
     async function geocodeText(s) {
       const attempts = [];
       const st = ((s.civic ? s.civic + " " : "") + s.street).trim();
@@ -1267,18 +1291,14 @@
         attempts.push({ q: s.street + (s.civic ? " " + s.civic : "") + ", Italia", viewbox: (ref.lon - 0.5) + "," + (ref.lat + 0.4) + "," + (ref.lon + 0.5) + "," + (ref.lat - 0.4) });
       }
       let netErr = null, wrongCity = null;
-      for (let i = 0; i < attempts.length; i++) {
+      try { const rr = await geoRace(s, attempts[0]); if (rr) return rr; } catch (e) {}
+      for (let i = 1; i < attempts.length; i++) {
         try {
           const r = await nominatim(attempts[i]);
           if (r && cityOkFor(s, r)) return r;
           if (r) wrongCity = r;
         } catch (e) { netErr = e; }
-        await sleep(1100);
       }
-      try {
-        const r2 = await photonGeocode(s);
-        if (r2) return r2;
-      } catch (e) { netErr = netErr || e; }
       try {
         const r3 = await overpassGeocode(s);
         if (r3) return r3;
@@ -1292,11 +1312,13 @@
     async function geocodeAll() {
       if (geoBusy) return;
       geoBusy = true;
-      let fromMem = 0;
-      try {
+      let fromMem = 0, stopAll = false;
+      const worker = async function () {
         for (;;) {
-          const s = state.stops.find(function (x) { return x.geo === "pending" && x.status !== "done"; });
+          if (stopAll) break;
+          const s = state.stops.find(function (x) { return x.geo === "pending" && x.status !== "done" && !x._gw; });
           if (!s) break;
+          s._gw = true;
           if (!s.origKeys) s.origKeys = posKeysOf(s.street, s.civic, s.city);
           const pf = posLookup(s);
           if (pf) {   // indirizzo gia' corretto in passato: uso la posizione salvata
@@ -1310,16 +1332,20 @@
           } else {
             let r = null;
             try { r = await geocodeText(s); }
-            catch (e) { showToast("Posizione indirizzi: rete assente, riprovo più tardi"); break; }
+            catch (e) { showToast("Posizione indirizzi: rete assente, riprovo più tardi"); s._gw = false; stopAll = true; break; }
             if (r) { s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; s.geoApprox = !!r.approx; geoCache[key] = r; saveGeoCache(); fixFromMap(s, r); }
             else { s.geo = "fail"; }
-            await sleep(1100);
           }
+          s._gw = false;
           histRecord(s);
           saveState();
           renderAll();
         }
+      };
+      try {
+        await Promise.all([worker(), worker(), worker()]);
       } finally {
+        state.stops.forEach(function (x) { x._gw = false; });
         geoBusy = false;
         flagOutliers();
         if (fromMem) showToast("✏ " + fromMem + (fromMem === 1 ? " indirizzo corretto in precedenza: uso la posizione salvata" : " indirizzi corretti in precedenza: uso le posizioni salvate"));
@@ -1433,7 +1459,7 @@
           for (let attempt = 0; attempt < order.length * 2 && !data; attempt++) {
             const pv = order[attempt % order.length];
             try {
-              const d = pv.kind === "valhalla" ? await valhallaBlock(rows, cols) : await fetchJson(pv.url + tail, 20000);
+              const d = pv.kind === "valhalla" ? await valhallaBlock(rows, cols) : await fetchJson(pv.url + tail, 9000);
               if (d && d.durations && d.distances && (pv.kind === "valhalla" || d.code === "Ok")) { data = d; routeOk(pv.id); }
               else routeFail(pv.id);
             } catch (e) { routeFail(pv.id); }
@@ -4964,7 +4990,33 @@
       if (streetDB && !streetDB.d) streetDB = null;
       return streetDB;
     }
-    function streetsSave() { try { window.localStorage.setItem(STREETDB_KEY, JSON.stringify(streetDB)); } catch (e) { streetSaveFail = true; } }
+    // le vie stanno in IndexedDB (spazio quasi illimitato, a differenza dei 5 MB del localStorage)
+    function idbOpen() {
+      return new Promise(function (res, rej) {
+        try { const r = indexedDB.open("roonito_streets", 1); r.onupgradeneeded = function () { r.result.createObjectStore("kv"); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; } catch (e) { rej(e); }
+      });
+    }
+    async function idbGet(k) { const db = await idbOpen(); return new Promise(function (res, rej) { const t = db.transaction("kv", "readonly").objectStore("kv").get(k); t.onsuccess = function () { res(t.result); }; t.onerror = function () { rej(t.error); }; }); }
+    async function idbPut(k, v) { const db = await idbOpen(); return new Promise(function (res, rej) { const tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = function () { res(); }; tx.onerror = function () { rej(tx.error); }; }); }
+    let streetSaveTimer = null, streetIdbOk = true;
+    function streetsSave() {
+      clearTimeout(streetSaveTimer);
+      streetSaveTimer = setTimeout(async function () {
+        try {
+          if (streetIdbOk) { await idbPut("db", streetDB); try { window.localStorage.removeItem(STREETDB_KEY); } catch (e) {} return; }
+        } catch (e) { streetIdbOk = false; }
+        try { window.localStorage.setItem(STREETDB_KEY, JSON.stringify(streetDB)); } catch (e) { streetSaveFail = true; }
+      }, 700);
+    }
+    // all'avvio: carico le vie dalla memoria veloce (e porto qui quelle vecchie del localStorage)
+    async function streetsInit() {
+      try {
+        const saved = await idbGet("db");
+        if (saved && saved.d && (!streetDB || (saved.ts || 0) >= (streetDB.ts || 0))) { streetDB = saved; streetIdx = null; }
+        else if (streetDB) { await idbPut("db", streetDB); try { window.localStorage.removeItem(STREETDB_KEY); } catch (e) {} }
+      } catch (e) { streetIdbOk = false; }
+      refreshStreetStatus();
+    }
     let streetSaveFail = false;
     function streetZones() {
       const z = String((state.settings && state.settings.streetZones) || STREET_ZONES_DEFAULT);
@@ -5237,24 +5289,33 @@
 
     // ---- scarico delle vie da OpenStreetMap (una volta, poi si aggiorna ogni 30 giorni) ----
     const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+    // lancia i server uno dopo l'altro a distanza di 4 secondi: vince il primo che risponde
+    function overpassHedged(q, timeoutMs) {
+      return new Promise(function (resolve, reject) {
+        let done = false, pending = OVERPASS.length, lastErr = null; const ctls = [], timers = [], started = [];
+        const finish = function (fn, v) { if (done) return; done = true; ctls.forEach(function (c) { try { c.abort(); } catch (e) {} }); timers.forEach(clearTimeout); fn(v); };
+        const start = function (i) {
+          if (done || i >= OVERPASS.length || started[i]) return;
+          started[i] = true;
+          const ctl = new AbortController(); ctls.push(ctl);
+          const to = setTimeout(function () { ctl.abort(); }, timeoutMs || 100000);
+          fetch(OVERPASS[i], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctl.signal })
+            .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+            .then(function (j) { clearTimeout(to); finish(resolve, j); })
+            .catch(function (e) { clearTimeout(to); if (done) return; lastErr = e; if (--pending <= 0) finish(reject, lastErr || new Error("rete")); else start(i + 1); });
+          timers.push(setTimeout(function () { start(i + 1); }, 4000));
+        };
+        start(0);
+      });
+    }
     async function overpassNames(comune) {
       const q = '[out:json][timeout:90];area["boundary"="administrative"]["admin_level"="8"]["name"="' + comune.replace(/"/g, "") + '"]->.a;' +
         '(way(area.a)["highway"~"^(residential|tertiary|secondary|primary|unclassified|living_street|pedestrian|road|trunk|service|tertiary_link|secondary_link|primary_link)$"]["name"];' +
         'way(area.a)["place"="square"]["name"];);out tags qt;';
-      let lastErr = null;
-      for (let i = 0; i < OVERPASS.length; i++) {
-        try {
-          const ctl = new AbortController(); const to = setTimeout(function () { ctl.abort(); }, 100000);
-          const r = await fetch(OVERPASS[i], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctl.signal });
-          clearTimeout(to);
-          if (!r.ok) throw new Error("HTTP " + r.status);
-          const j = await r.json();
-          const set = {};
-          (j.elements || []).forEach(function (el) { const n = el.tags && el.tags.name; if (n) set[n.trim()] = 1; });
-          return Object.keys(set);
-        } catch (e) { lastErr = e; }
-      }
-      throw lastErr || new Error("rete");
+      const j = await overpassHedged(q, 100000);
+      const set = {};
+      (j.elements || []).forEach(function (el) { const n = el.tags && el.tags.name; if (n) set[n.trim()] = 1; });
+      return Object.keys(set);
     }
     async function overpassComuni() {
       const q = '[out:json][timeout:60];area(3600041977)->.t;rel(area.t)["boundary"="administrative"]["admin_level"="8"]["name"];out tags;';
@@ -5357,12 +5418,19 @@
       } catch (e) {}
     }
     // se non trovo la via nell'elenco, chiedo a una ricerca in diretta (solo Toscana)
-    async function streetPrepare(c) { try { if (c && c.street) await streetEnsure(c.city || ""); } catch (e) {} }
+    async function streetPrepare(c) {
+      try {
+        if (!c || !c.street) return;
+        const db = streetsLoad();
+        if (db && c.city && db.d[snapCity(c.city)]) return;      // vie gia' sul telefono: nessuna attesa
+        await Promise.race([streetEnsure(c.city || ""), sleep(2200)]);   // massimo 2 secondi, il resto continua da solo
+      } catch (e) {}
+    }
     async function streetLive(q, cityText) {
       if (!navigator.onLine || !q) return [];
       try {
         const url = "https://photon.komoot.io/api/?limit=10&lang=it&bbox=9.6,42.2,12.4,44.5&q=" + encodeURIComponent(q + (cityText ? " " + cityText : ""));
-        const j = await fetchJson(url, 6000);
+        const j = await fetchJson(url, 3500);
         const out = [], seen = {};
         ((j && j.features) || []).forEach(function (f) {
           const p = f.properties || {};
@@ -5490,12 +5558,14 @@
       const inp = document.getElementById("setStreetZones");
       if (inp) { state.settings.streetZones = inp.value.trim() || STREET_ZONES_DEFAULT; saveState(); }
       streetIdx = null;
-      streetsFetch(true);
-      showToast("Aggiorno le vie dei tuoi comuni…");
+      streetsFetch(true, true);
+      showToast("Aggiorno le vie di tutta la Toscana…");
     }
     // all'avvio: se manca l'elenco, lo scarico in silenzio (con la rete)
-    setTimeout(function () { try { streetsLoad(); streetsFetch(false); } catch (e) {} }, 4000);
-    window.addEventListener("online", function () { try { streetsFetch(false); } catch (e) {} });
+    streetsLoad();
+    streetsInit();
+    setTimeout(function () { try { streetsInit().then(function () { streetsFetch(false, true); }); } catch (e) {} }, 3000);
+    window.addEventListener("online", function () { try { streetsFetch(false, true); } catch (e) {} });
     // ==========================================
     // PROFILO DEL CORRIERE: consegne, scale (piani fatti a piedi), km
     // ==========================================

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0190">
+  <meta name="app-version" content="2026-12-10-0200">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -655,6 +655,12 @@
     .pf-hero .k { font-size: .82rem; font-weight: 800; opacity: .9; letter-spacing: .02em; }
     .pf-hero .big { font-size: 4.4rem; font-weight: 900; letter-spacing: -0.05em; line-height: 1; margin: 6px 0 2px; }
     .pf-hero .u { font-size: 1rem; font-weight: 800; opacity: .95; }
+    .pf-hero2 { border-radius: 24px; padding: 16px 20px 14px; margin-top: 12px; background: linear-gradient(135deg, #0f9f78 0%, #14b88a 55%, #38d39f 100%); box-shadow: 0 14px 30px rgba(16,185,129,.28); }
+    .pf-hero2 .k { font-size: .8rem; font-weight: 800; opacity: .92; letter-spacing: .02em; }
+    .pf-hero2 .big { font-size: 3rem; font-weight: 900; letter-spacing: -0.04em; line-height: 1.05; margin: 4px 0 0; }
+    .pf-hero2 .big small { font-size: 1.1rem; font-weight: 800; opacity: .9; margin-left: 4px; }
+    .pf-hero2 .u { font-size: .85rem; font-weight: 700; opacity: .95; margin-top: 2px; }
+    .pf-cmp { display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 99px; font-size: .78rem; font-weight: 800; background: rgba(255,255,255,.2); }
     .pf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
     .pf-stat { background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02)), var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 14px 16px; }
     .pf-stat b { display: block; font-size: 1.9rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
@@ -3263,32 +3269,47 @@
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
       const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
-      const from = new Date(now.getFullYear(), 0, 1);
+      const yearStart = new Date(now.getFullYear(), 0, 1);
+      const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const from = prevMonthStart < yearStart ? prevMonthStart : yearStart;   // serve anche il mese scorso per il confronto
       const nm = encodeURIComponent(String(name).replace(/[*%,()]/g, " ").trim());
       const res = await Promise.all([
         statGetAll("giro_consegne?deleted=eq.false&done_by=ilike." + nm + "&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=status,done_at,pi:data->>pi,stairs:data->>stairs&order=done_at.desc"),
         statGetAll("giro_km?courier=ilike." + nm + "&day=gte." + statIso(from) + "&select=day,km_done&order=day.asc,giro_key.asc")
       ]);
-      const mk = function () { return { done: 0, failed: 0, km: 0, st: 0, fl: 0 }; };
+      const mk = function () { return { done: 0, failed: 0, km: 0, st: 0, fl: 0, t0: 0, t1: 0 }; };
       const perDay = {};
       (res[0] || []).forEach(function (r) {
         if (!r.done_at) return;
         const d = statIso(new Date(r.done_at)), o = perDay[d] = perDay[d] || mk();
+        const tt = Date.parse(r.done_at); if (!o.t0 || tt < o.t0) o.t0 = tt; if (tt > o.t1) o.t1 = tt;
         if (r.status === "done") { o.done++; if (String(r.stairs) === "1" || r.stairs === true) { o.st++; o.fl += cdFloor(r.pi); } } else o.failed++;
       });
       (res[1] || []).forEach(function (k) { const o = perDay[k.day] = perDay[k.day] || mk(); o.km += +k.km_done || 0; });
-      const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart), yr = statIso(from);
-      const z = function () { return { n: 0, f: 0, km: 0, st: 0, fl: 0, days: 0 }; };
-      const sum = { day: z(), week: z(), month: z(), year: z() };
-      const add = function (a, o) { a.n += o.done; a.f += o.failed; a.km += o.km; a.st += o.st; a.fl += o.fl; };
+      const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart), yr = statIso(yearStart);
+      const yest = statIso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+      const pwk = statIso(new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() - 7)), pmo = statIso(prevMonthStart);
+      // confronto "alla pari": stessi giorni della settimana scorsa e stessa data del mese scorso
+      const pwkEnd = statIso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7));
+      const pmoEnd = statIso(new Date(prevMonthStart.getFullYear(), prevMonthStart.getMonth(), Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth(), 0).getDate())));
+      const z = function () { return { n: 0, f: 0, km: 0, st: 0, fl: 0, days: 0, best: 0, bestD: "", sp: 0, spN: 0 }; };
+      const sum = { day: z(), week: z(), month: z(), year: z() }, prev = { day: z(), week: z(), month: z() };
+      const add = function (a, o, d) {
+        a.n += o.done; a.f += o.failed; a.km += o.km; a.st += o.st; a.fl += o.fl;
+        if (o.done > a.best) { a.best = o.done; a.bestD = d; }
+        if (o.done >= 3 && o.t1 > o.t0) { a.sp += o.done / ((o.t1 - o.t0) / 3600000); a.spN++; }   // ritmo: consegne all'ora nei giorni con almeno 3 consegne
+      };
       Object.keys(perDay).forEach(function (d) {
         const o = perDay[d];
-        if (d === today) add(sum.day, o);
-        if (d >= wk) add(sum.week, o);
-        if (d >= mo) { add(sum.month, o); if (o.done) sum.month.days++; }
-        if (d >= yr) { add(sum.year, o); if (o.done) sum.year.days++; }
+        if (d === today) add(sum.day, o, d);
+        if (d >= wk) add(sum.week, o, d);
+        if (d >= mo) { add(sum.month, o, d); if (o.done) sum.month.days++; }
+        if (d >= yr) { add(sum.year, o, d); if (o.done) sum.year.days++; }
+        if (d === yest) add(prev.day, o, d);
+        if (d >= pwk && d <= pwkEnd) add(prev.week, o, d);
+        if (d >= pmo && d <= pmoEnd) add(prev.month, o, d);
       });
-      return { sum: sum, perDay: perDay };
+      return { sum: sum, prev: prev, perDay: perDay };
     }
     function cdRender() {
       const el = document.getElementById("cdBody"); if (!el || !cdData) return;
@@ -3306,23 +3327,33 @@
       const list = Object.keys(p.perDay).filter(function (d) { return p.perDay[d].done || p.perDay[d].failed; }).sort().reverse().slice(0, 14);
       const rows = list.map(function (d) {
         const o = p.perDay[d], q = d.split("-"), dt = new Date(+q[0], +q[1] - 1, +q[2]);
-        return '<div class="pf-row"><span><b>' + ["dom", "lun", "mar", "mer", "gio", "ven", "sab"][dt.getDay()] + " " + q[2] + "/" + q[1] + '</b><br><span style="color:var(--muted);font-size:.78rem;">' + (o.st ? o.st + ' con scale (' + o.fl + ' piani) · ' : '') + (o.km ? Math.round(o.km) + ' km' : '') + '</span></span><span style="font-size:1.3rem;font-weight:900;">' + o.done + ' <small style="font-size:.7rem;color:var(--muted);">consegne</small></span></div>';
+        return '<div class="pf-row"><span><b>' + ["dom", "lun", "mar", "mer", "gio", "ven", "sab"][dt.getDay()] + " " + q[2] + "/" + q[1] + '</b><br><span style="color:var(--muted);font-size:.78rem;">' + (o.st ? '🪜 ' + o.fl + ' piani' : '') + '</span></span><span style="font-size:1.15rem;font-weight:900;text-align:right;">' + o.done + ' <small style="font-size:.68rem;color:var(--muted);">consegne</small><br><span style="color:#34d399;">' + (o.km ? Math.round(o.km) : '–') + ' <small style="font-size:.68rem;color:var(--muted);">km</small></span></span></div>';
       }).join("");
+      const pv = per === "day" ? p.prev.day : per === "week" ? p.prev.week : per === "month" ? p.prev.month : null;
+      const pvLab = per === "day" ? "a ieri" : per === "week" ? "alla settimana scorsa (stessi giorni)" : "al mese scorso (stessa data)";
+      const cmp = function (c, o) { if (!pv || !o) return ""; const dlt = Math.round(100 * (c - o) / o); return '<div class="pf-cmp">' + (dlt > 0 ? "▲ +" : dlt < 0 ? "▼ " : "= ") + (dlt === 0 ? "" : dlt + "%") + " rispetto " + pvLab + " (" + Math.round(o) + ")</div>"; };
+      const tot = cur.n + cur.f, ok = tot ? Math.round(100 * cur.n / tot) : 0;
+      const kmDay = (sm.days && sm.km) ? sm.km / sm.days : 0, kmDel = (cur.n && cur.km) ? cur.km / cur.n : 0;
+      const pace = sm.spN ? sm.sp / sm.spN : 0;
+      const bd = sm.bestD ? sm.bestD.split("-") : null;
       el.innerHTML =
         '<div class="pf-seg">' + [["day", "Oggi"], ["week", "Sett."], ["month", "Mese"], ["year", "Anno"]].map(function (x) { return '<button type="button" class="' + (per === x[0] ? "on" : "") + '" onclick="cdSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join("") + '</div>' +
-        '<div class="pf-hero"><div class="k">📦 CONSEGNE FATTE</div><div class="big">' + cur.n + '</div><div class="u">' + lab + (cur.f ? ' · ' + cur.f + ' non consegnate' : '') + '</div></div>' +
+        '<div class="pf-hero"><div class="k">📦 CONSEGNE FATTE</div><div class="big">' + cur.n + '</div><div class="u">' + lab + (cur.f ? ' · ' + cur.f + ' non consegnate' : '') + '</div>' + cmp(cur.n, pv && pv.n) + '</div>' +
+        '<div class="pf-hero2"><div class="k">🚐 KM FATTI</div><div class="big">' + Math.round(cur.km) + '<small>km</small></div><div class="u">' + lab + (kmDel ? ' · ' + kmDel.toFixed(1) + ' km per consegna' : '') + '</div>' + cmp(cur.km, pv && pv.km) + '</div>' +
         '<div class="pf-grid">' +
-          '<div class="pf-stat"><b>' + Math.round(cur.km) + '</b><span>km fatti</span></div>' +
-          '<div class="pf-stat"><b>' + cur.fl + '</b><span>🪜 piani a piedi</span></div>' +
-          '<div class="pf-stat"><b>' + cur.st + '</b><span>consegne con le scale</span></div>' +
+          '<div class="pf-stat"><b>' + cur.fl + '</b><span>🪜 piani a piedi (' + cur.st + ' consegne con le scale)</span></div>' +
           '<div class="pf-stat"><b>' + (avg ? avg.toFixed(1) : "–") + '</b><span>consegne al giorno (' + (per === "year" ? "anno" : "mese") + ')</span></div>' +
         '</div>' +
         (per === "year" ? '<div class="pf-card"><h4>Consegne mese per mese</h4>' + monthBarsHtml(mv) + '</div>' : '<div class="pf-card"><h4>Consegne negli ultimi 7 giorni</h4><div class="pf-bars">' + bars + '</div></div>') +
         '<div class="pf-card"><h4>' + (per === "year" ? "Anno" : "Mese") + ' in breve</h4>' +
-          '<div class="pf-row"><span>Consegne</span><b>' + sm.n + '</b></div>' +
-          '<div class="pf-row"><span>Giorni lavorati</span><b>' + sm.days + '</b></div>' +
-          '<div class="pf-row"><span>Km fatti</span><b>' + Math.round(sm.km) + '</b></div>' +
+          '<div class="pf-row"><span>📦 Consegne fatte</span><b>' + sm.n + '</b></div>' +
+          '<div class="pf-row"><span>🚐 Km fatti</span><b>' + Math.round(sm.km) + '</b></div>' +
           '<div class="pf-row"><span>🪜 Piani a piedi</span><b>' + sm.fl + '</b></div>' +
+          '<div class="pf-row"><span>Giorni lavorati</span><b>' + sm.days + '</b></div>' +
+          (kmDay ? '<div class="pf-row"><span>Km al giorno</span><b>' + kmDay.toFixed(0) + '</b></div>' : '') +
+          (pace ? '<div class="pf-row"><span>Ritmo (consegne all\'ora)</span><b>' + pace.toFixed(1) + '</b></div>' : '') +
+          (bd ? '<div class="pf-row"><span>🏅 Giorno record</span><b>' + sm.best + ' (' + bd[2] + '/' + bd[1] + ')</b></div>' : '') +
+          '<div class="pf-row"><span>Consegne riuscite</span><b>' + (tot ? ok + '%' : '–') + '</b></div>' +
           '<div class="pf-row"><span>Non consegnate</span><b>' + sm.f + '</b></div></div>' +
         (rows ? '<div class="pf-card"><h4>Giorno per giorno</h4>' + rows + '</div>' : '') +
         '<div class="pf-note">I piani a piedi contano solo dove il corriere ha segnato piano e “Scale” (senza ascensore). Piano terra e ascensore non contano. Settimana da lunedì.</div>';
@@ -4100,7 +4131,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0190";
+    var APP_VER = "2026-12-10-0200";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

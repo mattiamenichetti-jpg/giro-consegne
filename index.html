@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0160">
+  <meta name="app-version" content="2026-12-10-0170">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3589,7 +3589,16 @@
       box.innerHTML = list.map(function (a) {
         const key = slugGiro(a.route || ""), nk = nameKey(a.driverName);
         const c = { done: 0, failed: 0, todo: 0 };
-        [liveCache.cnt[key + "|" + nk], liveCache.cnt[key + "|"]].forEach(function (x) { if (x) { c.done += x.done; c.failed += x.failed; c.todo += x.todo; } });   // + le righe senza nome (vecchie)
+        const same = list.filter(function (x) { return slugGiro(x.route || "") === key; }).length;
+        const mine = nk.split(" ").filter(Boolean);
+        Object.keys(liveCache.cnt).forEach(function (k) {
+          if (k.indexOf(key + "|") !== 0) return;
+          const nm = k.slice(key.length + 1), tk = nm.split(" ").filter(Boolean);
+          // un solo corriere su questo giro: conto tutto il giro (anche se i nomi sono scritti diversi).
+          // piu' corrieri sullo stesso giro: conto solo il mio nome (uguale o contenuto: "Kevin" = "Kevin Chiappara"); le righe senza nome contano per tutti
+          const ok = same <= 1 || !nm || (mine.length && tk.length && (mine.every(function (w) { return tk.indexOf(w) >= 0; }) || tk.every(function (w) { return mine.indexOf(w) >= 0; })));
+          if (ok) { const x = liveCache.cnt[k]; c.done += x.done; c.failed += x.failed; c.todo += x.todo; }
+        });
         const tot = c.done + c.failed + c.todo, cl = c.done + c.failed;
         const pc = tot ? Math.round(100 * cl / tot) : 0, fin = tot > 0 && cl === tot;
         const sess = (appState.activeSessions || []).filter(function (x) { return x.driverId === a.driverId; })[0];
@@ -4070,7 +4079,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0160";
+    var APP_VER = "2026-12-10-0170";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

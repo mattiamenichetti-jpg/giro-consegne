@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0220">
+  <meta name="app-version" content="2026-12-10-0240">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3227,7 +3227,22 @@
       return String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).sort().join(" ");
     }
     function corrSet(p) { corrPeriod = p; oggiLoad(); }
-    function corrHtml(list) {
+    // tendina a scomparsa con i primi 6 (giri per consegne, furgoni per km)
+    function rankBox(title, rows, valKey, unit, sec, onclickFn) {
+      const top = rows.slice().sort(function (a, b) { return b[valKey] - a[valKey] || String(a.name).localeCompare(String(b.name), "it", { numeric: true }); }).slice(0, 6);
+      const mx = Math.max(top.length ? top[0][valKey] : 0, 1), medals = ["🥇", "🥈", "🥉"];
+      const body = top.length ? top.map(function (r, i) {
+        const pc = Math.max(4, Math.round(100 * r[valKey] / mx));
+        return '<div' + (onclickFn ? ' role="button" onclick="' + onclickFn(r) + '" style="cursor:pointer;' : ' style="') + 'display:flex;align-items:center;gap:10px;padding:9px 10px;margin-top:6px;border-radius:12px;background:rgba(255,255,255,.04);">' +
+          '<div style="width:30px;text-align:center;font-weight:900;' + (i < 3 ? 'font-size:1.4rem;' : 'font-size:.9rem;color:var(--muted);') + '">' + (i < 3 ? medals[i] : (i + 1) + '°') + '</div>' +
+          '<div style="flex:1;min-width:0;"><div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(r.name) + '</div>' +
+          '<div style="height:6px;border-radius:99px;background:rgba(255,255,255,.08);margin-top:5px;overflow:hidden;"><div style="height:100%;width:' + pc + '%;border-radius:99px;background:linear-gradient(90deg,#4f8cff,#7c4dff);"></div></div>' +
+          (sec ? '<div style="font-size:.72rem;color:var(--muted);font-weight:700;margin-top:4px;">' + sec(r) + '</div>' : '') + '</div>' +
+          '<div style="text-align:right;"><div style="font-size:1.4rem;font-weight:900;line-height:1;">' + Math.round(r[valKey]) + '</div><div style="font-size:.66rem;color:var(--muted);font-weight:800;">' + unit + '</div></div></div>';
+      }).join("") : '<div style="color:var(--muted);font-size:.9rem;margin-top:8px;">Ancora nessun dato in questo periodo.</div>';
+      return '<details style="margin-top:10px;border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.03);"><summary style="cursor:pointer;font-weight:800;font-size:1rem;">' + title + '</summary>' + body + '</details>';
+    }
+    function corrHtml(list, extra) {
       const key = corrPeriod === "day" ? "t" : corrPeriod === "week" ? "w" : corrPeriod === "year" ? "y" : "m";
       // tutti i corrieri: quelli con consegne nei dati + quelli registrati in BaiaCarico (anche se oggi non hanno ancora fatto nulla)
       const all = list.slice(), seen = {};
@@ -3259,6 +3274,15 @@
           '<div style="font-size:0.72rem;color:var(--muted);font-weight:700;margin-top:5px;">' + ((corrPeriod === "month" || isY) && nd ? ((isY ? p.y : p.m) / nd).toFixed(1) + ' al giorno · ' + nd + ' giorni · ' : '') + Math.round(kmv) + (isY ? " km nell'anno" : ' km nel mese') + '</div></div>' +
           '<div style="text-align:right;"><div style="font-size:1.8rem;font-weight:900;letter-spacing:-0.03em;line-height:1;">' + p[key] + '</div><div style="font-size:0.68rem;color:var(--muted);font-weight:800;">consegne</div></div><div style="color:var(--muted);font-size:1.3rem;">›</div></div>';
       }).join("");
+      if (extra) {
+        const k = corrPeriod === "day" ? "t" : corrPeriod === "week" ? "w" : corrPeriod === "year" ? "y" : "m";
+        const gr = (extra.giri || []).map(function (g) { return { name: g.name, n: g["n" + k], km: g["k" + k] }; });
+        const vr = (extra.vans || []).map(function (v) { return { name: v.name, km: v["k" + k] }; });
+        h += '<div style="font-weight:800;font-size:1.05rem;margin:18px 0 0;">Classifiche ' + lab + '</div>' +
+          rankBox("🚚 Classifica giri <span style=\"font-weight:600;color:var(--muted);font-size:.8rem;\">(consegne)</span>", gr, "n", "consegne", function (r) { return Math.round(r.km) + " km fatti"; }, function (r) { return "cdOpen('" + escapeJsStr(r.name) + "','giro')"; }) +
+          rankBox("🚐 Classifica furgoni <span style=\"font-weight:600;color:var(--muted);font-size:.8rem;\">(chilometri)</span>", vr, "km", "km", null, null) +
+          '<p class="sub" style="margin-top:6px;">Tocca il titolo per aprire o chiudere. Tocca un giro per vedere il suo resoconto completo.</p>';
+      }
       return h + '<p class="sub" style="margin-top:4px;">Tocca un nome per aprire il suo resoconto. In ordine di consegne fatte ' + lab + '. Il nome è quello scritto nelle Impostazioni di Giro.</p>';
     }
     // ---- resoconto del singolo corriere (si apre toccando il nome in classifica) ----
@@ -3266,18 +3290,28 @@
     function cdClose() { const e = document.getElementById("cdPage"); if (e) e.remove(); document.body.style.overflow = ""; }
     function cdSet(p) { cdPer = p; cdRender(); }
     function cdFloor(pi) { return pi === "PT" ? 0 : pi === "4+" ? 4 : pi === "15+" ? 15 : (parseInt(pi, 10) || 0); }
-    async function cdLoad(name) {
+    async function cdLoad(name, kind) {
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
       const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
       const yearStart = new Date(now.getFullYear(), 0, 1);
       const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const from = prevMonthStart < yearStart ? prevMonthStart : yearStart;   // serve anche il mese scorso per il confronto
-      const nm = encodeURIComponent(String(name).replace(/[*%,()]/g, " ").trim());
+      const isG = kind === "giro";
+      // corriere: cerco per ogni parola del nome ("Kevin" o "Kevin Chiappara" sono la stessa persona); giro: cerco per codice del giro
+      const toks = String(name).replace(/[*%,()]/g, " ").trim().split(/\s+/).filter(function (w) { return w.length > 1; });
+      const mine = nameKey(name).split(" ").filter(Boolean);
+      const sameP = function (n) {
+        const t = nameKey(n).split(" ").filter(Boolean); if (!t.length || !mine.length) return false;
+        return mine.every(function (w) { return t.indexOf(w) >= 0; }) || t.every(function (w) { return mine.indexOf(w) >= 0; });
+      };
+      const orC = "or=(" + toks.map(function (w) { return "done_by.ilike.*" + encodeURIComponent(w) + "*"; }).join(",") + ")";
+      const orK = "or=(" + toks.map(function (w) { return "courier.ilike.*" + encodeURIComponent(w) + "*"; }).join(",") + ")";
       const res = await Promise.all([
-        statGetAll("giro_consegne?deleted=eq.false&done_by=ilike." + nm + "&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=status,done_at,pi:data->>pi,stairs:data->>stairs&order=done_at.desc"),
-        statGetAll("giro_km?courier=ilike." + nm + "&day=gte." + statIso(from) + "&select=day,km_done&order=day.asc,giro_key.asc")
+        statGetAll("giro_consegne?deleted=eq.false&" + (isG ? "giro_key=eq." + encodeURIComponent(slugGiro(name)) : orC) + "&status=in.(done,failed)&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=status,done_at,done_by,pi:data->>pi,stairs:data->>stairs&order=done_at.desc"),
+        statGetAll("giro_km?" + (isG ? "giro_key=eq." + encodeURIComponent(slugGiro(name)) : orK) + "&day=gte." + statIso(from) + "&select=day,km_done,courier&order=day.asc,giro_key.asc")
       ]);
+      if (!isG) { res[0] = (res[0] || []).filter(function (r) { return sameP(r.done_by); }); res[1] = (res[1] || []).filter(function (k) { return sameP(k.courier); }); }
       const mk = function () { return { done: 0, failed: 0, km: 0, st: 0, fl: 0, t0: 0, t1: 0 }; };
       const perDay = {};
       (res[0] || []).forEach(function (r) {
@@ -3376,25 +3410,26 @@
         (rows ? '<div class="pf-card"><h4>Giorno per giorno</h4>' + rows + '</div>' : '') +
         '<div class="pf-note">I piani a piedi contano solo dove il corriere ha segnato piano e “Scale” (senza ascensore). Piano terra e ascensore non contano. Settimana da lunedì.</div>';
     }
-    async function cdOpen(name) {
+    async function cdOpen(name, kind) {
       cdClose();
-      const ini = String(name).split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join("");
+      const isG = kind === "giro";
+      const ini = isG ? "🚚" : String(name).split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join("");
       const pg = document.createElement("div"); pg.id = "cdPage"; pg.style.cssText = "position:fixed;inset:0;z-index:95;background:radial-gradient(900px 420px at 50% -120px,#25308a 0%,#0a0f1f 62%);overflow-y:auto;-webkit-overflow-scrolling:touch;";
-      pg.innerHTML = '<div class="pf-top"><button type="button" class="pf-back" onclick="cdClose()" aria-label="Indietro">←</button><div class="pf-av">' + escapeHtml(ini) + '</div><div class="pf-name">' + escapeHtml(name) + '<small>Resoconto del corriere</small></div></div><div class="pf-body" id="cdBody"><div class="pf-note" style="text-align:center;padding:40px 0;">Carico…</div></div>';
+      pg.innerHTML = '<div class="pf-top"><button type="button" class="pf-back" onclick="cdClose()" aria-label="Indietro">←</button><div class="pf-av">' + escapeHtml(ini) + '</div><div class="pf-name">' + escapeHtml(name) + '<small>' + (isG ? 'Resoconto del giro (tutti i corrieri insieme)' : 'Resoconto del corriere') + '</small></div></div><div class="pf-body" id="cdBody"><div class="pf-note" style="text-align:center;padding:40px 0;">Carico…</div></div>';
       document.body.appendChild(pg); document.body.style.overflow = "hidden";
-      try { cdData = await cdLoad(name); cdRender(); }
+      try { cdData = await cdLoad(name, kind); cdRender(); }
       catch (e) { const b = document.getElementById("cdBody"); if (b) b.innerHTML = '<div class="pf-note" style="text-align:center;padding:40px 0;">Non riesco a leggere i dati (rete). Riprova.</div>'; }
     }
     async function corrGet() {
-      if (corrCache.list && Date.now() - corrCache.t < 60000) return corrHtml(corrCache.list);
+      if (corrCache.list && Date.now() - corrCache.t < 60000) return corrHtml(corrCache.list, corrCache);
       const now = new Date();
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
       const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
       const yearStart = new Date(now.getFullYear(), 0, 1);
       const from = yearStart;
       const res = await Promise.all([
-        statGetAll("giro_consegne?deleted=eq.false&status=eq.done&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=done_by,done_at&order=done_at.desc"),
-        statGetAll("giro_km?day=gte." + statIso(from) + "&select=courier,day,km_done&order=day.asc,giro_key.asc")
+        statGetAll("giro_consegne?deleted=eq.false&status=eq.done&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=done_by,done_at,giro_key,giro&order=done_at.desc"),
+        statGetAll("giro_km?day=gte." + statIso(from) + "&select=courier,day,km_done,giro_key,giro,van&order=day.asc,giro_key.asc")
       ]);
       const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart), yr = statIso(yearStart);
       const people = {};
@@ -3402,18 +3437,42 @@
         const key = nameKey(n) || "(senza nome)";
         return people[key] || (people[key] = { name: String(n || "").trim() || "(senza nome)", t: 0, w: 0, m: 0, y: 0, days: {}, dy: {}, km: 0, ky: 0 });
       };
+      // classifica giri (consegne) e furgoni (km), per periodo
+      const giriR = {}, vansR = {};
+      const bump = function (o, d, n, kind) { if (d === today) o[kind + "t"] += n; if (d >= wk) o[kind + "w"] += n; if (d >= mo) o[kind + "m"] += n; if (d >= yr) o[kind + "y"] += n; };
+      const gGet = function (key, name) { return giriR[key] || (giriR[key] = { name: name || key, nt: 0, nw: 0, nm: 0, ny: 0, kt: 0, kw: 0, km: 0, ky: 0 }); };
+      (appState.routes || []).forEach(function (r) { gGet(slugGiro(r), r); });
       (res[0] || []).forEach(function (r) {
         if (!r.done_at) return;
+        if (r.giro_key) bump(gGet(r.giro_key, r.giro), statIso(new Date(r.done_at)), 1, "n");
         const p = get(r.done_by), d = statIso(new Date(r.done_at));
         if (d === today) p.t++;
         if (d >= wk) p.w++;
         if (d >= mo) { p.m++; p.days[d] = 1; }
         if (d >= yr) { p.y++; p.dy[d] = 1; }
       });
+      (res[1] || []).forEach(function (k) {
+        const kmv = +k.km_done || 0;
+        if (k.giro_key) bump(gGet(k.giro_key, k.giro), k.day, kmv, "k");
+        const vn = String(k.van || "").trim().toUpperCase();
+        if (vn) { const v = vansR[vn] || (vansR[vn] = { name: vn, kt: 0, kw: 0, km: 0, ky: 0 }); bump(v, k.day, kmv, "k"); }
+      });
       (res[1] || []).forEach(function (k) { if (!k.courier) return; if (k.day >= mo) get(k.courier).km += +k.km_done || 0; if (k.day >= yr) get(k.courier).ky += +k.km_done || 0; });
+      // "Kevin" e "Kevin Chiappara" sono la stessa persona: unisco un nome corto nel nome completo se c'è un solo candidato
+      const keysP = Object.keys(people);
+      keysP.forEach(function (k) {
+        const a = people[k]; if (!a) return;
+        const ta = k.split(" ");
+        const cand = keysP.filter(function (k2) { const b = people[k2]; if (!b || k2 === k) return false; const tb = k2.split(" "); return tb.length > ta.length && ta.every(function (w) { return tb.indexOf(w) >= 0; }); });
+        if (cand.length !== 1) return;
+        const b = people[cand[0]];
+        b.t += a.t; b.w += a.w; b.m += a.m; b.y += a.y; b.km += a.km; b.ky += a.ky;
+        Object.keys(a.days).forEach(function (d) { b.days[d] = 1; }); Object.keys(a.dy).forEach(function (d) { b.dy[d] = 1; });
+        delete people[k];
+      });
       const list = Object.keys(people).map(function (k) { return people[k]; });
-      corrCache = { t: Date.now(), list: list };
-      return corrHtml(list);
+      corrCache = { t: Date.now(), list: list, giri: Object.keys(giriR).map(function (k) { return giriR[k]; }), vans: Object.keys(vansR).map(function (k) { return vansR[k]; }) };
+      return corrHtml(list, corrCache);
     }
     // ---- ANNO: mese per mese, mesi di picco e mesi scarichi, giorni della settimana ----
     const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];

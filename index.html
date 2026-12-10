@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0120">
+  <meta name="app-version" content="2026-12-10-0130">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3587,7 +3587,9 @@
       if (!list.length) { box.innerHTML = '<div class="sub" style="margin:0;">Nessun furgone online in questo momento. Compaiono qui appena un corriere sceglie giro e furgone.</div>'; return; }
       list.sort(function (a, b) { return String(a.route).localeCompare(String(b.route)); });
       box.innerHTML = list.map(function (a) {
-        const key = slugGiro(a.route || ""), c = liveCache.cnt[key] || { done: 0, failed: 0, todo: 0 };
+        const key = slugGiro(a.route || ""), nk = nameKey(a.driverName);
+        const c = { done: 0, failed: 0, todo: 0 };
+        [liveCache.cnt[key + "|" + nk], liveCache.cnt[key + "|"]].forEach(function (x) { if (x) { c.done += x.done; c.failed += x.failed; c.todo += x.todo; } });   // + le righe senza nome (vecchie)
         const tot = c.done + c.failed + c.todo, cl = c.done + c.failed;
         const pc = tot ? Math.round(100 * cl / tot) : 0, fin = tot > 0 && cl === tot;
         const sess = (appState.activeSessions || []).filter(function (x) { return x.driverId === a.driverId; })[0];
@@ -3604,9 +3606,17 @@
     async function liveLoad() {
       if (liveBusy) return; liveBusy = true;
       try {
-        const rows = await statGet("giro_conteggi?day=eq." + statIso(new Date()) + "&select=giro_key,status,n&limit=500");
+        // conta per giro E per corriere: chi ha chiuso la consegna (done_by); se è ancora da fare, chi l'ha inserita (courier)
+        const today = statIso(new Date()), mid = new Date(); mid.setHours(0, 0, 0, 0);
+        const rows = await statGetAll("giro_consegne?deleted=eq.false&or=(day.eq." + today + ",done_at.gte." + encodeURIComponent(mid.toISOString()) + ")&select=giro_key,status,courier,done_by,day,done_at&order=uid.asc");
         const cnt = {};
-        (rows || []).forEach(function (r) { const o = cnt[r.giro_key] = cnt[r.giro_key] || { done: 0, failed: 0, todo: 0 }; if (r.status === "done") o.done += r.n; else if (r.status === "failed") o.failed += r.n; else o.todo += r.n; });
+        (rows || []).forEach(function (r) {
+          const d = r.done_at ? statIso(new Date(r.done_at)) : r.day;
+          if (d !== today) return;
+          const who = nameKey((r.status === "done" || r.status === "failed") ? (r.done_by || r.courier) : (r.courier || r.done_by));
+          const o = cnt[r.giro_key + "|" + who] = cnt[r.giro_key + "|" + who] || { done: 0, failed: 0, todo: 0 };
+          if (r.status === "done") o.done++; else if (r.status === "failed") o.failed++; else o.todo++;
+        });
         liveCache = { cnt: cnt, t: Date.now() };
         const st = document.getElementById("liveStamp"); if (st) { const n = new Date(); st.textContent = "agg. " + String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0") + ":" + String(n.getSeconds()).padStart(2, "0"); }
       } catch (e) { /* mostro l'ultimo dato noto */ }
@@ -4051,7 +4061,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0120";
+    var APP_VER = "2026-12-10-0130";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

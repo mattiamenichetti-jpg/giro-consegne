@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0250">
+  <meta name="app-version" content="2026-12-10-0270">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1738,8 +1738,10 @@
       const name = (currentUser && currentUser.name) || lg.name || "";
       const first = String(name).trim().split(/\s+/)[0] || "";
       // giro e furgone: solo quelli scelti ADESSO. Se non ne ho scelti, entro in Giro senza giro (non uso quelli di prima)
-      const route = (currentUser && currentUser.route) || "";
-      const van = (currentUser && currentUser.vanId) || "";
+      // se sono nella schermata "scegli il giro" o "scegli il furgone" (anche dopo "Cambia giro"), non ho nessun giro: entro senza giro e senza furgone
+      const pre = ["viewSelectRoute", "viewSelectVan"].some(function (id) { const e = document.getElementById(id); return e && !e.classList.contains("hidden"); });
+      const route = pre ? "" : ((currentUser && currentUser.route) || "");
+      const van = pre ? "" : ((currentUser && currentUser.vanId) || "");
       window.location.href = GIRO_URL + "?nome=" + encodeURIComponent(first) + "&nomecompleto=" + encodeURIComponent(name) + "&giro=" + encodeURIComponent(route) + "&van=" + encodeURIComponent(van) + "&da=baia" + (route ? "" : "&senzagiro=1");
     }
 
@@ -3257,23 +3259,9 @@
         '<div style="display:flex;gap:4px;background:rgba(255,255,255,.07);border-radius:12px;padding:3px;">' +
         [["day", "Oggi"], ["week", "Sett."], ["month", "Mese"], ["year", "Anno"]].map(function (x) { return '<button type="button" onclick="corrSet(\'' + x[0] + '\')" style="border:0;border-radius:9px;padding:7px 10px;font-weight:800;font-size:0.8rem;cursor:pointer;background:' + (corrPeriod === x[0] ? '#fff' : 'transparent') + ';color:' + (corrPeriod === x[0] ? '#0a0f1f' : 'var(--muted)') + ';">' + x[1] + '</button>'; }).join("") + '</div></div>';
       if (!rows.length) return h + '<div style="color:var(--muted);font-size:0.9rem;">Nessun corriere registrato.</div>';
-      const max = Math.max(rows[0][key], 1), medals = ["🥇", "🥈", "🥉"];
-      h += rows.map(function (p, i) {
-        if (i >= 3) {
-          return '<div role="button" onclick="cdOpen(\'' + escapeJsStr(p.name) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 12px;margin-bottom:6px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid var(--border);' + (p[key] ? '' : 'opacity:.6;') + '">' +
-            '<div style="width:30px;text-align:center;font-size:0.85rem;font-weight:900;color:var(--muted);">' + (i + 1) + '°</div>' +
-            '<div style="flex:1;min-width:0;font-weight:800;font-size:0.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(p.name) + '</div>' +
-            '<div style="font-size:1.15rem;font-weight:900;">' + p[key] + '</div><div style="font-size:0.66rem;color:var(--muted);font-weight:800;">consegne</div><div style="color:var(--muted);font-size:1.1rem;">›</div></div>';
-        }
-        const pc = Math.max(6, Math.round(100 * p[key] / max));
-        const isY = corrPeriod === "year", nd = Object.keys(isY ? p.dy : p.days).length, kmv = isY ? p.ky : p.km;
-        return '<div role="button" onclick="cdOpen(\'' + escapeJsStr(p.name) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 12px;margin-bottom:8px;border-radius:16px;background:' + (i === 0 ? 'linear-gradient(135deg,rgba(251,191,36,.18),rgba(251,191,36,.05))' : 'rgba(255,255,255,.045)') + ';border:1px solid ' + (i === 0 ? 'rgba(251,191,36,.45)' : 'var(--border)') + ';">' +
-          '<div style="width:34px;text-align:center;font-size:' + (i < 3 ? '1.7rem' : '1.05rem') + ';font-weight:900;color:var(--muted);">' + (i < 3 ? medals[i] : (i + 1) + '°') + '</div>' +
-          '<div style="flex:1;min-width:0;"><div style="font-weight:900;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(p.name) + '</div>' +
-          '<div style="height:7px;border-radius:99px;background:rgba(255,255,255,.08);margin-top:7px;overflow:hidden;"><div style="height:100%;width:' + pc + '%;border-radius:99px;background:linear-gradient(90deg,#4f8cff,#7c4dff);"></div></div>' +
-          '<div style="font-size:0.72rem;color:var(--muted);font-weight:700;margin-top:5px;">' + ((corrPeriod === "month" || isY) && nd ? ((isY ? p.y : p.m) / nd).toFixed(1) + ' al giorno · ' + nd + ' giorni · ' : '') + Math.round(kmv) + (isY ? " km nell'anno" : ' km nel mese') + '</div></div>' +
-          '<div style="text-align:right;"><div style="font-size:1.8rem;font-weight:900;letter-spacing:-0.03em;line-height:1;">' + p[key] + '</div><div style="font-size:0.68rem;color:var(--muted);font-weight:800;">consegne</div></div><div style="color:var(--muted);font-size:1.3rem;">›</div></div>';
-      }).join("");
+      const isY = corrPeriod === "year";
+      const cr = rows.map(function (p) { const nd = Object.keys(isY ? p.dy : p.days).length; return { name: p.name, v: p[key], km: isY ? p.ky : p.km, nd: nd, per: isY ? p.y : p.m }; });
+      h += rankBox("🏆 Classifica corrieri <span style=\"font-weight:600;color:var(--muted);font-size:.8rem;\">(consegne)</span>", cr, "v", "consegne", function (r) { return ((corrPeriod === "month" || isY) && r.nd ? (r.per / r.nd).toFixed(1) + " al giorno · " + r.nd + " giorni · " : "") + Math.round(r.km) + " km"; }, function (r) { return "cdOpen('" + escapeJsStr(r.name) + "')"; });
       if (extra) {
         const k = corrPeriod === "day" ? "t" : corrPeriod === "week" ? "w" : corrPeriod === "year" ? "y" : "m";
         const gr = (extra.giri || []).map(function (g) { return { name: g.name, n: g["n" + k], km: g["k" + k] }; });
@@ -3281,9 +3269,9 @@
         h += '<div style="font-weight:800;font-size:1.05rem;margin:18px 0 0;">Classifiche ' + lab + '</div>' +
           rankBox("🚚 Classifica giri <span style=\"font-weight:600;color:var(--muted);font-size:.8rem;\">(consegne)</span>", gr, "n", "consegne", function (r) { return Math.round(r.km) + " km fatti"; }, function (r) { return "cdOpen('" + escapeJsStr(r.name) + "','giro')"; }) +
           rankBox("🚐 Classifica furgoni <span style=\"font-weight:600;color:var(--muted);font-size:.8rem;\">(chilometri)</span>", vr, "km", "km", null, null) +
-          '<p class="sub" style="margin-top:6px;">Tocca il titolo per aprire o chiudere. Tocca un giro per vedere il suo resoconto completo.</p>';
+          '<p class="sub" style="margin-top:6px;">Tocca un titolo per aprire o chiudere. Tocca un corriere o un giro per vedere il suo resoconto completo.</p>';
       }
-      return h + '<p class="sub" style="margin-top:4px;">Tocca un nome per aprire il suo resoconto. In ordine di consegne fatte ' + lab + '. Il nome è quello scritto nelle Impostazioni di Giro.</p>';
+      return h + '<p class="sub" style="margin-top:4px;">Il nome del corriere è quello scritto nelle Impostazioni di Giro.</p>';
     }
     // ---- resoconto del singolo corriere (si apre toccando il nome in classifica) ----
     let cdData = null, cdPer = "month";
@@ -4208,7 +4196,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0250";
+    var APP_VER = "2026-12-10-0270";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

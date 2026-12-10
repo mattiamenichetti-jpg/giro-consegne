@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0140">
+  <meta name="app-version" content="2026-12-10-0150">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0140";
+    var APP_VER = "2026-12-10-0150";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1067,6 +1067,7 @@
         id: state.nextId++,
         uid: newUid(),
         day: dayKey(Date.now()),
+        courier: (state.settings && state.settings.courier) || "",
         stopNo: String(c.stopNo || "").trim(),
         orderId: String(c.orderId || "").trim(),
         labelsDone: +c.labelsDone || 0,
@@ -4221,6 +4222,9 @@
       return o;
     }
     function stopHash(s) { return JSON.stringify(stopData(s)); }
+    function cKey(n) { return String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).sort().join(" "); }
+    // una consegna inserita da un altro corriere (anche sullo stesso giro) non deve comparire sul mio telefono
+    function isForeign(courier) { const me = cKey(state.settings.courier); return !!(me && courier && cKey(courier) !== me); }
     function syncSoon() {
       if (!state.settings.giro) return;
       clearTimeout(syncTimer);
@@ -4236,6 +4240,10 @@
       try {
         if (syncMem.key !== key) { syncMem = { key: key, sent: {}, posAt: 0 }; }
         const today = dayKey(Date.now());
+        // tolgo (senza cancellarle dal database) le consegne che appartengono a un altro corriere
+        const before = state.stops.length;
+        state.stops = state.stops.filter(function (s) { if (isForeign(s.courier)) { delete syncMem.sent[s.uid]; return false; } return true; });
+        if (state.stops.length !== before) { state.opt = null; renderAll(); }
         const live = {};
         state.stops.forEach(function (s) { live[s.uid] = true; });
 
@@ -4266,6 +4274,7 @@
         let changed = false;
         (remote || []).forEach(function (r) {
           if (hiddenUids[r.uid]) return;
+          if (!r.deleted && r.data && isForeign(r.data.courier)) return;   // di un altro corriere
           const loc = state.stops.find(function (s) { return s.uid === r.uid; });
           if (r.deleted) {
             if (loc) { state.stops = state.stops.filter(function (s) { return s.uid !== r.uid; }); changed = true; }
@@ -4344,7 +4353,7 @@
         uid: s.uid, giro_key: key, giro: giro, day: s.day || dayKey(s.addedAt || Date.now()),
         van: state.settings.van || "", status: s.status || "todo", ord: s.rank == null ? null : s.rank,
         done_at: s.doneAt ? new Date(s.doneAt).toISOString() : null, done_by: s.doneBy || "",
-        deleted: !!del, upd: s.upd || Date.now(), data: stopData(s), updated_at: new Date().toISOString()
+        deleted: !!del, upd: s.upd || Date.now(), data: Object.assign(stopData(s), { courier: s.courier || state.settings.courier || "" }), updated_at: new Date().toISOString()
       };
     }
 

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0140">
+  <meta name="app-version" content="2026-12-10-0150">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3608,7 +3608,7 @@
       try {
         // conta per giro E per corriere: chi ha chiuso la consegna (done_by); se è ancora da fare, chi l'ha inserita (courier)
         const today = statIso(new Date()), mid = new Date(); mid.setHours(0, 0, 0, 0);
-        const rows = await statGetAll("giro_consegne?deleted=eq.false&or=(day.eq." + today + ",done_at.gte." + encodeURIComponent(mid.toISOString()) + ")&select=giro_key,status,courier,done_by,day,done_at&order=uid.asc");
+        const rows = await statGetAll("giro_consegne?deleted=eq.false&or=(day.eq." + today + ",done_at.gte." + encodeURIComponent(mid.toISOString()) + ")&select=giro_key,status,courier:data->>courier,done_by,day,done_at&order=uid.asc");
         const cnt = {};
         (rows || []).forEach(function (r) {
           const d = r.done_at ? statIso(new Date(r.done_at)) : r.day;
@@ -4061,7 +4061,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0140";
+    var APP_VER = "2026-12-10-0150";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

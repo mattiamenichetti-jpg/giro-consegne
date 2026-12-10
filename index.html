@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0200">
+  <meta name="app-version" content="2026-12-10-0210">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3336,6 +3336,22 @@
       const kmDay = (sm.days && sm.km) ? sm.km / sm.days : 0, kmDel = (cur.n && cur.km) ? cur.km / cur.n : 0;
       const pace = sm.spN ? sm.sp / sm.spN : 0;
       const bd = sm.bestD ? sm.bestD.split("-") : null;
+      // giorni della settimana (da inizio anno): media consegne e km nei giorni in cui ha lavorato
+      const wdT = [0, 0, 0, 0, 0, 0, 0], wdK = [0, 0, 0, 0, 0, 0, 0], wdN = [0, 0, 0, 0, 0, 0, 0], yr0 = new Date().getFullYear() + "-01-01";
+      Object.keys(p.perDay).forEach(function (d) {
+        const o = p.perDay[d]; if (d < yr0 || !o.done) return;
+        const q = d.split("-"), w = new Date(+q[0], +q[1] - 1, +q[2]).getDay(); wdT[w] += o.done; wdK[w] += o.km; wdN[w]++;
+      });
+      const wOrd = [1, 2, 3, 4, 5, 6, 0], wNames = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"];
+      const wAvg = wOrd.map(function (w) { return wdN[w] ? wdT[w] / wdN[w] : 0; });
+      const wMax = Math.max.apply(null, wAvg.concat([0.0001])), wMin = Math.min.apply(null, wAvg.filter(function (v) { return v > 0; }).concat([1e9]));
+      const wHtml = wAvg.some(function (v) { return v > 0; }) ? '<div class="pf-card"><h4>Giorni della settimana <span style="font-weight:600;color:var(--muted);font-size:.75rem;">(da inizio anno)</span></h4>' + wOrd.map(function (w, i) {
+        const v = wAvg[i], heavy = v > 0 && v === wMax, light = v > 0 && v === wMin && wMin !== wMax;
+        const col = heavy ? "#f59e0b" : light ? "#34d399" : "#6366f1";
+        return '<div style="display:flex;align-items:center;gap:8px;margin:7px 0;font-size:.85rem;"><span style="width:82px;font-weight:700;color:' + (heavy ? "#fbbf24" : "var(--muted)") + ';">' + wNames[w] + '</span>' +
+          '<div style="flex:1;height:12px;background:rgba(255,255,255,.07);border-radius:7px;overflow:hidden;"><i style="display:block;height:100%;width:' + (v ? Math.max(4, Math.round(100 * v / wMax)) : 0) + '%;background:' + col + ';"></i></div>' +
+          '<b style="width:34px;text-align:right;">' + (v ? v.toFixed(1) : "–") + '</b><span style="width:44px;text-align:right;color:var(--muted);font-size:.74rem;">' + (wdN[w] && wdK[w] ? Math.round(wdK[w] / wdN[w]) + " km" : "") + '</span></div>';
+      }).join("") + '<div class="pf-note" style="margin-top:6px;">Media di consegne (e km) nei giorni lavorati. 🟠 giorno più pesante, 🟢 più leggero.' + (wdN.some(function (n) { return n > 0 && n < 4; }) ? ' Pochi giorni di dati: il confronto diventa più sicuro col tempo.' : '') + '</div></div>' : '';
       el.innerHTML =
         '<div class="pf-seg">' + [["day", "Oggi"], ["week", "Sett."], ["month", "Mese"], ["year", "Anno"]].map(function (x) { return '<button type="button" class="' + (per === x[0] ? "on" : "") + '" onclick="cdSet(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join("") + '</div>' +
         '<div class="pf-hero"><div class="k">📦 CONSEGNE FATTE</div><div class="big">' + cur.n + '</div><div class="u">' + lab + (cur.f ? ' · ' + cur.f + ' non consegnate' : '') + '</div>' + cmp(cur.n, pv && pv.n) + '</div>' +
@@ -3345,6 +3361,7 @@
           '<div class="pf-stat"><b>' + (avg ? avg.toFixed(1) : "–") + '</b><span>consegne al giorno (' + (per === "year" ? "anno" : "mese") + ')</span></div>' +
         '</div>' +
         (per === "year" ? '<div class="pf-card"><h4>Consegne mese per mese</h4>' + monthBarsHtml(mv) + '</div>' : '<div class="pf-card"><h4>Consegne negli ultimi 7 giorni</h4><div class="pf-bars">' + bars + '</div></div>') +
+        wHtml +
         '<div class="pf-card"><h4>' + (per === "year" ? "Anno" : "Mese") + ' in breve</h4>' +
           '<div class="pf-row"><span>📦 Consegne fatte</span><b>' + sm.n + '</b></div>' +
           '<div class="pf-row"><span>🚐 Km fatti</span><b>' + Math.round(sm.km) + '</b></div>' +
@@ -4131,7 +4148,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0200";
+    var APP_VER = "2026-12-10-0210";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0280">
+  <meta name="app-version" content="2026-12-10-0290">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -524,6 +524,18 @@
       .bottombar .btn { font-size: 0.7rem; }
     }
     body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1200px 600px at 50% -200px, #1a2550 0%, rgba(10,15,31,0) 60%); }
+    /* nome del giro sempre leggibile (anche "Camion 6" su telefoni stretti): piu' spazio al nome, tasti e logo un po' piu' piccoli */
+    #brandName { flex: 1 1 auto; max-width: none !important; overflow: hidden; }
+    #brandName b, #brandName small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+    .brand { flex: 1 1 auto; min-width: 0; }
+    @media (max-width: 400px) {
+      .brand { gap: 6px; }
+      .brand-dot { width: 28px !important; height: 15px !important; background-size: contain !important; background-repeat: no-repeat !important; }
+      #brandName b { font-size: .95rem; }
+      .topbar { padding-left: 10px; padding-right: 10px; }
+      .topbar-actions { gap: 4px; }
+      .topbar-actions .pill-btn { padding-left: 9px !important; padding-right: 9px !important; }
+    }
 </style>
 </head>
 <body>
@@ -583,7 +595,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0280";
+    var APP_VER = "2026-12-10-0290";
     // ==========================================
     // COSTANTI
     // ==========================================

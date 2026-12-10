@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0300">
+  <meta name="app-version" content="2026-12-10-0320">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -915,6 +915,7 @@
         <div id="liveBox"><div class="sub">Carico…</div></div>
       </div>
 
+      <div class="card"><div id="corrBoxOggi"><div class="sub">Carico…</div></div></div>
       </div>
 
       <div id="admP-stat" class="hidden">
@@ -3042,23 +3043,24 @@
         if (t) t.classList.toggle("on", k === n);
       });
       if (n === "oggi") { oggiLoad(); liveRender(); liveLoad(); }
-      if (n === "stat") { corrPeriod = statsPeriod; oggiLoad(); loadStats(statsPeriod); }
+      if (n === "stat") { oggiLoad(); loadStats(statsPeriod); }
       if (n === "baia") renderHistoryList("adminHistoryList");
       if (n === "imp") { backupInfoRefresh(); renderCestino(); }
       try { window.scrollTo(0, 0); } catch (e) {}
     }
     // scheda "Oggi": consegne di oggi + classifica corrieri
     async function oggiLoad() {
-      const box = document.getElementById("corrBox"); if (!box) return;
+      const bA = document.getElementById("corrBox"), bO = document.getElementById("corrBoxOggi"); if (!bA && !bO) return;
       try {
-        if (!corrCache.list && !(await codiceVerifica(true))) { box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Serve il codice del team.</div>'; return; }
-        const h = await corrGet();
-        box.innerHTML = h;
+        if (!corrCache.list && !(await codiceVerifica(true))) { const m = '<div style="color:#fca5a5;font-size:0.9rem;">Serve il codice del team.</div>'; if (bA) bA.innerHTML = m; if (bO) bO.innerHTML = m; return; }
+        await corrGet();
+        if (bO) bO.innerHTML = corrHtml(corrCache.list, corrCache, "day");
+        if (bA) bA.innerHTML = corrHtml(corrCache.list, corrCache, "all");
         const list = corrCache.list || [];
         let n = 0, w = 0; list.forEach(function (c) { n += c.t; if (c.t > 0) w++; });
         const t = document.getElementById("oggiTiles");
         if (t) t.innerHTML = '<div style="display:flex;gap:10px;margin:0 0 12px;"><div class="adm-tile"><b>' + n + '</b><span>consegne fatte oggi</span></div><div class="adm-tile"><b>' + w + '</b><span>corrieri al lavoro oggi</span></div></div>';
-      } catch (e) { box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Non riesco a leggere i dati (rete). Riprova.</div>'; }
+      } catch (e) { const m = '<div style="color:#fca5a5;font-size:0.9rem;">Non riesco a leggere i dati (rete). Riprova.</div>'; if (bA && !bA.querySelector("details")) bA.innerHTML = m; if (bO && !bO.querySelector("details")) bO.innerHTML = m; }
     }
     function openAdminPanel() {
       showOnlyView("viewAdminPanel");
@@ -3214,9 +3216,9 @@
     let statsBusy = false, statsHtml = "";
     // ---- statistiche per corriere (oggi / settimana / mese), sempre indipendenti dal periodo scelto ----
     let corrCache = { t: 0, list: null }, corrPeriod = "month";
-    async function statGetAll(path) {
+    async function statGetAll(path, max) {
       const out = [];
-      for (let off = 0; off < 20000; off += 1000) {
+      for (let off = 0; off < (max || 20000); off += 1000) {
         const part = await statGet(path + "&limit=1000&offset=" + off);
         if (!part || !part.length) break;
         Array.prototype.push.apply(out, part);
@@ -3245,32 +3247,24 @@
       }).join("") : '<div style="color:var(--muted);font-size:.9rem;margin-top:8px;">Ancora nessun dato in questo periodo.</div>';
       return '<details' + (corrOpenSet[id] ? ' open' : '') + ' ontoggle="corrOpenSet[\'' + id + '\']=this.open" style="margin-top:10px;border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.03);"><summary style="cursor:pointer;font-weight:800;font-size:1rem;">' + title + ' <span style="font-weight:600;color:var(--muted);font-size:.8rem;">(' + top.length + ')</span></summary>' + body + '</details>';
     }
-    function corrHtml(list, extra) {
-      const key = corrPeriod === "day" ? "t" : corrPeriod === "week" ? "w" : corrPeriod === "year" ? "y" : "m";
+    function corrHtml(list, extra, per) {
+      const isAll = per === "all", key = isAll ? "a" : "t", kk = isAll ? "ka" : "kt";
+      const lab = isAll ? "da sempre" : "oggi";
       // tutti i corrieri: quelli con consegne nei dati + quelli registrati in BaiaCarico (anche se oggi non hanno ancora fatto nulla)
       const all = list.slice(), seen = {};
       all.forEach(function (p) { seen[nameKey(p.name)] = 1; });
       (appState.drivers || []).forEach(function (d) {
         const n = String(d.name || "").trim(); if (!n || seen[nameKey(n)]) return;
-        seen[nameKey(n)] = 1; all.push({ name: n, t: 0, w: 0, m: 0, y: 0, days: {}, dy: {}, km: 0, ky: 0 });
+        seen[nameKey(n)] = 1; all.push({ name: n, t: 0, a: 0, kt: 0, ka: 0, da: {} });
       });
-      const rows = all.sort(function (a, b) { return b[key] - a[key] || b.m - a.m || a.name.localeCompare(b.name); });
-      const lab = { day: "oggi", week: "questa settimana", month: "questo mese", year: "quest'anno" }[corrPeriod];
-      let h = "";
-      const wrapC = function (inner) { return inner; };
-      if (!rows.length) return wrapC('<div style="color:var(--muted);font-size:0.9rem;margin-top:8px;">Nessun corriere registrato.</div>');
-      const isY = corrPeriod === "year";
-      const cr = rows.map(function (p) { const nd = Object.keys(isY ? p.dy : p.days).length; return { name: p.name, v: p[key], km: isY ? p.ky : p.km, nd: nd, per: isY ? p.y : p.m }; });
-      h += rankBox("corr", "🏆 Classifica corrieri <span style=\"font-weight:600;color:var(--muted);font-size:.8rem;\">(consegne)</span>", cr, "v", "consegne", function (r) { return ((corrPeriod === "month" || isY) && r.nd ? (r.per / r.nd).toFixed(1) + " al giorno · " + r.nd + " giorni · " : "") + Math.round(r.km) + " km"; }, function (r) { return "cdOpen('" + escapeJsStr(r.name) + "')"; });
-      if (extra) {
-        const k = corrPeriod === "day" ? "t" : corrPeriod === "week" ? "w" : corrPeriod === "year" ? "y" : "m";
-        const gr = (extra.giri || []).map(function (g) { return { name: g.name, n: g["n" + k], km: g["k" + k] }; });
-        const vr = (extra.vans || []).map(function (v) { return { name: v.name, km: v["k" + k] }; });
-        h += rankBox("giri", "🚚 Classifica giri <span style=\"font-weight:600;color:var(--muted);font-size:.8rem;\">(consegne)</span>", gr, "n", "consegne", function (r) { return Math.round(r.km) + " km fatti"; }, function (r) { return "cdOpen('" + escapeJsStr(r.name) + "','giro')"; }) +
-          rankBox("furg", "🚐 Classifica furgoni <span style=\"font-weight:600;color:var(--muted);font-size:.8rem;\">(chilometri)</span>", vr, "km", "km", null, null) +
-          '<p class="sub" style="margin-top:10px;">Tocca un titolo per aprire la lista. Tocca un corriere o un giro per vedere il suo resoconto completo. Il periodo è quello scelto sotto (Oggi, Settimana, Mese, Anno).</p>';
-      }
-      return wrapC(h + '<p class="sub" style="margin-top:4px;">Il nome del corriere è quello scritto nelle Impostazioni di Giro.</p>');
+      const sm = 'style="font-weight:600;color:var(--muted);font-size:.8rem;"';
+      const cr = all.map(function (p) { return { name: p.name, v: p[key], km: p[kk], nd: Object.keys(p.da || {}).length }; });
+      let h = rankBox("corr-" + per, "🏆 Classifica corrieri <span " + sm + ">(consegne · " + lab + ")</span>", cr, "v", "consegne", function (r) { return (isAll && r.nd ? (r.v / r.nd).toFixed(1) + " al giorno · " + r.nd + " giorni · " : "") + Math.round(r.km) + " km"; }, function (r) { return "cdOpen('" + escapeJsStr(r.name) + "')"; });
+      const gr = (extra.giri || []).map(function (g) { return { name: g.name, n: g["n" + key], km: g["k" + key] }; });
+      const vr = (extra.vans || []).map(function (v) { return { name: v.name, km: v["k" + key] }; });
+      h += rankBox("giri-" + per, "🚚 Classifica giri <span " + sm + ">(consegne · " + lab + ")</span>", gr, "n", "consegne", function (r) { return Math.round(r.km) + " km fatti"; }, function (r) { return "cdOpen('" + escapeJsStr(r.name) + "','giro')"; }) +
+        rankBox("furg-" + per, "🚐 Classifica furgoni <span " + sm + ">(chilometri · " + lab + ")</span>", vr, "km", "km", null, null);
+      return h + '<p class="sub" style="margin-top:10px;">Tocca un titolo per aprire la lista. Tocca un corriere o un giro per vedere il suo resoconto completo. Si aggiorna da sola.</p>';
     }
     // ---- resoconto del singolo corriere (si apre toccando il nome in classifica) ----
     let cdData = null, cdPer = "month";
@@ -3407,44 +3401,49 @@
       try { cdData = await cdLoad(name, kind); cdRender(); }
       catch (e) { const b = document.getElementById("cdBody"); if (b) b.innerHTML = '<div class="pf-note" style="text-align:center;padding:40px 0;">Non riesco a leggere i dati (rete). Riprova.</div>'; }
     }
+    // classifiche: dati "da giorno zero". Lo storico vecchio si scarica una volta (e ogni 15 minuti), gli ultimi 3 giorni ogni pochi secondi
+    let corrRaw = { oldD: null, oldK: null, cut: "", oldT: 0 };
     async function corrGet() {
-      if (corrCache.list && Date.now() - corrCache.t < 60000) return corrHtml(corrCache.list, corrCache);
+      if (corrCache.list && Date.now() - corrCache.t < 8000) return;
       const now = new Date();
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
-      const yearStart = new Date(now.getFullYear(), 0, 1);
-      const from = yearStart;
-      const res = await Promise.all([
-        statGetAll("giro_consegne?deleted=eq.false&status=eq.done&done_at=gte." + encodeURIComponent(from.toISOString()) + "&select=done_by,done_at,giro_key,giro&order=done_at.desc"),
-        statGetAll("giro_km?day=gte." + statIso(from) + "&select=courier,day,km_done,giro_key,giro,van&order=day.asc,giro_key.asc")
+      const cutD = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3);
+      const cutIso = cutD.toISOString(), cutDay = statIso(cutD);
+      const selD = "&select=done_by,done_at,giro_key,giro&order=done_at.asc,uid.asc", selK = "&select=courier,day,km_done,giro_key,giro,van&order=day.asc,giro_key.asc";
+      if (!corrRaw.oldD || corrRaw.cut !== cutDay || Date.now() - corrRaw.oldT > 900000) {
+        const o = await Promise.all([
+          statGetAll("giro_consegne?deleted=eq.false&status=eq.done&done_at=lt." + encodeURIComponent(cutIso) + selD, 1000000),
+          statGetAll("giro_km?day=lt." + cutDay + selK, 200000)
+        ]);
+        corrRaw = { oldD: o[0] || [], oldK: o[1] || [], cut: cutDay, oldT: Date.now() };
+      }
+      const r = await Promise.all([
+        statGetAll("giro_consegne?deleted=eq.false&status=eq.done&done_at=gte." + encodeURIComponent(cutIso) + selD),
+        statGetAll("giro_km?day=gte." + cutDay + selK)
       ]);
-      const today = statIso(now), wk = statIso(weekStart), mo = statIso(monthStart), yr = statIso(yearStart);
-      const people = {};
+      corrCache = corrAgg(corrRaw.oldD.concat(r[0] || []), corrRaw.oldK.concat(r[1] || []));
+    }
+    function corrAgg(rowsD, rowsK) {
+      const today = statIso(new Date());
+      const people = {}, giriR = {}, vansR = {};
       const get = function (n) {
         const key = nameKey(n) || "(senza nome)";
-        return people[key] || (people[key] = { name: String(n || "").trim() || "(senza nome)", t: 0, w: 0, m: 0, y: 0, days: {}, dy: {}, km: 0, ky: 0 });
+        return people[key] || (people[key] = { name: String(n || "").trim() || "(senza nome)", t: 0, a: 0, kt: 0, ka: 0, da: {} });
       };
-      // classifica giri (consegne) e furgoni (km), per periodo
-      const giriR = {}, vansR = {};
-      const bump = function (o, d, n, kind) { if (d === today) o[kind + "t"] += n; if (d >= wk) o[kind + "w"] += n; if (d >= mo) o[kind + "m"] += n; if (d >= yr) o[kind + "y"] += n; };
-      const gGet = function (key, name) { return giriR[key] || (giriR[key] = { name: name || key, nt: 0, nw: 0, nm: 0, ny: 0, kt: 0, kw: 0, km: 0, ky: 0 }); };
+      const gGet = function (key, name) { return giriR[key] || (giriR[key] = { name: name || key, nt: 0, na: 0, kt: 0, ka: 0 }); };
       (appState.routes || []).forEach(function (r) { gGet(slugGiro(r), r); });
-      (res[0] || []).forEach(function (r) {
+      rowsD.forEach(function (r) {
         if (!r.done_at) return;
-        if (r.giro_key) bump(gGet(r.giro_key, r.giro), statIso(new Date(r.done_at)), 1, "n");
-        const p = get(r.done_by), d = statIso(new Date(r.done_at));
-        if (d === today) p.t++;
-        if (d >= wk) p.w++;
-        if (d >= mo) { p.m++; p.days[d] = 1; }
-        if (d >= yr) { p.y++; p.dy[d] = 1; }
+        const d = statIso(new Date(r.done_at));
+        if (r.giro_key) { const g = gGet(r.giro_key, r.giro); g.na++; if (d === today) g.nt++; }
+        const p = get(r.done_by); p.a++; p.da[d] = 1; if (d === today) p.t++;
       });
-      (res[1] || []).forEach(function (k) {
-        const kmv = +k.km_done || 0;
-        if (k.giro_key) bump(gGet(k.giro_key, k.giro), k.day, kmv, "k");
+      rowsK.forEach(function (k) {
+        const kmv = +k.km_done || 0, isT = k.day === today;
+        if (k.giro_key) { const g = gGet(k.giro_key, k.giro); g.ka += kmv; if (isT) g.kt += kmv; }
         const vn = String(k.van || "").trim().toUpperCase();
-        if (vn) { const v = vansR[vn] || (vansR[vn] = { name: vn, kt: 0, kw: 0, km: 0, ky: 0 }); bump(v, k.day, kmv, "k"); }
+        if (vn) { const v = vansR[vn] || (vansR[vn] = { name: vn, kt: 0, ka: 0 }); v.ka += kmv; if (isT) v.kt += kmv; }
+        if (k.courier) { const p = get(k.courier); p.ka += kmv; if (isT) p.kt += kmv; }
       });
-      (res[1] || []).forEach(function (k) { if (!k.courier) return; if (k.day >= mo) get(k.courier).km += +k.km_done || 0; if (k.day >= yr) get(k.courier).ky += +k.km_done || 0; });
       // "Kevin" e "Kevin Chiappara" sono la stessa persona: unisco un nome corto nel nome completo se c'è un solo candidato
       const keysP = Object.keys(people);
       keysP.forEach(function (k) {
@@ -3453,13 +3452,11 @@
         const cand = keysP.filter(function (k2) { const b = people[k2]; if (!b || k2 === k) return false; const tb = k2.split(" "); return tb.length > ta.length && ta.every(function (w) { return tb.indexOf(w) >= 0; }); });
         if (cand.length !== 1) return;
         const b = people[cand[0]];
-        b.t += a.t; b.w += a.w; b.m += a.m; b.y += a.y; b.km += a.km; b.ky += a.ky;
-        Object.keys(a.days).forEach(function (d) { b.days[d] = 1; }); Object.keys(a.dy).forEach(function (d) { b.dy[d] = 1; });
+        b.t += a.t; b.a += a.a; b.kt += a.kt; b.ka += a.ka;
+        Object.keys(a.da).forEach(function (d) { b.da[d] = 1; });
         delete people[k];
       });
-      const list = Object.keys(people).map(function (k) { return people[k]; });
-      corrCache = { t: Date.now(), list: list, giri: Object.keys(giriR).map(function (k) { return giriR[k]; }), vans: Object.keys(vansR).map(function (k) { return vansR[k]; }) };
-      return corrHtml(list, corrCache);
+      return { t: Date.now(), list: Object.keys(people).map(function (k) { return people[k]; }), giri: Object.keys(giriR).map(function (k) { return giriR[k]; }), vans: Object.keys(vansR).map(function (k) { return vansR[k]; }) };
     }
     // ---- ANNO: mese per mese, mesi di picco e mesi scarichi, giorni della settimana ----
     const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
@@ -3587,7 +3584,6 @@
       if (statsBusy) return;
       statsBusy = true;
       statsPeriod = period || statsPeriod;
-      if (!silent && corrPeriod !== statsPeriod) { corrPeriod = statsPeriod; oggiLoad(); }
       ["day", "week", "month", "year"].forEach(function (p) {
         const b = document.getElementById("statBtn-" + p);
         if (b) b.style.outline = p === statsPeriod ? "2px solid var(--accent, #3b82f6)" : "none";
@@ -3760,11 +3756,11 @@
     // aggiornamento automatico (PC e telefono): ogni 5 secondi finché il pannello Capo è aperto
     setInterval(function () {
       const v = document.getElementById("viewAdminPanel");
-      if (v && !v.classList.contains("hidden") && !document.hidden) { if (admCur === "stat") loadStats(statsPeriod, true); if (admCur === "oggi") { liveLoad(); oggiLoad(); } }
+      if (v && !v.classList.contains("hidden") && !document.hidden) { if (admCur === "stat") { loadStats(statsPeriod, true); oggiLoad(); } if (admCur === "oggi") { liveLoad(); oggiLoad(); } }
     }, 5000);
     document.addEventListener("visibilitychange", function () {
       const v = document.getElementById("viewAdminPanel");
-      if (!document.hidden && v && !v.classList.contains("hidden")) { if (admCur === "stat") loadStats(statsPeriod, true); if (admCur === "oggi") oggiLoad(); }
+      if (!document.hidden && v && !v.classList.contains("hidden")) { if (admCur === "stat") { loadStats(statsPeriod, true); oggiLoad(); } if (admCur === "oggi") oggiLoad(); }
     });
 
     function renderAdminPanel() {
@@ -4196,7 +4192,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0300";
+    var APP_VER = "2026-12-10-0320";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

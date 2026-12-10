@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0130">
+  <meta name="app-version" content="2026-12-10-0140">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0130";
+    var APP_VER = "2026-12-10-0140";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -3991,6 +3991,7 @@
         f("Comuni per capire le vie a voce", '<input type="text" id="setStreetZones" value="' + escapeHtml(s.streetZones || STREET_ZONES_DEFAULT) + '">') +
         '<div class="sub" id="streetStatus" style="margin:-4px 0 8px;">' + escapeHtml(streetStatusText()) + '</div>' +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:8px;" onclick="streetsRefreshClick()">🔄 Scarica / aggiorna le vie</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:8px;" onclick="streetsPackExport()">📦 Crea il file vie per tutti (solo per il capo)</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button>' +
         '<p class="sub" style="margin-top:10px;">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza.</p><p class="sub">Versione app: ' + APP_VER + '</p></details>';
       showModal("Impostazioni giro", html, [
@@ -5425,6 +5426,7 @@
     async function streetEnsureOne(name) {
       let db = streetsLoad();
       if (db && streetFresh(db, name)) return;
+      if (streetPackP) { await streetPackP; db = streetsLoad(); if (db && streetFresh(db, name)) return; }   // sto già scaricando il pacchetto: aspetto quello
       if (streetLoading[name]) return streetLoading[name];
       streetLoading[name] = (async function () {
         try {
@@ -5602,11 +5604,50 @@
       streetsFetch(true, true);
       showToast("Aggiorno le vie di tutta la Toscana…");
     }
-    // all'avvio: se manca l'elenco, lo scarico in silenzio (con la rete)
+
+    // ---- pacchetto vie pronto (vie.json sul sito): un solo file piccolo, scaricato in pochi secondi ----
+    let streetPackOk = false;
+    let streetPackP = null;
+    function streetsPackLoad() { if (!streetPackP) streetPackP = streetsPackLoad2().then(function (r) { streetPackP = null; return r; }); return streetPackP; }
+    async function streetsPackLoad2() {
+      try {
+        if (!navigator.onLine) return false;
+        const db0 = streetsLoad();
+        if (db0 && db0.packTs && Date.now() - db0.packTs < 12 * 3600000 && Object.keys(db0.d).length > 100) { streetPackOk = true; return true; }   // già preso oggi
+        streetProgress = "Scarico l'elenco delle vie…"; refreshStreetStatus();
+        const ctl = new AbortController(); const to = setTimeout(function () { ctl.abort(); }, 30000);
+        let j;
+        try {
+          const r = await fetch(window.VIE_URL || "vie.json", { cache: "no-cache", signal: ctl.signal });
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          j = await r.json();
+        } finally { clearTimeout(to); }
+        if (!j || !j.d || Object.keys(j.d).length < 50) throw new Error("pacchetto non valido");
+        const db = streetDB = streetsLoad() || { ts: 0, zone: streetZones().join(","), d: {}, t: {}, list: null };
+        db.t = db.t || {}; const now = Date.now();
+        Object.keys(j.d).forEach(function (z) { if (!db.d[z] || !db.t[z] || db.t[z] < (j.v || 0) || db.packV !== j.v) { db.d[z] = j.d[z]; db.t[z] = now; } });
+        if (j.list && j.list.length) db.list = j.list;
+        db.zone = streetZones().join(","); db.ts = now; db.packTs = now; db.packV = j.v || 0;
+        streetIdx = null; streetsSave(); streetPackOk = true; return true;
+      } catch (e) { return false; }
+      finally { streetProgress = ""; refreshStreetStatus(); }
+    }
+    // per il capo: salva le vie del telefono in un file (vie.json) da caricare su GitHub accanto a giro.html
+    function streetsPackExport() {
+      const db = streetsLoad();
+      const n = db ? Object.keys(db.d).length : 0;
+      if (!db || n < 50) { showModal("Elenco vie incompleto", "<p>Sul telefono ci sono solo " + n + " comuni. Aspetta che finisca lo scarico (o premi \"Scarica / aggiorna le vie\" e lascia aperta l'app) e riprova.</p>", [{ label: "OK", cls: "btn-primary" }]); return; }
+      const pack = { v: Date.now(), list: db.list || Object.keys(db.d), d: db.d };
+      const blob = new Blob([JSON.stringify(pack)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "vie.json";
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      showModal("File vie creato", "<p>Ho salvato <b>vie.json</b> (" + n + " comuni, " + streetCount().toLocaleString("it-IT") + " vie, " + (blob.size / 1048576).toFixed(1) + " MB).</p><p>Caricalo su GitHub nello stesso posto di <b>giro.html</b>. Da quel momento tutti i corrieri scaricano le vie in pochi secondi.</p>", [{ label: "OK", cls: "btn-primary" }]);
+    }
+    // all'avvio: prima il pacchetto pronto; solo se manca scarico dai servizi, in silenzio
     streetsLoad();
     streetsInit();
-    setTimeout(function () { try { streetsInit().then(function () { streetsFetch(false, true); }); } catch (e) {} }, 3000);
-    window.addEventListener("online", function () { try { streetsFetch(false, true); } catch (e) {} });
+    setTimeout(function () { try { streetsInit().then(streetsPackLoad).then(function (ok) { if (!ok) streetsFetch(false, true); }); } catch (e) {} }, 1200);
+    window.addEventListener("online", function () { try { streetsPackLoad().then(function (ok) { if (!ok) streetsFetch(false, true); }); } catch (e) {} });
     // ==========================================
     // PROFILO DEL CORRIERE: consegne, scale (piani fatti a piedi), km
     // ==========================================

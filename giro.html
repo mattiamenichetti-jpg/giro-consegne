@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0220">
+  <meta name="app-version" content="2026-12-10-0250">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0220";
+    var APP_VER = "2026-12-10-0250";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -4003,7 +4003,7 @@
         f("Traffico", '<select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso</option></select>') +
         f("Comuni per capire le vie a voce", '<input type="text" id="setStreetZones" value="' + escapeHtml(s.streetZones || STREET_ZONES_DEFAULT) + '">') +
         '<div class="sub" id="streetStatus" style="margin:-4px 0 8px;">' + escapeHtml(streetStatusText()) + '</div>' +
-        '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:8px;" onclick="streetsRefreshClick()">🔄 Scarica / aggiorna le vie</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:8px;" onclick="streetsRefreshClick()">🔄 Scarica le vie che mancano</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:8px;" onclick="streetsPackExport()">📦 Crea il file vie per tutti (solo per il capo)</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" style="width:100%;" onclick="setDepotHere()">📍 Usa la mia posizione come magazzino</button>' +
         '<p class="sub" style="margin-top:10px;">Orario vuoto = parto adesso. Le fasce orarie hanno la precedenza.</p><p class="sub">Versione app: ' + APP_VER + '</p></details>';
@@ -5650,8 +5650,9 @@
       const inp = document.getElementById("setStreetZones");
       if (inp) { state.settings.streetZones = inp.value.trim() || STREET_ZONES_DEFAULT; saveState(); }
       streetIdx = null;
-      streetsFetch(true, true);
-      showToast("Aggiorno le vie di tutta la Toscana…");
+      // riparto da dove ero arrivato: scarico solo i comuni che mancano (non rifaccio quelli gia' scaricati)
+      streetsFetch(false, true);
+      showToast("Scarico i comuni che mancano…");
     }
 
     // ---- pacchetto vie pronto (vie.json sul sito): un solo file piccolo, scaricato in pochi secondi ----

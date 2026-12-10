@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0250">
+  <meta name="app-version" content="2026-12-10-0280">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -159,7 +159,7 @@
     input[type="time"] { min-width: 0; -webkit-appearance: none; appearance: none; text-align: left; padding: 11px 8px; font-size: 0.95rem; }
     .modal-actions { position: sticky; bottom: -20px; background: var(--surface); padding: 12px 0 2px; margin-top: 4px; }
     .stop-phone { margin-top: 6px; }
-    .stop-phone a { color: #93c5fd; font-weight: 800; font-size: 1.05rem; text-decoration: none; }
+    .stop-phone a { color: #93c5fd; font-weight: 800; font-size: 1.05rem; text-decoration: none; display: inline-block; padding: 8px 0; }
     .stop-actions .btn, .stop-foot .btn { white-space: nowrap; }
     .stop-foot { display: grid; grid-template-columns: 1.1fr 1.25fr 50px; gap: 8px; }
     .stop-foot .btn { padding: 10px 6px; font-size: 0.84rem; }
@@ -391,7 +391,7 @@
     .stop-addr2 { margin-top: 8px; font-size: 1.3rem; font-weight: 900; line-height: 1.2; }
     .stop-sub { margin-top: 2px; color: #cbd5e1; font-size: 0.92rem; }
     .stop-meta { margin-top: 4px; color: #64748b; font-size: 0.76rem; font-weight: 700; }
-    .stop-wrong { color: #64748b; text-decoration: none; font-size: 0.8rem; padding: 8px 0 0; }
+    .stop-wrong { color: #64748b; text-decoration: none; font-size: 0.8rem; padding: 10px 0 8px; min-height: 36px; }
     .stop-eta { margin-top: 2px; font-size: 0.86rem; }
     .stop.compact { padding: 12px 14px; }
     .stop.compact .stop-addr2 { font-size: 1.1rem; margin-top: 4px; }
@@ -521,7 +521,7 @@
       .stop-one { grid-template-columns: 42px 42px 1fr 42px 42px; gap: 5px; }
       .stop-addr2 { font-size: 1.2rem; }
       .bottombar { padding-left: 8px; padding-right: 8px; gap: 6px; }
-      .bottombar .btn { font-size: 0.68rem; }
+      .bottombar .btn { font-size: 0.7rem; }
     }
     body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(1200px 600px at 50% -200px, #1a2550 0%, rgba(10,15,31,0) 60%); }
 </style>
@@ -583,7 +583,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0250";
+    var APP_VER = "2026-12-10-0280";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -3814,7 +3814,7 @@
       try {
         const f = new File([data], name, { type: "application/json" });
         if (navigator.canShare && navigator.canShare({ files: [f] })) {
-          navigator.share({ files: [f], title: "Archivio Giro" }).catch(function () {});
+          navigator.share({ files: [f], title: "Archivio del giro" }).catch(function () {});
           return;
         }
       } catch (e) {}
@@ -3995,7 +3995,7 @@
         f("Priorità del giro", '<select id="setPriority"><option value="fast"' + sel("fast", s.priority || "fast") + '>Finire prima (consigliato)</option><option value="orari"' + sel("orari", s.priority) + '>Evitare le attese davanti ai clienti</option></select>') +
         f("Parto da", '<select id="setStart"><option value="gps"' + sel("gps", s.start) + '>Dalla mia posizione (GPS)</option><option value="depot"' + sel("depot", s.start) + '>Dal magazzino</option></select>') +
         f("Chiudo il giro", '<select id="setEnd"><option value="start"' + sel("start", s.end) + '>Dove sono partito</option><option value="depot"' + sel("depot", s.end) + '>Al magazzino</option><option value="last"' + sel("last", s.end) + '>All\'ultima consegna</option><option value="custom"' + sel("custom", s.end) + '>In un altro indirizzo</option></select>') +
-        f("App per navigare (🧭)", '<select id="setNavApp">' + (navChosen() ? "" : '<option value="">— da scegliere (te lo chiedo al primo 🧭) —</option>') + '<option value="google"' + (navChosen() && navApp() === "google" ? " selected" : "") + '>Google Maps</option>' + (isAppleDevice() ? '<option value="apple"' + (navApp() === "apple" ? " selected" : "") + '>Mappe di Apple</option>' : '') + '<option value="waze"' + (navChosen() && navApp() === "waze" ? " selected" : "") + '>Waze</option></select>') +
+        f("App per navigare (🧭)", '<select id="setNavApp">' + (navChosen() ? "" : '<option value="">— da scegliere —</option>') + '<option value="google"' + (navChosen() && navApp() === "google" ? " selected" : "") + '>Google Maps</option>' + (isAppleDevice() ? '<option value="apple"' + (navApp() === "apple" ? " selected" : "") + '>Mappe di Apple</option>' : '') + '<option value="waze"' + (navChosen() && navApp() === "waze" ? " selected" : "") + '>Waze</option></select>') +
         '<details class="more"' + (s.end === "custom" ? " open" : "") + '><summary>Altre impostazioni</summary>' +
         f("Indirizzo di chiusura (solo per \"altro indirizzo\")", '<input type="text" id="setEndAddr" value="' + escapeHtml(s.endCustom ? s.endCustom.label : "") + '" placeholder="Via, civico, città">') +
         '<div class="grid-2">' + f("Orario di partenza", timeSelect("setTime", s.startTime || "", "Adesso")) + f("Minuti per consegna", '<input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '">') + '</div>' +

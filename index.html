@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0270">
+  <meta name="app-version" content="2026-12-10-0280">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -542,8 +542,9 @@
       background: rgba(0,0,0,0.38);
       border: none;
       color: #fff;
-      border-radius: 6px;
-      padding: 2px 7px;
+      border-radius: 8px;
+      padding: 6px 11px;
+      min-height: 32px;
       font-weight: 900;
       cursor: pointer;
     }
@@ -710,24 +711,24 @@
         </div>
 
         <div id="authDriverBox">
-          <h2>Accesso Corrieri</h2>
+          <h2>Accesso corrieri</h2>
           <p class="sub">Accedi con il tuo profilo o registrati per segnare gli orari di carico.</p>
 
           <div class="grid-2" style="margin-bottom:14px;">
             <button type="button" class="btn btn-primary btn-sm" style="width:100%;" id="btnShowLogin" onclick="toggleDriverAuthMode('login')">Ho già un profilo</button>
-            <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" id="btnShowRegister" onclick="toggleDriverAuthMode('register')">Nuovo Corriere</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="width:100%;" id="btnShowRegister" onclick="toggleDriverAuthMode('register')">Nuovo corriere</button>
           </div>
 
           <div id="driverLoginForm">
             <div class="field">
-              <label>Nome Utente</label>
+              <label>Nome utente</label>
               <input type="text" id="loginUser" placeholder="Inserisci nome utente" autocomplete="username" />
             </div>
             <div class="field">
               <label>Password</label>
               <input type="password" id="loginPass" placeholder="Inserisci password" autocomplete="current-password" />
             </div>
-            <button type="button" class="btn btn-primary" onclick="handleDriverLogin()">Entra in Turno</button>
+            <button type="button" class="btn btn-primary" onclick="handleDriverLogin()">Entra in turno</button>
           </div>
 
           <div id="driverRegisterForm" class="hidden">
@@ -736,14 +737,14 @@
               <input type="text" id="regName" placeholder="Nome e cognome" />
             </div>
             <div class="field">
-              <label>Scegli Nome Utente</label>
+              <label>Scegli il nome utente</label>
               <input type="text" id="regUser" placeholder="Scegli nome utente" />
             </div>
             <div class="field">
-              <label>Crea Password</label>
+              <label>Crea la password</label>
               <input type="password" id="regPass" placeholder="Scegli una password" />
             </div>
-            <button type="button" class="btn btn-success" onclick="handleDriverRegister()">Crea Profilo ed Entra</button>
+            <button type="button" class="btn btn-success" onclick="handleDriverRegister()">Crea il profilo ed entra</button>
           </div>
         </div>
 
@@ -941,12 +942,12 @@
             <h2>Baia di carico</h2>
             <p class="sub" style="margin-bottom:0;">Quanti furgoni salgono e come liberare la baia.</p>
           </div>
-          <button type="button" class="btn btn-danger btn-sm" onclick="adminClearAllBay()">Libera Tutta la Baia</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="adminClearAllBay()">Libera tutta la baia</button>
         </div>
 
         <div style="margin-top:16px;padding:14px;background:var(--bg);border-radius:12px;border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;">
           <div>
-            <strong>Posti Max in Baia</strong>
+            <strong>Posti massimi in baia</strong>
             <div style="font-size:0.82rem;color:var(--muted);">Furgoni che possono salire insieme</div>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
@@ -974,7 +975,7 @@
           <h3 style="margin:0;">Storico orari (tutti i giorni)</h3>
           <div style="display:flex;gap:6px;">
             <button type="button" class="pill-btn" onclick="copyReportWhatsApp()">Copia WhatsApp</button>
-            <button type="button" class="pill-btn danger" onclick="adminClearLogs()">Svuota Registro</button>
+            <button type="button" class="pill-btn danger" onclick="adminClearLogs()">Svuota il registro</button>
           </div>
         </div>
         <div id="adminHistoryList"></div>
@@ -985,7 +986,7 @@
         <h3>Furgoni</h3>
         <p class="sub">Aggiungi un furgone (es. 715 o AB12). Tocca la ✕ per toglierlo.</p>
         <div style="display:flex;gap:8px;">
-          <input type="text" id="newVanInput" placeholder="Nome furgone (es. 715 o AB12)" maxlength="12" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" />
+          <input type="text" id="newVanInput" placeholder="Es. 715 o AB12" maxlength="12" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')" />
           <button type="button" class="btn btn-primary btn-sm" onclick="adminAddVan()">Aggiungi</button>
         </div>
         <div class="chip-list" id="adminVanList"></div>
@@ -1018,7 +1019,6 @@
         <p class="sub" id="backupInfo" style="margin:0 0 10px;">Scarica un file Excel con tutte le consegne, i km e lo storico orari.</p>
         <button type="button" class="btn btn-primary btn-sm" id="backupBtn" style="width:100%;" onclick="backupExcel()">⬇ Scarica copia Excel</button>
         <div style="margin:2px 0 8px;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="pill-btn" onclick="exportInfo()">⬇ Scarica numeri e piani (Excel)</button></div><div class="sub" style="margin:12px 0 6px;color:#fca5a5;">⚠ Zona pericolosa: cancella dati</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><button type="button" class="pill-btn danger" onclick="svuotaDati('km')">🧹 Svuota km</button><button type="button" class="pill-btn danger" onclick="svuotaDati('consegne')">🗑 Svuota consegne</button></div>
-        <div id="cestinoBox"></div>
         <div id="cestinoBox"></div>
       </div>
 
@@ -1658,7 +1658,7 @@
     function getVanStyle(vanId) {
       if (JOLLY_STYLES[vanId]) return JOLLY_STYLES[vanId];
       const found = appState.vans.find(function (v) { return v.id === vanId; });
-      const idx = found ? (found.colorIndex % DISTINCT_PALETTE.length) : 0;
+      const idx = found ? (((+found.colorIndex || 0) % DISTINCT_PALETTE.length) + DISTINCT_PALETTE.length) % DISTINCT_PALETTE.length : 0;
       return DISTINCT_PALETTE[idx];
     }
 
@@ -3857,7 +3857,7 @@
             '<button type="button" class="pill-btn ' + (d.active ? "danger" : "") + '" onclick="adminToggleDriver(\'' + escapeJsStr(d.id) + '\')">' +
             (d.active ? "Sospendi Accesso" : "Riattiva Accesso") +
             '</button>' +
-            '<button type="button" class="pill-btn danger" onclick="adminDeleteDriver(\'' + escapeJsStr(d.id) + '\')">Elimina Accesso</button>' +
+            '<button type="button" class="pill-btn danger" onclick="adminDeleteDriver(\'' + escapeJsStr(d.id) + '\')">Elimina accesso</button>' +
             '</div>' +
             '</div>'
           );
@@ -4077,7 +4077,7 @@
       const backdrop = document.getElementById("modalBackdrop");
       const box = document.getElementById("modalBox");
       box.className = "modal-box";
-      document.getElementById("modalTitle").textContent = "Modifica Corriere";
+      document.getElementById("modalTitle").textContent = "Modifica corriere";
       document.getElementById("modalBody").innerHTML =
         '<div class="field"><label>Nome</label><input type="text" id="editDrvName" value="' + escapeHtml(d.name) + '" /></div>' +
         '<div class="field"><label>Username</label><input type="text" id="editDrvUser" value="' + escapeHtml(d.username) + '" /></div>' +
@@ -4196,7 +4196,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0270";
+    var APP_VER = "2026-12-10-0280";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

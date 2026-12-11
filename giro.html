@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0330">
+  <meta name="app-version" content="2026-12-11-0360">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -595,7 +595,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-10-0330";
+    var APP_VER = "2026-12-11-0360";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -3585,9 +3585,11 @@
         ov.style.cssText = "position:fixed;inset:0;z-index:106;background:#0f172a;";
         ov.innerHTML =
           '<div id="mapBox" style="position:absolute;inset:0;"></div>' +
-          '<div style="position:absolute;left:0;right:0;top:0;z-index:1100;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:rgba(15,23,42,0.92);display:flex;gap:10px;align-items:center;">' +
+          '<div style="position:absolute;left:0;right:0;top:0;z-index:1100;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:rgba(15,23,42,0.92);display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;">' +
             '<div style="flex:1;min-width:0;"><div id="mapTitle" style="font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div><div class="sub" style="margin:0;">Sposta la mappa: il pin è il punto della consegna</div></div>' +
-            '<button type="button" class="pill-btn" onclick="closeMapPick()">Annulla</button></div>' +
+            '<button type="button" class="pill-btn" onclick="closeMapPick()">Annulla</button>' +
+            '<form style="flex:1 1 100%;display:flex;gap:8px;margin:0;" onsubmit="mapSearch();return false;"><input type="text" id="mapQ" enterkeyhint="search" autocomplete="off" style="flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#e2e8f0;font-size:1rem;" placeholder="Via, civico, CAP, città"><button type="submit" class="pill-btn">🔍 Cerca</button></form>' +
+            '<div id="mapMsg" class="sub" style="flex:1 1 100%;margin:0;display:none;"></div></div>' +
           '<svg style="position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);z-index:1100;pointer-events:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,0.5));" width="40" height="54" viewBox="0 0 40 54"><path d="M20 53 C20 53 3 33 3 19 A17 17 0 1 1 37 19 C37 33 20 53 20 53Z" fill="#ef4444" stroke="#fff" stroke-width="3"/><circle cx="20" cy="19" r="6" fill="#fff"/></svg>' +
           '<div style="position:absolute;left:0;right:0;bottom:0;z-index:1100;padding:10px 12px calc(12px + env(safe-area-inset-bottom));background:rgba(15,23,42,0.92);display:grid;grid-template-columns:1fr 1.3fr;gap:8px;">' +
             '<button type="button" class="btn btn-ghost" onclick="mapHere()">📍 Dove sono io</button>' +
@@ -3596,12 +3598,30 @@
       }
       ov.classList.remove("hidden");
       document.getElementById("mapTitle").textContent = (s.street + " " + (s.civic || "")).trim() + (s.city ? ", " + s.city : "");
+      const qi = document.getElementById("mapQ"); if (qi) qi.value = [(s.street || "") + (s.civic ? " " + s.civic : ""), s.cap || "", s.city || ""].filter(Boolean).join(", ");
+      const mm = document.getElementById("mapMsg"); if (mm) mm.style.display = "none";
       const has = s.lat != null && s.lon != null;
       const c = has ? [s.lat, s.lon] : [state.settings.depot.lat, state.settings.depot.lon];
       if (pickMap) { try { pickMap.remove(); } catch (e) {} pickMap = null; }
       pickMap = L.map("mapBox", { zoomControl: false, attributionControl: true }).setView(c, has ? 18 : 14);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(pickMap);
       setTimeout(function () { try { pickMap.invalidateSize(); } catch (e) {} }, 200);
+    }
+    // cerca l'indirizzo (via, civico, CAP, citta') e porta la mappa li': poi sposto il pin e confermo
+    async function mapSearch() {
+      const qi = document.getElementById("mapQ"), mm = document.getElementById("mapMsg");
+      const q = qi ? qi.value.trim() : ""; if (!q || !pickMap) return;
+      const say = function (m) { if (mm) { mm.textContent = m; mm.style.display = m ? "" : "none"; } };
+      say("Cerco…");
+      try {
+        const s = findStop(pickId) || {};
+        let r = await nominatim({ q: q + ", Italia" });
+        if (!r && s.cap) r = await nominatim({ q: (s.street || "") + ", " + s.cap + ", Italia" });
+        if (!r && s.city) r = await nominatim({ q: (s.street || "") + ", " + s.city + ", Italia" });
+        if (!r) { say("Non trovato. Prova a scrivere solo via e città, oppure sposta la mappa a mano."); return; }
+        pickMap.setView([r.lat, r.lon], r.approx ? 17 : 19);
+        say((r.approx ? "Trovata la via (civico non preciso): " : "Trovato: ") + [r.road, r.postcode, r.city].filter(Boolean).join(", ") + ". Sposta la mappa se serve e premi Conferma.");
+      } catch (e) { say("Ricerca non riuscita (serve internet). Riprova."); }
     }
     function closeMapPick() {
       const ov = document.getElementById("mapOverlay"); if (ov) ov.classList.add("hidden");

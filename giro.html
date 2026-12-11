@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0440">
+  <meta name="app-version" content="2026-12-11-0490">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -625,7 +625,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-11-0440";
+    var APP_VER = "2026-12-11-0490";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -942,6 +942,7 @@
       const oldKey = state.stopsGiro || giroSwitchKey(oldName), newKey = giroSwitchKey(name);
       if (!newKey) return;
       if (oldKey === newKey) { state.settings.giro = name; state.stopsGiro = newKey; return; }
+      state.settings.takeover = null;   // cambio giro: finisce l'eventuale sostituzione
       let park = {};
       try { park = JSON.parse(window.localStorage.getItem(PARK_KEY) || "{}") || {}; } catch (e) { park = {}; }
       const today = dayKey(Date.now());
@@ -4217,9 +4218,51 @@
         '<button type="button" class="btn btn-ghost" onclick="closeModal();exportBackup()">💾 Copia di sicurezza archivio</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();importBackup()">📥 Ripristina archivio da file</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();clearClosed()">🧹 Togli le consegne chiuse</button>' +
+        '<button type="button" class="btn btn-primary" onclick="closeModal();openTakeover()">👥 Entra nel giro di un collega</button>' +
         '<button type="button" class="btn btn-ghost" onclick="closeModal();dropOthersAsk()">🙅 Togli le consegne che non sono mie</button>' +
         '<button type="button" class="btn btn-danger" onclick="closeModal();clearAll()">🗑 Nuovo giro (svuota la lista)</button></div>',
         [{ label: "Chiudi", cls: "btn-ghost" }]);
+    }
+    // ---- sostituire un collega: entro nel suo giro e trovo le consegne gia' inserite (fatte restano fatte, da fare restano da fare) ----
+    async function openTakeover() {
+      showModal("👥 Entra nel giro di un collega", '<div class="sub" id="tkBody">Carico i giri di oggi…</div>', [{ label: "Chiudi", cls: "btn-ghost" }]);
+      try {
+        const today = dayKey(Date.now());
+        const [cn, km] = await Promise.all([
+          sbFetch("giro_conteggi?day=eq." + today + "&select=giro_key,giro,status,n&limit=500"),
+          sbFetch("giro_km?day=eq." + today + "&select=giro_key,courier,van&limit=500")
+        ]);
+        const g = {};
+        (cn || []).forEach(function (r) { const o = g[r.giro_key] = g[r.giro_key] || { key: r.giro_key, name: r.giro || r.giro_key, cl: 0, tot: 0, who: [], van: "" }; o.tot += r.n; if (r.status !== "todo") o.cl += r.n; });
+        (km || []).forEach(function (r) { const o = g[r.giro_key]; if (!o) return; if (r.courier && o.who.indexOf(r.courier) < 0) o.who.push(r.courier); if (r.van) o.van = String(r.van).trim().toUpperCase(); });
+        const list = Object.keys(g).map(function (k) { return g[k]; }).filter(function (o) { return o.tot > 0; })
+          .sort(function (a, b) { return String(a.name).localeCompare(String(b.name), "it", { numeric: true }); });
+        const el = document.getElementById("tkBody");
+        if (!el) return;
+        window.__tk = list;
+        el.innerHTML = list.length
+          ? '<div class="sub" style="margin-bottom:8px;">Scegli il giro. Trovi le consegne già inserite: quelle fatte restano fatte, quelle da fare restano da fare. Non le modifico.</div>' +
+            list.map(function (o, i) {
+              return '<button type="button" class="btn btn-ghost" style="width:100%;text-align:left;margin-top:6px;" onclick="takeoverAsk(' + i + ')"><b>' + escapeHtml(o.name) + '</b> · ' + o.cl + ' / ' + o.tot + '<br><small>' + (o.van ? '🚐 ' + escapeHtml(o.van) + ' · ' : '') + (o.who.length ? escapeHtml(o.who.join(", ")) : "corriere non indicato") + '</small></button>';
+            }).join("")
+          : "Oggi nessun giro ha consegne inserite.";
+      } catch (e) { const el2 = document.getElementById("tkBody"); if (el2) el2.textContent = "Non riesco a leggere i giri adesso (serve internet)."; }
+    }
+    function takeoverAsk(i) {
+      const o = (window.__tk || [])[i]; if (!o) return;
+      showModal("Entro in " + o.name + "?", "Prendo il giro di " + escapeHtml(o.who.join(", ") || "un collega") + ". Le consegne già inserite le trovi qui così come sono. Il giro che avevi aperto non si perde: lo ritrovi tornando sul tuo giro.", [
+        { label: "No", cls: "btn-ghost" },
+        { label: "Sì, entra", cls: "btn-primary", onClick: function () { takeoverGo(i); } }
+      ]);
+    }
+    function takeoverGo(i) {
+      const o = (window.__tk || [])[i]; if (!o) return;
+      giroSwitch(o.name);
+      state.settings.takeover = { key: giroSwitchKey(o.name), day: dayKey(Date.now()) };
+      if (o.van && !state.settings.van) state.settings.van = o.van;
+      saveState(); renderAll();
+      showToast("Sei nel giro " + o.name + ": carico le consegne");
+      try { syncNow(); } catch (e) {}
     }
     function clearClosed() {
       forgetClosed(state.stops);
@@ -4398,10 +4441,16 @@
     function stopHash(s) { return JSON.stringify(stopData(s)); }
     function cKey(n) { return String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).sort().join(" "); }
     // una consegna inserita da un altro corriere (anche sullo stesso giro) non deve comparire sul mio telefono
-    function isForeign(courier) { const me = cKey(state.settings.courier); return !!(me && courier && cKey(courier) !== me); }
+    // SOSTITUZIONE: se sono entrato nel giro di un collega (oggi, questo giro) vedo e lavoro anche le sue consegne, senza modificarle
+    function takeoverOn() {
+      const tk = state.settings.takeover;
+      return !!(tk && tk.day === dayKey(Date.now()) && tk.key && tk.key === giroSwitchKey(state.settings.giro || ""));
+    }
+    function isForeign(courier) { if (takeoverOn()) return false; const me = cKey(state.settings.courier); return !!(me && courier && cKey(courier) !== me); }
     function loc0(uid) { return state.stops.some(function (s) { return s.uid === uid; }); }
     // toglie dal telefono le consegne ancora da fare che non sono mie (senza cancellarle per gli altri)
     function dropOthers() {
+      if (takeoverOn()) return [];
       const mine = cKey(state.settings.courier);
       const out = state.stops.filter(function (s) { return s.status === 'todo' && !(mine && s.courier && cKey(s.courier) === mine); });
       return out;
@@ -4472,8 +4521,9 @@
         const remote = await sbFetch("giro_consegne?giro_key=eq." + encodeURIComponent(key) + "&day=eq." + today + "&select=*&limit=1000");
         let changed = false;
         (remote || []).forEach(function (r) {
-          if (hiddenUids[r.uid]) return;
-          if (!r.deleted && r.data && (isForeign(r.data.courier) || (!r.data.courier && cKey(state.settings.courier) && !loc0(r.uid)))) return;   // di un altro corriere (o senza nome: vecchie)
+          // se sto sostituendo un collega, le sue consegne tolte in passato ("Togli le consegne non mie") tornano visibili
+          if (hiddenUids[r.uid]) { if (takeoverOn() && r.data && r.data.courier && cKey(r.data.courier) !== cKey(state.settings.courier)) delete hiddenUids[r.uid]; else return; }
+          if (!r.deleted && r.data && (isForeign(r.data.courier) || (!r.data.courier && !takeoverOn() && cKey(state.settings.courier) && !loc0(r.uid)))) return;   // di un altro corriere (o senza nome: vecchie)
           const loc = state.stops.find(function (s) { return s.uid === r.uid; });
           if (r.deleted) {
             if (loc) { state.stops = state.stops.filter(function (s) { return s.uid !== r.uid; }); changed = true; }

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0370">
+  <meta name="app-version" content="2026-12-11-0380">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -596,7 +596,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-11-0370";
+    var APP_VER = "2026-12-11-0380";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1226,6 +1226,11 @@
     }
     // il risultato e' davvero nella citta' scritta? (evita "Via Piave" di un altro paese)
     function cityOkFor(s, r) {
+      // CAP scritto e CAP del risultato di zone diverse (es. 57125 contro 57022): non e' lo stesso posto
+      if (r && s.cap && r.postcode) {
+        const pc = String(r.postcode).split(/[;,\s]+/)[0];
+        if (/^\d{5}$/.test(pc) && /^\d{5}$/.test(s.cap) && pc.slice(0, 4) !== String(s.cap).slice(0, 4)) return false;
+      }
       if (!s.city || !r) return true;
       const list = (r.places && r.places.length ? r.places : [r.city]).filter(Boolean);
       if (!list.length) return true;
@@ -3613,18 +3618,37 @@
     async function mapSearch() {
       const qi = document.getElementById("mapQ"), mm = document.getElementById("mapMsg");
       const q = qi ? qi.value.trim() : ""; if (!q || !pickMap) return;
-      const say = function (m) { if (mm) { mm.textContent = m; mm.style.display = m ? "" : "none"; } };
+      const say = function (m, html) { if (mm) { if (html) mm.innerHTML = m; else mm.textContent = m; mm.style.display = m ? "" : "none"; } };
       say("Cerco…");
       try {
         const s = findStop(pickId) || {};
-        let r = await nominatim({ q: q + ", Italia" });
-        if (!r && s.cap) r = await nominatim({ q: (s.street || "") + ", " + s.cap + ", Italia" });
-        if (!r && s.city) r = await nominatim({ q: (s.street || "") + ", " + s.city + ", Italia" });
-        if (!r) { say("Non trovato. Prova a scrivere solo via e città, oppure sposta la mappa a mano."); return; }
-        pickMap.setView([r.lat, r.lon], r.approx ? 17 : 19);
-        say((r.approx ? "Trovata la via (civico non preciso): " : "Trovato: ") + [r.road, r.postcode, r.city].filter(Boolean).join(", ") + ". Sposta la mappa se serve e premi Conferma.");
+        const capT = (q.match(/\b\d{5}\b/) || [""])[0];
+        const cityT = (s.city || "").toLowerCase();
+        const get = async function (params) {
+          await nominatimGate();
+          const qs = Object.keys(params).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
+          const r = await fetchJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&addressdetails=1&countrycodes=it&accept-language=it&" + qs, 12000);
+          return (r || []).map(function (x) { const a = x.address || {}; return { lat: +x.lat, lon: +x.lon, approx: x.category === "highway", road: a.road || a.pedestrian || "", city: a.city || a.town || a.village || a.municipality || "", pc: a.postcode || "" }; });
+        };
+        let list = await get({ q: q + ", Italia" });
+        if (!list.length && s.street) list = await get({ street: ((s.civic ? s.civic + " " : "") + s.street).trim(), city: s.city || "", postalcode: capT || s.cap || "" });
+        if (!list.length && s.street && s.city) list = await get({ q: s.street + ", " + s.city + ", Italia" });
+        // senza doppioni; prima quelli nel CAP scritto, poi nella citta' scritta, poi gli altri
+        const seen = {}, rank = function (r) { return (capT && String(r.pc).indexOf(capT) === 0 ? 0 : (capT && capT.slice(0, 4) === String(r.pc).slice(0, 4) ? 1 : 3)) + (cityT && r.city.toLowerCase() === cityT ? 0 : 2); };
+        list = list.filter(function (r) { const k = r.lat.toFixed(4) + "," + r.lon.toFixed(4); if (seen[k]) return false; seen[k] = 1; return true; });
+        list.sort(function (a, b) { return rank(a) - rank(b); });
+        if (!list.length) { say("Non trovato. Prova a scrivere solo via e città, oppure sposta la mappa a mano."); return; }
+        window.__mapRes = list.slice(0, 6);
+        pickMap.setView([list[0].lat, list[0].lon], list[0].approx ? 17 : 19);
+        let h = "Trovati " + window.__mapRes.length + ": tocca quello giusto, poi sposta il pin se serve e premi Conferma.";
+        window.__mapRes.forEach(function (r, n) {
+          const lab = [r.road, r.pc, r.city].filter(Boolean).join(" · ") + (r.approx ? " (civico non preciso)" : "");
+          h += '<button type="button" class="pill-btn" style="display:block;width:100%;text-align:left;margin-top:6px;' + (n === 0 ? 'border-color:#34d399;' : '') + '" onclick="mapGoto(' + n + ')">' + escapeHtml(lab) + '</button>';
+        });
+        say(h, true);
       } catch (e) { say("Ricerca non riuscita (serve internet). Riprova."); }
     }
+    function mapGoto(n) { const r = (window.__mapRes || [])[n]; if (r && pickMap) pickMap.setView([r.lat, r.lon], r.approx ? 17 : 19); }
     function closeMapPick() {
       const ov = document.getElementById("mapOverlay"); if (ov) ov.classList.add("hidden");
       if (pickMap) { try { pickMap.remove(); } catch (e) {} pickMap = null; }

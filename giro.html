@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0420">
+  <meta name="app-version" content="2026-12-11-0430">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -537,6 +537,19 @@
       .topbar-actions { gap: 4px; }
       .topbar-actions .pill-btn { padding-left: 9px !important; padding-right: 9px !important; }
     }
+
+    .fleet { padding: 10px 12px; margin-top: 10px; }
+    .fleet summary { cursor: pointer; font-weight: 800; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 34px; }
+    .fleet summary::-webkit-details-marker { display: none; }
+    .fleet-n { background: rgba(51,140,237,.25); border-radius: 99px; padding: 1px 9px; font-size: .8rem; }
+    .fleet-row { padding: 9px 0; border-top: 1px solid rgba(255,255,255,.08); }
+    .fleet-row.me { background: rgba(51,140,237,.14); border: 1px solid rgba(51,140,237,.5); border-radius: 14px; padding: 12px; margin: 6px 0 10px; }
+    .fleet-row.me .fleet-top { font-size: 1.15rem; }
+    .fleet-row.me .fleet-sub { font-size: .9rem; }
+    .fleet-row.me .sum-prog { height: 12px; }
+    .fleet-row:not(.me) .fleet-top { font-size: .92rem; }
+    .fleet-top { display: flex; justify-content: space-between; gap: 8px; }
+    .fleet-sub { font-size: .8rem; opacity: .75; margin: 2px 0 6px; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -596,7 +609,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-11-0420";
+    var APP_VER = "2026-12-11-0430";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1977,8 +1990,53 @@
       const kp = (typeof kmProgress === "function") ? kmProgress() : null;
       if (kp && kp.km > 0) h += '<div class="sum-line ok">🛣 Fatti ' + kp.km.toFixed(1) + ' km' + (kp.final ? ' · giro finito' : ' finora') + '</div>';
       h += '</div>';
+      h += fleetBoxHtml();
       document.getElementById("summaryBox").innerHTML = h;
     }
+
+    // ---- furgoni in diretta: gli altri giri di oggi (consegne fatte / totali, corrieri e furgoni) ----
+    let fleetHtml = "", fleetOpen = true, fleetN = 0, fleetBusy = false;
+    function fleetBoxHtml() {
+      return '<details class="card fleet" id="fleetBox"' + (fleetOpen ? " open" : "") + ' ontoggle="fleetOpen=this.open;if(this.open)fleetLoad()"><summary>🚐 Furgoni in diretta' + (fleetN ? ' <span class="fleet-n">' + fleetN + '</span>' : '') + '</summary><div id="fleetBody">' + (fleetHtml || '<div class="sub">Carico…</div>') + '</div></details>';
+    }
+    async function fleetLoad() {
+      if (fleetBusy || document.hidden) return;
+      const mine = giroSlug(state.settings.giro || "");
+      fleetBusy = true;
+      try {
+        const today = dayKey(Date.now());
+        const [cn, km] = await Promise.all([
+          sbFetch("giro_conteggi?day=eq." + today + "&select=giro_key,giro,status,n&limit=500"),
+          sbFetch("giro_km?day=eq." + today + "&select=giro_key,courier,van&limit=500")
+        ]);
+        const g = {};
+        (cn || []).forEach(function (r) {
+          const o = g[r.giro_key] = g[r.giro_key] || { key: r.giro_key, name: r.giro || r.giro_key, done: 0, failed: 0, todo: 0, who: [], vans: [] };
+          if (r.status === "done") o.done += r.n; else if (r.status === "failed") o.failed += r.n; else o.todo += r.n;
+        });
+        (km || []).forEach(function (r) {
+          const o = g[r.giro_key]; if (!o) return;
+          const w = String(r.courier || "").trim(), v = String(r.van || "").trim().toUpperCase();
+          if (w && o.who.indexOf(w) < 0) o.who.push(w);
+          if (v && o.vans.indexOf(v) < 0) o.vans.push(v);
+        });
+        const list = Object.keys(g).map(function (k) { return g[k]; }).filter(function (o) { return o.done + o.failed + o.todo > 0; })
+          .sort(function (a, b) { return (a.key === mine ? -1 : 0) - (b.key === mine ? -1 : 0) || String(a.name).localeCompare(String(b.name), "it", { numeric: true }); });
+        fleetN = list.length;
+        fleetHtml = list.length ? list.map(function (o) {
+          const tot = o.done + o.failed + o.todo, cl = o.done + o.failed, pc = Math.round(100 * cl / tot), fin = cl === tot;
+          return '<div class="fleet-row' + (o.key === mine ? ' me' : '') + '"><div class="fleet-top"><b>' + escapeHtml(o.name) + (o.key === mine ? ' · il tuo' : '') + '</b><span>' + cl + ' / ' + tot + (fin ? ' ✓' : '') + '</span></div>' +
+            '<div class="fleet-sub">' + (o.vans.length ? '🚐 ' + escapeHtml(o.vans.join(", ")) + ' · ' : '') + (o.who.length ? escapeHtml(o.who.join(", ")) : 'corriere non indicato') + '</div>' +
+            '<div class="sum-prog"><i style="width:' + pc + '%"></i></div></div>';
+        }).join("") : '<div class="sub">Oggi nessun altro giro ha consegne.</div>';
+      } catch (e) { fleetHtml = fleetHtml || '<div class="sub">Non riesco a leggere i giri adesso (serve internet).</div>'; }
+      fleetBusy = false;
+      const b = document.getElementById("fleetBody"), s = document.querySelector("#fleetBox summary");
+      if (b) b.innerHTML = fleetHtml;
+      if (s) s.innerHTML = '🚐 Furgoni in diretta' + (fleetN ? ' <span class="fleet-n">' + fleetN + '</span>' : '');
+    }
+    setInterval(function () { if (fleetOpen) fleetLoad(); }, 15000);
+    setTimeout(fleetLoad, 2500);
 
     function renderAll() {
       if (typeof infoApply === "function") infoApply();

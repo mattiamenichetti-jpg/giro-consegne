@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0380">
+  <meta name="app-version" content="2026-12-11-0410">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -596,7 +596,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-11-0380";
+    var APP_VER = "2026-12-11-0410";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -923,7 +923,14 @@
         state.opt = (p && p.day === today) ? (p.opt || null) : null;
         if (p && p.nextId > state.nextId) state.nextId = p.nextId;
       }
-      delete park[newKey];
+      if (!oldKey) {
+        // arrivo da "nessun giro": se la lista di questo giro era stata messa da parte oggi e ora sono vuoto, la rimetto
+        if (p && p.day === today && Array.isArray(p.stops) && p.stops.length && !(state.stops && state.stops.length)) {
+          state.stops = p.stops; state.opt = p.opt || null;
+          if (p.nextId > state.nextId) state.nextId = p.nextId;
+          delete park[newKey];
+        }
+      } else delete park[newKey];
       Object.keys(park).forEach(function (k) { if (!park[k] || park[k].day !== today) delete park[k]; });
       try { window.localStorage.setItem(PARK_KEY, JSON.stringify(park)); } catch (e) {}
       state.settings.giro = name;
@@ -940,6 +947,8 @@
         state.stops = []; state.opt = null;
       }
       state.settings.giro = ""; state.settings.van = ""; state.stopsGiro = "";
+      // la lista e' solo "messa da parte": il registro di cio' che ho gia' inviato va azzerato, altrimenti al rientro la sincronizzazione crederebbe che io abbia tolto le consegne e le cancellerebbe dal database
+      try { if (typeof syncMem !== "undefined") syncMem = { key: "", sent: {}, posAt: 0 }; } catch (e) {}
     }
     function saveState() {
       memoryFallback = state;

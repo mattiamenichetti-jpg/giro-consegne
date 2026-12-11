@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0330">
+  <meta name="app-version" content="2026-12-10-0340">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -930,8 +930,7 @@
             <button type="button" class="pill-btn" id="statBtn-year" onclick="loadStats('year')">Anno</button>
           </div>
         </div>
-        <p class="sub">I km sono una stima lungo le strade.</p>
-        <div id="statsBox" style="overflow-x:auto;"></div>
+        <div id="statsBox"></div>
       </div>
 
       </div>
@@ -3484,9 +3483,8 @@
       });
       const vals = m.map(function (x) { return x.n; });
       const used = []; vals.forEach(function (v, i) { if (v > 0) used.push(i); });
-      let h = '<div style="font-weight:700;margin:16px 0 4px;">📅 Andamento dell\'anno <span style="font-weight:400;color:var(--muted);">(consegne al mese)</span></div>';
+      let h = '<div style="font-weight:700;margin:16px 0 4px;">📅 Dettagli dell\'anno</div>';
       if (!used.length) return h + '<div style="color:var(--muted);margin:8px 0;">Ancora nessuna consegna quest\'anno.</div>';
-      h += monthBarsHtml(vals);
       const curM = new Date().getMonth();
       const full = used.filter(function (i) { return i !== curM; });   // il mese in corso e' incompleto: non lo confronto
       if (full.length >= 2) {
@@ -3580,6 +3578,62 @@
     }
 
 
+    // ---- grafici delle statistiche: colonne nel tempo e classifiche a barre (HTML puro, niente librerie) ----
+    const ST_C1 = "#338ced", ST_C2 = "#00a888";   // blu = consegne, verde acqua = chilometri
+    function statNice(mx) {
+      if (!(mx > 0)) return 1;
+      const e = Math.pow(10, Math.floor(Math.log10(mx))), f = mx / e;
+      return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
+    }
+    function statBuckets(period, byDay) {
+      if (period === "day") return null;
+      const out = [], now = new Date(), DOW = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"], MS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+      const sumDay = function (iso) { let n = 0, kd = 0; const o = byDay[iso]; if (o) Object.keys(o).forEach(function (k) { n += o[k].n; kd += o[k].kd; }); return { n: n, kd: kd }; };
+      if (period === "week") {
+        const st = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+        for (let i = 0; i < 7; i++) { const d = new Date(st.getFullYear(), st.getMonth(), st.getDate() + i), x = sumDay(statIso(d)); out.push({ lab: DOW[d.getDay()].charAt(0).toUpperCase(), tip: DOW[d.getDay()] + " " + d.getDate() + "/" + (d.getMonth() + 1), n: x.n, kd: x.kd, show: true }); }
+      } else if (period === "month") {
+        const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        for (let i = 1; i <= dim; i++) { const d = new Date(now.getFullYear(), now.getMonth(), i), x = sumDay(statIso(d)); out.push({ lab: String(i), tip: DOW[d.getDay()] + " " + i + "/" + (d.getMonth() + 1), n: x.n, kd: x.kd, show: i === 1 || i % 5 === 0 }); }
+      } else {
+        for (let m = 0; m < 12; m++) { let n = 0, kd = 0; Object.keys(byDay).forEach(function (d) { if (+d.split("-")[1] === m + 1) { const x = sumDay(d); n += x.n; kd += x.kd; } }); out.push({ lab: MS[m].charAt(0).toUpperCase(), tip: MS[m].charAt(0).toUpperCase() + MS[m].slice(1), n: n, kd: kd, show: true }); }
+      }
+      return out;
+    }
+    function statTip(el) {
+      const box = el.closest("[data-chart]"); if (!box) return;
+      const t = box.querySelector(".sttip"); if (t) { t.textContent = el.getAttribute("data-tip"); t.style.color = "var(--text)"; }
+      box.querySelectorAll(".stcol i").forEach(function (i) { i.style.opacity = "0.45"; });
+      const i = el.querySelector("i"); if (i) i.style.opacity = "1";
+    }
+    function statColsChart(title, cols, color, id) {
+      const mx = Math.max.apply(null, cols.map(function (c) { return c.v; }).concat([0])), top = statNice(mx);
+      const fmt = function (v) { return v >= 10000 ? (v / 1000).toFixed(0) + "K" : String(Math.round(v)); };
+      let maxI = -1; cols.forEach(function (c, i) { if (c.v > 0 && (maxI < 0 || c.v > cols[maxI].v)) maxI = i; });
+      const total = cols.reduce(function (a, c) { return a + c.v; }, 0);
+      const grid = [0, 0.5, 1].map(function (f) { return '<div style="position:absolute;left:0;right:0;bottom:' + (f * 100) + '%;border-top:1px solid rgba(255,255,255,.08);"></div><span style="position:absolute;left:-34px;width:28px;text-align:right;bottom:calc(' + (f * 100) + '% - 7px);font-size:.7rem;color:var(--muted);">' + fmt(top * f) + '</span>'; }).join("");
+      const bars = cols.map(function (c, i) {
+        const hh = c.v > 0 ? Math.max(3, Math.round(100 * c.v / top)) : 0;
+        return '<div class="stcol" data-tip="' + escapeHtml(c.tip) + '" onclick="statTip(this)" onmouseenter="statTip(this)" style="flex:1;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center;cursor:pointer;position:relative;">' +
+          (i === maxI ? '<span style="position:absolute;bottom:calc(' + hh + '% + 2px);left:50%;transform:translateX(-50%);font-size:.72rem;font-weight:800;color:var(--text);white-space:nowrap;">' + fmt(c.v) + '</span>' : '') +
+          '<i style="display:block;width:100%;max-width:24px;height:' + hh + '%;background:' + color + ';border-radius:4px 4px 0 0;"></i></div>';
+      }).join("");
+      const labs = cols.map(function (c) { return '<div style="flex:1;min-width:0;text-align:center;font-size:.7rem;color:var(--muted);overflow:visible;white-space:nowrap;">' + (c.show ? c.lab : "") + '</div>'; }).join("");
+      return '<div data-chart="' + id + '" style="margin:12px 0 4px;"><div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;"><div style="font-weight:800;"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + color + ';margin-right:6px;"></span>' + title + '</div><div class="sttip" style="font-size:.8rem;color:var(--muted);font-weight:700;text-align:right;">Tocca una colonna</div></div>' +
+        '<div style="position:relative;margin:10px 0 0 34px;height:120px;">' + grid + '<div style="position:absolute;inset:0;display:flex;align-items:stretch;gap:2px;">' + bars + '</div></div>' +
+        '<div style="display:flex;gap:2px;margin:4px 0 0 34px;">' + labs + '</div>' +
+        (total > 0 ? '' : '<div style="color:var(--muted);font-size:.85rem;margin-top:6px;">Ancora nessun dato in questo periodo.</div>') + '</div>';
+    }
+    function statRank(title, unit, rows, color, emptyMsg) {
+      const list = rows.slice().sort(function (a, b) { return b.v - a.v || String(a.name).localeCompare(String(b.name), "it", { numeric: true }); });
+      const mx = Math.max(list.length ? list[0].v : 0, 1);
+      const body = list.length ? list.map(function (r) {
+        return '<div style="display:flex;align-items:center;gap:10px;margin:8px 0;"><div style="flex:0 0 86px;min-width:0;"><div style="font-weight:800;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(r.name) + '</div>' + (r.sub ? '<div style="font-size:.7rem;color:var(--muted);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(r.sub) + '</div>' : '') + '</div>' +
+          '<div style="flex:1;min-width:0;height:14px;background:rgba(255,255,255,.06);border-radius:0 7px 7px 0;"><div style="height:100%;width:' + (r.v > 0 ? Math.max(3, Math.round(100 * r.v / mx)) : 0) + '%;background:' + color + ';border-radius:0 5px 5px 0;"></div></div>' +
+          '<div style="flex:0 0 46px;text-align:right;font-weight:900;font-size:1rem;">' + Math.round(r.v) + '</div></div>';
+      }).join("") : '<div style="color:var(--muted);font-size:.9rem;margin:8px 0;">' + (emptyMsg || "Nessun dato.") + '</div>';
+      return '<div style="margin:16px 0 4px;"><div style="font-weight:800;"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + color + ';margin-right:6px;"></span>' + title + ' <span style="font-weight:600;color:var(--muted);font-size:.8rem;">(' + unit + ')</span></div>' + body + '</div>';
+    }
     async function loadStats(period, silent) {
       if (statsBusy) return;
       statsBusy = true;
@@ -3618,53 +3672,39 @@
         });
         const keys = Object.keys(giri);
         let tot = { done: 0, failed: 0, todo: 0, km: 0, kd: 0 };
-        const th = 'style="text-align:left;padding:6px 8px;color:var(--muted);font-weight:600;"';
-        const td = 'style="padding:6px 8px;border-top:1px solid rgba(255,255,255,0.08);"';
-        let h = '<div style="font-weight:700;margin:6px 0;">Per giro</div><table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Giro</th><th ' + th + '>Fatte</th><th ' + th + '>Non cons.</th><th ' + th + '>Da fare</th><th ' + th + '>Km fatti</th><th ' + th + '>Km previsti</th></tr>';
-        keys.forEach(function (k) {
-          const g = giri[k]; tot.done += g.done; tot.failed += g.failed; tot.todo += g.todo; tot.km += g.km; tot.kd += g.kd;
-          h += '<tr><td ' + td + '><b>' + escapeHtml(g.name) + '</b></td><td ' + td + '>' + g.done + '</td><td ' + td + '>' + g.failed + '</td><td ' + td + '>' + g.todo + '</td><td ' + td + '><b>' + g.kd.toFixed(1) + '</b></td><td ' + td + '>' + g.km.toFixed(1) + '</td></tr>';
-        });
-        h += '<tr><td ' + td + '><b>Totale</b></td><td ' + td + '><b>' + tot.done + '</b></td><td ' + td + '><b>' + tot.failed + '</b></td><td ' + td + '><b>' + tot.todo + '</b></td><td ' + td + '><b>' + tot.kd.toFixed(1) + '</b></td><td ' + td + '><b>' + tot.km.toFixed(1) + '</b></td></tr></table>';
-        const vk = Object.keys(vans).sort();
-        h += '<div style="font-weight:700;margin:14px 0 6px;">Per furgone (targa)</div>';
-        if (!vk.length) h += '<div style="color:var(--muted);font-size:0.9rem;">Nessun chilometro registrato nel periodo.</div>';
-        else {
-          h += '<table style="width:100%;border-collapse:collapse;font-size:0.9rem;"><tr><th ' + th + '>Furgone</th><th ' + th + '>Km fatti</th><th ' + th + '>Km previsti</th></tr>';
-          vk.forEach(function (v) { h += '<tr><td ' + td + '><b>' + escapeHtml(v) + '</b></td><td ' + td + '><b>' + vans[v].kd.toFixed(1) + '</b></td><td ' + td + '>' + vans[v].km.toFixed(1) + '</td></tr>'; });
-          h += '</table>';
+        keys.forEach(function (k) { const g = giri[k]; tot.done += g.done; tot.failed += g.failed; tot.todo += g.todo; tot.km += g.km; tot.kd += g.kd; });
+        // giorni di lavoro e medie
+        const wDays = Object.keys(byDay).filter(function (d) { return Object.keys(byDay[d]).some(function (k) { return byDay[d][k].n > 0; }); }).length;
+        let h = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 4px;"><div class="adm-tile" style="border-left:4px solid ' + ST_C1 + ';"><b>' + tot.done + '</b><span>consegne fatte</span></div><div class="adm-tile" style="border-left:4px solid ' + ST_C2 + ';"><b>' + Math.round(tot.kd) + '</b><span>km fatti</span></div></div>';
+        const bits = [];
+        if (tot.failed) bits.push(tot.failed + ' non consegnat' + (tot.failed === 1 ? 'a' : 'e'));
+        if (statsPeriod !== "day" && wDays) bits.push(wDays + ' giorni di lavoro', (tot.done / wDays).toFixed(1) + ' consegne al giorno', Math.round(tot.kd / wDays) + ' km al giorno');
+        if (tot.done && tot.kd) bits.push((tot.kd / tot.done).toFixed(1) + ' km per consegna');
+        if (bits.length) h += '<p class="sub" style="margin:4px 0 10px;">' + bits.join(' · ') + '</p>';
+        // grafici nel tempo (non per "Oggi": le consegne di oggi sono tutte nello stesso giorno)
+        const cols = statBuckets(statsPeriod, byDay);
+        if (cols) {
+          h += statColsChart("Consegne", cols.map(function (c) { return { lab: c.lab, tip: c.tip + " · " + c.n + (c.n === 1 ? " consegna" : " consegne"), v: c.n, show: c.show }; }), ST_C1, "c");
+          h += statColsChart("Chilometri", cols.map(function (c) { return { lab: c.lab, tip: c.tip + " · " + Math.round(c.kd) + " km", v: c.kd, show: c.show }; }), ST_C2, "k");
         }
-        const hDetail = h;
-        h = '<div style="display:flex;gap:10px;margin:8px 0 4px;"><div class="adm-tile"><b>' + tot.done + '</b><span>consegne fatte</span></div><div class="adm-tile"><b>' + tot.kd.toFixed(0) + '</b><span>km fatti</span></div>' + (tot.failed ? '<div class="adm-tile"><b>' + tot.failed + '</b><span>non consegnate</span></div>' : '') + '</div>';
-        if (statsPeriod === "year") h += yearHtml(byDay, keys, giri, kms, corrCache.list || []);
-        // giorno per giorno + medie
-        const dayKeys = statsPeriod === "year" ? [] : Object.keys(byDay).sort().reverse();
-        const cols = keys.filter(function (k) { return dayKeys.some(function (d) { return byDay[d][k]; }); });
-        if (dayKeys.length && cols.length) {
-          h += '<div style="font-weight:700;margin:14px 0 6px;">Giorno per giorno <span style="font-weight:400;color:var(--muted);">(consegne · km)</span></div><table style="width:100%;border-collapse:collapse;font-size:0.85rem;"><tr><th ' + th + '>Giorno</th>';
-          cols.forEach(function (k) { h += '<th ' + th + '>' + escapeHtml(giri[k].name) + '</th>'; });
-          h += '</tr>';
-          const sum = {}, nd = {};
-          dayKeys.forEach(function (d) {
-            const p = d.split("-"); const dt = new Date(+p[0], +p[1] - 1, +p[2]);
-            const lab = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"][dt.getDay()] + " " + p[2] + "/" + p[1];
-            h += '<tr><td ' + td + '><b>' + lab + '</b></td>';
-            cols.forEach(function (k) {
-              const x = byDay[d][k];
-              if (x && (x.n || x.kd)) { h += '<td ' + td + '><b>' + x.n + '</b> · ' + x.kd.toFixed(0) + ' km</td>'; (sum[k] = sum[k] || { n: 0, kd: 0 }); sum[k].n += x.n; sum[k].kd += x.kd; if (x.n) nd[k] = (nd[k] || 0) + 1; }
-              else h += '<td ' + td + '>–</td>';
-            });
-            h += '</tr>';
-          });
-          h += '<tr><td ' + td + '><b>Totale</b></td>';
-          cols.forEach(function (k) { const x = sum[k] || { n: 0, kd: 0 }; h += '<td ' + td + '><b>' + x.n + '</b> · ' + x.kd.toFixed(0) + ' km</td>'; });
-          h += '</tr><tr><td ' + td + '><b>Media al giorno</b></td>';
-          cols.forEach(function (k) { const x = sum[k] || { n: 0, kd: 0 }, d = nd[k] || 0; h += '<td ' + td + '>' + (d ? '<b>' + (x.n / d).toFixed(1) + '</b> · ' + (x.kd / d).toFixed(0) + ' km' : '–') + '</td>'; });
-          h += '</tr></table><p class="sub" style="margin-top:6px;">La media conta solo i giorni in cui quel giro ha lavorato.</p>';
+        // classifiche semplici: giri (consegne) e furgoni (km)
+        const gRows = keys.map(function (k) { const g = giri[k]; return { name: g.name, sub: Math.round(g.kd) + " km", v: g.done }; });
+        const vRows = Object.keys(vans).map(function (v) { return { name: v, sub: "", v: vans[v].kd }; });
+        h += statRank("Per giro", "consegne fatte", gRows, ST_C1);
+        h += statRank("Per furgone", "km fatti", vRows, ST_C2, "Nessun chilometro registrato nel periodo.");
+        if (statsPeriod === "year") h += yearHtml(byDay, keys, giri, kms, []);
+        // tabella dei dati (stessi numeri dei grafici, sempre consultabile)
+        const th = 'style="text-align:left;padding:6px 6px;color:var(--muted);font-weight:600;"', td = 'style="padding:6px 6px;border-top:1px solid rgba(255,255,255,0.08);"';
+        let tb = '<table style="width:100%;border-collapse:collapse;font-size:0.88rem;"><tr><th ' + th + '>Giro</th><th ' + th + '>Fatte</th><th ' + th + '>Non cons.</th><th ' + th + '>Km</th></tr>';
+        keys.forEach(function (k) { const g = giri[k]; tb += '<tr><td ' + td + '><b>' + escapeHtml(g.name) + '</b></td><td ' + td + '>' + g.done + '</td><td ' + td + '>' + g.failed + '</td><td ' + td + '>' + g.kd.toFixed(1) + '</td></tr>'; });
+        tb += '<tr><td ' + td + '><b>Totale</b></td><td ' + td + '><b>' + tot.done + '</b></td><td ' + td + '><b>' + tot.failed + '</b></td><td ' + td + '><b>' + tot.kd.toFixed(1) + '</b></td></tr></table>';
+        if (cols && statsPeriod !== "year") {
+          tb += '<table style="width:100%;border-collapse:collapse;font-size:0.88rem;margin-top:12px;"><tr><th ' + th + '>Giorno</th><th ' + th + '>Consegne</th><th ' + th + '>Km</th></tr>';
+          cols.slice().reverse().forEach(function (c) { if (c.n || c.kd) tb += '<tr><td ' + td + '>' + c.tip + '</td><td ' + td + '><b>' + c.n + '</b></td><td ' + td + '>' + Math.round(c.kd) + '</td></tr>'; });
+          tb += '</table>';
         }
-        if (statsPeriod !== "year" && (!dayKeys.length || !cols.length)) h += '<div style="color:var(--muted);margin:12px 0;">Nessuna consegna chiusa in questo periodo.</div>';
-        h += '<details class="adm-more"><summary>Più dettagli (per giro e per furgone)</summary><div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">' + hDetail + '</div></details>';
-        h += '<p class="sub" style="margin-top:8px;">Periodo dal ' + from.split("-").reverse().join("/") + '. Le consegne sono contate nel giorno in cui sono state chiuse.</p>';
+        h += '<details class="adm-more" style="margin-top:10px;"><summary>Tabella dei numeri</summary>' + tb + '</details>';
+        h += '<p class="sub" style="margin-top:8px;">Periodo dal ' + from.split("-").reverse().join("/") + '. Le consegne sono contate nel giorno in cui sono state chiuse. I km sono una stima lungo le strade.</p>';
         const now = new Date();
         const stamp = String(now.getHours()).padStart(2, "0") + ':' + String(now.getMinutes()).padStart(2, "0") + ':' + String(now.getSeconds()).padStart(2, "0");
         if (h !== statsHtml) {
@@ -4192,7 +4232,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0330";
+    var APP_VER = "2026-12-10-0340";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

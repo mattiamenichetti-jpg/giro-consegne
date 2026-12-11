@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0350">
+  <meta name="app-version" content="2026-12-11-0390">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3720,10 +3720,22 @@
     }
     // ---- furgoni in diretta: barra di avanzamento delle consegne di oggi ----
     let liveCache = { cnt: {}, t: 0 }, liveBusy = false;
+    function liveItemHtml(badge, name, c, info) {
+      const tot = c.done + c.failed + c.todo, cl = c.done + c.failed;
+      const pc = tot ? Math.round(100 * cl / tot) : 0, fin = tot > 0 && cl === tot;
+      return '<div class="live-item" style="margin-bottom:10px;">' +
+          '<div class="live-item-top"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' + badge + '<strong>' + escapeHtml(name) + '</strong></div>' +
+          (info ? '<span class="live-status-pill ' + info.cls + '">' + escapeHtml(info.text) + '</span>' : '') + '</div>' +
+          '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:10px;"><span style="font-size:1.7rem;font-weight:900;letter-spacing:-0.03em;">' + cl + '<span style="font-size:1rem;color:var(--muted);font-weight:800;"> / ' + (tot || "–") + '</span></span>' +
+          '<span style="font-size:0.85rem;font-weight:800;color:' + (fin ? '#6ee7b7' : 'var(--muted)') + ';">' + (!tot ? 'Nessuna consegna ancora' : fin ? '✓ Giro finito' : pc + '%') + '</span></div>' +
+          '<div style="height:12px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:6px;"><div style="height:100%;width:' + pc + '%;border-radius:99px;background:' + (fin ? 'linear-gradient(90deg,#34d399,#10b981)' : 'linear-gradient(90deg,#4f8cff,#7c4dff)') + ';transition:width .6s ease;"></div></div>' +
+          (c.failed ? '<div class="sub" style="margin:6px 0 0;">' + c.failed + ' non consegnat' + (c.failed === 1 ? 'a' : 'e') + '</div>' : '') + '</div>';
+    }
     function liveRender() {
       const box = document.getElementById("liveBox"); if (!box) return;
       const list = (appState.assignments || []).slice();
-      if (!list.length) { box.innerHTML = '<div class="sub" style="margin:0;">Nessun furgone online in questo momento. Compaiono qui appena un corriere sceglie giro e furgone.</div>'; return; }
+      const extras = (liveCache.extra || []).filter(function (e) { return !list.some(function (a) { return slugGiro(a.route || "") === e.key; }); });
+      if (!list.length && !extras.length) { box.innerHTML = '<div class="sub" style="margin:0;">Nessun furgone online in questo momento. Compaiono qui appena un corriere sceglie giro e furgone.</div>'; return; }
       list.sort(function (a, b) { return String(a.route).localeCompare(String(b.route)); });
       box.innerHTML = list.map(function (a) {
         const key = slugGiro(a.route || ""), nk = nameKey(a.driverName);
@@ -3742,13 +3754,10 @@
         const pc = tot ? Math.round(100 * cl / tot) : 0, fin = tot > 0 && cl === tot;
         const sess = (appState.activeSessions || []).filter(function (x) { return x.driverId === a.driverId; })[0];
         const info = sess ? getStepBadgeInfo(sess.step) : null;
-        return '<div class="live-item" style="margin-bottom:10px;">' +
-          '<div class="live-item-top"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' + renderVanBadgeHtml(a.vanId, a.route) + '<strong>' + escapeHtml(a.driverName) + '</strong></div>' +
-          (info ? '<span class="live-status-pill ' + info.cls + '">' + escapeHtml(info.text) + '</span>' : '') + '</div>' +
-          '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:10px;"><span style="font-size:1.7rem;font-weight:900;letter-spacing:-0.03em;">' + cl + '<span style="font-size:1rem;color:var(--muted);font-weight:800;"> / ' + (tot || "–") + '</span></span>' +
-          '<span style="font-size:0.85rem;font-weight:800;color:' + (fin ? '#6ee7b7' : 'var(--muted)') + ';">' + (!tot ? 'Nessuna consegna ancora' : fin ? '✓ Giro finito' : pc + '%') + '</span></div>' +
-          '<div style="height:12px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:6px;"><div style="height:100%;width:' + pc + '%;border-radius:99px;background:' + (fin ? 'linear-gradient(90deg,#34d399,#10b981)' : 'linear-gradient(90deg,#4f8cff,#7c4dff)') + ';transition:width .6s ease;"></div></div>' +
-          (c.failed ? '<div class="sub" style="margin:6px 0 0;">' + c.failed + ' non consegnat' + (c.failed === 1 ? 'a' : 'e') + '</div>' : '') + '</div>';
+        return liveItemHtml(renderVanBadgeHtml(a.vanId, a.route), a.driverName, c, info);
+      }).join("") + extras.map(function (e) {
+        const badge = e.van ? renderVanBadgeHtml(e.van, e.giro) : '<span class="van-badge" style="background:#334155;color:#e2e8f0;">' + escapeHtml(e.giro) + '</span>';
+        return liveItemHtml(badge, e.who, e.c, { cls: "", text: "Sta lavorando" });
       }).join("");
     }
     async function liveLoad() {
@@ -3756,17 +3765,19 @@
       try {
         // conta per giro E per corriere: chi ha chiuso la consegna (done_by); se è ancora da fare, chi l'ha inserita (courier)
         const today = statIso(new Date()), mid = new Date(); mid.setHours(0, 0, 0, 0);
-        let cnt = {};
+        let cnt = {}, extra = [];
         try {
-          const rows = await statGetAll("giro_consegne?deleted=eq.false&or=(day.eq." + today + ",done_at.gte." + encodeURIComponent(mid.toISOString()) + ")&select=giro_key,status,courier:data->>courier,done_by,day,done_at,added:data->>addedAt&order=uid.asc");
+          const rows = await statGetAll("giro_consegne?deleted=eq.false&or=(day.eq." + today + ",done_at.gte." + encodeURIComponent(mid.toISOString()) + ")&select=giro_key,giro,status,courier:data->>courier,done_by,day,done_at,added:data->>addedAt&order=uid.asc");
           // raggruppo per giro e corriere; ogni gruppo puo' avere piu' "giri" nella giornata (mattina, pomeriggio...)
-          const grp = {};
+          const grp = {}, gmeta = {};
           (rows || []).forEach(function (r) {
             const d = r.done_at ? statIso(new Date(r.done_at)) : r.day;
             if (d !== today) return;
             const closed = r.status === "done" || r.status === "failed";
             const who = nameKey(closed ? (r.done_by || r.courier) : (r.courier || r.done_by));
             (grp[r.giro_key + "|" + who] = grp[r.giro_key + "|" + who] || []).push({ st: r.status, add: +r.added || 0, at: r.done_at ? Date.parse(r.done_at) : 0 });
+            const disp = String(closed ? (r.done_by || r.courier) : (r.courier || r.done_by) || "").trim();
+            if (disp) { const m = gmeta[r.giro_key + "|" + who] = gmeta[r.giro_key + "|" + who] || { who: disp, giro: r.giro || r.giro_key }; if (disp.length > m.who.length) m.who = disp; }
           });
           // un nuovo giro comincia quando una consegna viene inserita DOPO che tutte le precedenti erano gia' chiuse: conto solo l'ultimo giro
           Object.keys(grp).forEach(function (k) {
@@ -3780,6 +3791,9 @@
             }
             const o = cnt[k] = { done: 0, failed: 0, todo: 0 };
             L.slice(start).forEach(function (x) { if (x.st === "done") o.done++; else if (x.st === "failed") o.failed++; else o.todo++; });
+            // chi lavora oggi ma non ha scelto giro/furgone nella baia: lo mostro lo stesso (giro in corso, oppure chiuso da meno di 3 ore)
+            const lastAt = L.reduce(function (m, x) { return Math.max(m, x.at || 0); }, 0);
+            if (gmeta[k] && (o.todo > 0 || (lastAt && Date.now() - lastAt < 3 * 3600000))) extra.push({ key: k.split("|")[0], who: gmeta[k].who, giro: gmeta[k].giro, van: "", c: o });
           });
         } catch (e1) {
           // se la lettura dettagliata non va, uso i conteggi per giro (come prima): meglio un dato un po' meno preciso che nessun dato
@@ -3787,7 +3801,21 @@
           const rows2 = await statGet("giro_conteggi?day=eq." + today + "&select=giro_key,status,n&limit=500");
           (rows2 || []).forEach(function (r) { const o = cnt[r.giro_key + "|"] = cnt[r.giro_key + "|"] || { done: 0, failed: 0, todo: 0 }; if (r.status === "done") o.done += r.n; else if (r.status === "failed") o.failed += r.n; else o.todo += r.n; });
         }
-        liveCache = { cnt: cnt, t: Date.now() };
+        // furgone: lo prendo dai chilometri di oggi (stesso giro e corriere), se c'e'
+        try {
+          if (extra.length) {
+            const kr = await statGet("giro_km?day=eq." + today + "&select=giro_key,courier,van&limit=500");
+            extra.forEach(function (e) {
+              const nk2 = nameKey(e.who).split(" ").filter(Boolean);
+              (kr || []).forEach(function (k) {
+                if (k.giro_key !== e.key || !k.van) return;
+                const tk = nameKey(k.courier).split(" ").filter(Boolean);
+                if (!tk.length || nk2.every(function (w) { return tk.indexOf(w) >= 0; }) || tk.every(function (w) { return nk2.indexOf(w) >= 0; })) e.van = String(k.van).trim().toUpperCase();
+              });
+            });
+          }
+        } catch (e3) {}
+        liveCache = { cnt: cnt, extra: extra, t: Date.now() };
         const st = document.getElementById("liveStamp"); if (st) { const n = new Date(); st.textContent = "agg. " + String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0") + ":" + String(n.getSeconds()).padStart(2, "0"); }
       } catch (e) {
         const st = document.getElementById("liveStamp"); if (st) st.textContent = "⚠ non riesco ad aggiornare (" + String(e && e.message || e).slice(0, 40) + ")";
@@ -4233,7 +4261,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-11-0350";
+    var APP_VER = "2026-12-11-0390";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

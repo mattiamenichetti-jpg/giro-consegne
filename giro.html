@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0430">
+  <meta name="app-version" content="2026-12-11-0440">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -550,6 +550,22 @@
     .fleet-row:not(.me) .fleet-top { font-size: .92rem; }
     .fleet-top { display: flex; justify-content: space-between; gap: 8px; }
     .fleet-sub { font-size: .8rem; opacity: .75; margin: 2px 0 6px; overflow-wrap: anywhere; }
+
+    .addr-row { display: flex; align-items: flex-start; gap: 8px; }
+    .addr-row .stop-addr2 { flex: 1; min-width: 0; }
+    .stop-notebtn { position: relative; flex: 0 0 auto; width: 40px; height: 40px; padding: 0; margin: -4px -4px 0 0; background: rgba(255,255,255,.06); color: #cbd5e1; border: 1px dashed rgba(148,163,184,.5); border-radius: 12px; font-size: 1.15rem; line-height: 1; }
+    .stop-notebtn b { position: absolute; right: 2px; bottom: 0; font-size: .8rem; color: #94a3b8; }
+    .stop-notebtn i { position: absolute; right: -3px; top: -3px; min-width: 17px; height: 17px; border-radius: 9px; background: #facc15; color: #1e1b00; font-style: normal; font-weight: 900; font-size: .7rem; line-height: 17px; text-align: center; }
+    .stop-notebtn.has { background: rgba(250,204,21,.16); border: 1px solid rgba(250,204,21,.7); }
+    .nt-row { padding: 8px 10px; margin-top: 6px; background: rgba(250,204,21,.10); border-left: 3px solid #facc15; border-radius: 8px; overflow-wrap: anywhere; }
+    .nt-row small { display: block; opacity: .7; margin-top: 3px; }
+    .nt-addr { font-weight: 800; margin-top: 8px; }
+    #notePop { position: fixed; left: 10px; right: 10px; top: calc(70px + env(safe-area-inset-top)); z-index: 95; background: #0f172a; border: 1px solid rgba(250,204,21,.7); border-radius: 18px; padding: 12px 14px 16px; box-shadow: 0 12px 30px rgba(0,0,0,.5); max-height: 55vh; overflow: auto; }
+    #notePop .nt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    #notePop .nt-head button { background: none; border: 0; color: #94a3b8; font-size: 1.2rem; min-width: 40px; min-height: 40px; }
+    #notePop .nt-bar { position: absolute; left: 14px; right: 14px; bottom: 6px; height: 3px; background: rgba(255,255,255,.1); border-radius: 9px; overflow: hidden; }
+    #notePop .nt-bar i { display: block; height: 100%; background: #facc15; animation: ntb 10s linear forwards; }
+    @keyframes ntb { from { width: 100%; } to { width: 0; } }
 </style>
 </head>
 <body>
@@ -609,7 +625,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-11-0430";
+    var APP_VER = "2026-12-11-0440";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1921,7 +1937,7 @@
       h += etaHtml(s);
       const addrMain = (s.street + (s.civic ? " " + s.civic : "")).trim();
       const addrSub = [s.name, s.city].filter(Boolean).join(" · ");
-      h += '<div class="stop-addr2">' + escapeHtml(addrMain) + '</div>';
+      h += '<div class="addr-row"><div class="stop-addr2">' + escapeHtml(addrMain) + '</div>' + (s.status === "todo" ? noteBtn(s) : "") + '</div>';
       if (addrSub) h += '<div class="stop-sub">' + escapeHtml(addrSub) + '</div>';
       if (s.status === "todo") h += infoLine(s);
       if (!compact && (s.stopNo || s.orderId)) h += '<div class="stop-meta">' + (s.stopNo ? 'Fermata ' + escapeHtml(s.stopNo) : '') + (s.stopNo && s.orderId ? ' · ' : '') + (s.orderId ? 'Ordine ' + escapeHtml(s.orderId) : '') + '</div>';
@@ -2246,7 +2262,7 @@
 
     // aggiunge schede al giro, aggiornando quelle con lo stesso ordine
     function addCards(cards) {
-      let added = 0, updated = 0;
+      let added = 0, updated = 0; const recog = [];
       cards.forEach(function (c) {
         normalizeCardWindow(c);
         if (c.city) state.settings.defaultCity = c.city;
@@ -2255,13 +2271,14 @@
           const changed = addressChanged(ex, c);
           applyCardToStop(ex, c);
           if (changed) { ex.geo = "pending"; ex.lat = null; ex.lon = null; }
-          updated++;
-        } else { const ns = makeStop(c); state.stops.push(ns); histRecord(ns, true); floorApplyCard(ns, c); added++; }
+          updated++; recog.push(ex);
+        } else { const ns = makeStop(c); state.stops.push(ns); histRecord(ns, true); floorApplyCard(ns, c); added++; recog.push(ns); }
       });
       histSave();
       state.opt = null;
       saveState(); renderAll();
       showToast(added + " aggiunte" + (updated ? ", " + updated + " aggiornate" : ""));
+      try { notePop(recog); } catch (e) {}
       geocodeAll();
     }
 
@@ -5115,6 +5132,79 @@
       histRecord(s); saveState(); renderAll(); floorHide(); showToast("Salvato: " + v);
     }
 
+    // ---- NOTE PER INDIRIZZO: le scrivono i corrieri, restano sull'indirizzo (via+civico) e le vedono tutti ----
+    var noteTimer = null;
+    function noteList(s) {
+      const r = infoRec(s);
+      return (r && r.nt ? r.nt : []).filter(function (n) { return !n.d; }).sort(function (a, b) { return (a.u || 0) - (b.u || 0); });
+    }
+    function noteBtn(s) {
+      if (!infoKey(s)) return "";
+      const n = noteList(s).length;
+      return '<button type="button" class="stop-notebtn' + (n ? ' has' : '') + '" onclick="noteOpen(' + s.id + ')" aria-label="' + (n ? 'Leggi o modifica nota' : 'Aggiungi nota') + '" title="' + (n ? 'Leggi o modifica nota' : 'Aggiungi nota') + '">📝' + (n ? '<i>' + n + '</i>' : '<b>+</b>') + '</button>';
+    }
+    function noteLines(s) {
+      return noteList(s).map(function (n) {
+        const d = new Date(n.u || 0);
+        return '<div class="nt-row"><div>' + escapeHtml(n.t) + '</div><small>' + escapeHtml(n.by || "corriere") + ' · ' + pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '</small></div>';
+      }).join("");
+    }
+    function noteOpen(id) {
+      const s = findStop(id); if (!s) return; noteEditKey = "";
+      const rows = noteList(s).map(function (n) {
+        const d = new Date(n.u || 0);
+        return '<div class="nt-row"><div>' + escapeHtml(n.t) + '</div><small>' + escapeHtml(n.by || "corriere") + ' · ' + pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + ' <a href="#" onclick="noteEdit(' + id + ',\'' + String(n.k).replace(/[^A-Za-z0-9_-]/g, "") + '\');return false;" style="color:#93c5fd;margin-left:8px;">modifica</a> <a href="#" onclick="noteDel(' + id + ',\'' + String(n.k).replace(/[^A-Za-z0-9_-]/g, "") + '\');return false;" style="color:#fca5a5;margin-left:8px;">elimina</a></small></div>';
+      }).join("");
+      showModal("📝 Note · " + (s.street + (s.civic ? " " + s.civic : "")).trim(),
+        (rows || '<div class="sub" style="margin-bottom:8px;">Nessuna nota per questo indirizzo.</div>') +
+        '<div class="field" style="margin-top:10px;"><label id="noteLbl">Nuova nota (la vedono tutti i corrieri)</label><input type="text" id="noteIn" maxlength="300" placeholder="Es. cane in giardino, citofono rotto"></div>',
+        [{ label: "Chiudi", cls: "btn-ghost" }, { label: "Salva nota", cls: "btn-primary", onClick: function () { noteSave(id); } }]);
+    }
+    var noteEditKey = "";
+    function noteEdit(id, k) {
+      const s = findStop(id); if (!s) return;
+      const n = noteList(s).filter(function (x) { return x.k === k; })[0]; if (!n) return;
+      noteEditKey = k;
+      const el = document.getElementById("noteIn"), lb = document.getElementById("noteLbl");
+      if (el) { el.value = n.t; el.focus(); }
+      if (lb) lb.textContent = "Stai modificando la nota";
+    }
+    function noteSave(id) {
+      const s = findStop(id), el = document.getElementById("noteIn");
+      const v = el ? el.value.trim().slice(0, 300) : "";
+      const ek = noteEditKey; noteEditKey = "";
+      if (!s || !v) return;
+      if (ek) {
+        infoEdit(s, function (r) { (r.nt || []).forEach(function (n) { if (n.k === ek) { n.t = v; n.u = Date.now(); n.by = state.settings.courier || n.by || ""; } }); });
+        saveState(); renderAll(); showToast("Nota modificata"); return;
+      }
+      infoEdit(s, function (r) {
+        r.nt = r.nt || [];
+        r.nt.push({ k: "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: v, by: state.settings.courier || "", u: Date.now(), d: 0 });
+      });
+      saveState(); renderAll(); showToast("Nota salvata");
+    }
+    function noteDel(id, k) {
+      const s = findStop(id); if (!s) return;
+      infoEdit(s, function (r) { (r.nt || []).forEach(function (n) { if (n.k === k) { n.d = 1; n.u = Date.now(); } }); });
+      saveState(); renderAll(); noteOpen(id);
+    }
+    // quando una consegna viene riconosciuta: se l'indirizzo ha note, le mostro per 10 secondi (poi si rivedono dal tasto Note)
+    function notePop(list) {
+      const seen = {}, items = [];
+      (list || []).forEach(function (s) {
+        if (!s || !infoKey(s) || seen[s.id]) return; seen[s.id] = 1;
+        const nl = noteLines(s); if (nl) items.push('<div class="nt-addr">📍 ' + escapeHtml((s.street + (s.civic ? " " + s.civic : "")).trim()) + '</div>' + nl);
+      });
+      if (!items.length) return;
+      clearTimeout(noteTimer);
+      let el = document.getElementById("notePop");
+      if (!el) { el = document.createElement("div"); el.id = "notePop"; document.body.appendChild(el); }
+      el.innerHTML = '<div class="nt-head"><b>📝 Note su questo indirizzo</b><button type="button" onclick="noteHide()" aria-label="Chiudi">✕</button></div>' + items.join("") + '<div class="nt-bar"><i></i></div>';
+      noteTimer = setTimeout(noteHide, 10000);
+    }
+    function noteHide() { clearTimeout(noteTimer); const el = document.getElementById("notePop"); if (el) el.remove(); }
+
     // ---- unione con quello che hanno salvato gli altri telefoni ----
     function infoMergeRec(l, r) {
       l = l || { c: [] }; r = r || { c: [] };
@@ -5132,6 +5222,10 @@
       });
       o.p = Object.keys(pk).map(function (k) { return pk[k]; });
       o.fu = Math.max(l.fu || 0, r.fu || 0);
+      const nb = {};
+      (l.nt || []).concat(r.nt || []).forEach(function (n) { const q = nb[n.k]; if (!q || (n.u || 0) > (q.u || 0)) nb[n.k] = n; });
+      const nl = Object.keys(nb).map(function (k) { return nb[k]; });
+      if (nl.length) o.nt = nl;
       return o;
     }
     async function syncInfoPush() {

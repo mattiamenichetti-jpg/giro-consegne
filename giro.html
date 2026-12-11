@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0360">
+  <meta name="app-version" content="2026-12-11-0370">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -398,6 +398,7 @@
     .stop.compact .stop-win2 { font-size: 1rem; }
     .stop.compact .stop-sub { font-size: 0.85rem; }
     .stop.compact .stop-wrong, .stop.compact .stop-visit, .stop.compact .stop-bell { display: none; }
+    .stop.compact .stop-wrong.prob { display: block; color: #93c5fd; font-weight: 800; text-decoration: underline; }
     .stop-one { display: grid; grid-template-columns: 46px 46px 1fr 46px 46px; gap: 6px; margin-top: 10px; }
     .stop-one .btn { padding: 10px 0; font-size: 0.9rem; white-space: nowrap; }
     .stop-actions .btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -595,7 +596,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-11-0360";
+    var APP_VER = "2026-12-11-0370";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1878,7 +1879,7 @@
       let geo = s.geo === "fail" ? '<div class="stop-geo">⚠ Indirizzo non trovato sulla mappa: controllalo (✎)</div>' :
         (s.geo === "pending" && s.status === "todo" ? '<div class="stop-geo">Cerco la posizione…</div>' : "");
       if (s.status === "todo" && s.geoManual) geo += '<button type="button" class="stop-fixed" onclick="fixInfo(' + s.id + ')">✏ Indirizzo modificato' + (s.geoBy ? ' da <b>' + escapeHtml(s.geoBy) + '</b>' : '') + ' ⓘ</button>';
-      if (s.status === "todo") geo += '<button type="button" class="stop-wrong" onclick="wrongAddress(' + s.id + ')">📍 Indirizzo errato?</button>';
+      if (s.status === "todo") geo += '<button type="button" class="stop-wrong' + (s.geoDoubt || s.geo === "fail" ? ' prob' : '') + '" onclick="wrongAddress(' + s.id + ')">📍 Indirizzo errato?</button>';
       if (s.status === "todo" && s.geo === "ok" && s.geoDoubt) geo += '<div class="stop-geo">⚠ Molto lontana dalle altre consegne: controlla l\'indirizzo (✎)</div>';
       else if (s.status === "todo" && s.geo === "ok" && s.geoApprox && s.civic) geo += '<div class="stop-visit" style="color:#94a3b8;font-weight:600;">≈ posizione approssimata (civico non trovato sulla mappa)</div>';
       let h = '<div class="' + cls + '">';
@@ -2131,7 +2132,8 @@
 
     function editStop(id) {
       const s = findStop(id); if (!s) return;
-      showModal("Modifica consegna", cardFormHtml(s, 0), [
+      const mapBtn = s.status === "todo" ? '<button type="button" class="btn btn-ghost" style="width:100%;margin-bottom:10px;" onclick="closeModal();wrongAddress(' + id + ')">📍 La posizione sulla mappa è sbagliata?</button>' : "";
+      showModal("Modifica consegna", mapBtn + cardFormHtml(s, 0), [
         { label: "Elimina", cls: "btn-danger", onClick: function () {
           histRemove(s);
           state.stops = state.stops.filter(function (x) { return x.id !== id; }); state.opt = null; saveState(); renderAll(); } },

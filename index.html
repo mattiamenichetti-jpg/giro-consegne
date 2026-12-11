@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-10-0340">
+  <meta name="app-version" content="2026-12-11-0350">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3644,7 +3644,7 @@
       });
       const box = document.getElementById("statsBox");
       if (!box) return;
-      if (!silent || !statsHtml) box.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Carico…</div>';
+      if (!silent || !statsHtml) { box.innerHTML = '<div style="color:var(--muted);font-size:0.9rem;">Carico…</div>'; statsHtml = ""; }
       try {
         if (!silent && !(await codiceVerifica(true))) { box.innerHTML = '<div style="color:#fca5a5;font-size:0.9rem;">Serve il codice del team. Premi Oggi per riprovare.</div>'; statsBusy = false; return; }
         const from = statFrom(statsPeriod);
@@ -3666,7 +3666,8 @@
           const g = giri[k.giro_key] || (giri[k.giro_key] = { name: k.giro || k.giro_key, done: 0, failed: 0, todo: 0, km: 0, kd: 0 });
           g.km += +k.km_plan || 0; g.kd += +k.km_done || 0;
           if (k.day) { const d = (byDay[k.day] = byDay[k.day] || {}); (d[k.giro_key] = d[k.giro_key] || { n: 0, kd: 0 }).kd += +k.km_done || 0; }
-          const v = (k.van || "").trim() || "(furgone non indicato)";
+          const v = (k.van || "").trim().toUpperCase();
+          if (!v) return;
           vans[v] = vans[v] || { km: 0, kd: 0 };
           vans[v].km += +k.km_plan || 0; vans[v].kd += +k.km_done || 0;
         });
@@ -4232,7 +4233,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-10-0340";
+    var APP_VER = "2026-12-11-0350";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

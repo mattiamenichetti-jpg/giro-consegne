@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0410">
+  <meta name="app-version" content="2026-12-11-0420">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -596,7 +596,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-11-0410";
+    var APP_VER = "2026-12-11-0420";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2150,7 +2150,7 @@
       showModal("Modifica consegna", mapBtn + cardFormHtml(s, 0), [
         { label: "Elimina", cls: "btn-danger", onClick: function () {
           histRemove(s);
-          state.stops = state.stops.filter(function (x) { return x.id !== id; }); state.opt = null; saveState(); renderAll(); } },
+          markDeleted([s]); state.stops = state.stops.filter(function (x) { return x.id !== id; }); state.opt = null; saveState(); renderAll(); } },
         { label: "Annulla", cls: "btn-ghost" },
         { label: "Salva", cls: "btn-primary", onClick: function () {
           const c = readCardForm(0, s);
@@ -4154,7 +4154,7 @@
     function clearAll() {
       showModal("Nuovo giro", "Tolgo le consegne dalla lista. Quelle già fatte restano nel Gestionale, e l\'archivio (nomi, telefoni, resoconti) resta salvato. Vuoi continuare?", [
         { label: "No", cls: "btn-ghost" },
-        { label: "Sì, svuota la lista", cls: "btn-danger", onClick: function () { forgetClosed(state.stops); state.stops = []; state.opt = null; try { window.localStorage.removeItem(TRACK_KEY); const kl = JSON.parse(window.localStorage.getItem("giro_kmloc") || "{}") || {}; delete kl[giroSlug(state.settings.giro) + "|" + dayKey(Date.now())]; window.localStorage.setItem("giro_kmloc", JSON.stringify(kl)); } catch (e) {} saveState(); renderAll(); } }
+        { label: "Sì, svuota la lista", cls: "btn-danger", onClick: function () { markDeleted(state.stops.filter(function (x) { return x.status === "todo"; })); forgetClosed(state.stops); state.stops = []; state.opt = null; try { window.localStorage.removeItem(TRACK_KEY); const kl = JSON.parse(window.localStorage.getItem("giro_kmloc") || "{}") || {}; delete kl[giroSlug(state.settings.giro) + "|" + dayKey(Date.now())]; window.localStorage.setItem("giro_kmloc", JSON.stringify(kl)); } catch (e) {} saveState(); renderAll(); } }
       ], true);
     }
 
@@ -4216,6 +4216,16 @@
     const SYNC_KEY = "giro_sync_v1";
     const SYNC_MS = 4000;
     var syncMem = { key: "", sent: {}, posAt: 0 };
+    // CANCELLAZIONI: una consegna sul database si segna come cancellata SOLO se l'ho tolta io apposta (Elimina, Nuovo giro).
+    // Se invece sparisce dal telefono per un altro motivo (cambio giro, lista rimessa a posto, errore), il database la conserva e la rimette al rientro.
+    var DELQ_KEY = "giro_delq_v1", delQ = {};
+    try { delQ = JSON.parse(window.localStorage.getItem(DELQ_KEY) || "{}") || {}; } catch (e) { delQ = {}; }
+    function markDeleted(list) {
+      const giro = (state.settings.giro || "").trim(), key = giroSlug(giro);
+      if (!key) return;
+      (list || []).forEach(function (s) { if (s && s.uid) delQ[s.uid] = { key: key, row: stopRow(s, key, giro, true) }; });
+      try { window.localStorage.setItem(DELQ_KEY, JSON.stringify(delQ)); } catch (e) {}
+    }
     try { const r = JSON.parse(window.localStorage.getItem(SYNC_KEY) || "null"); if (r && r.sent) syncMem = r; } catch (e) {}
     var syncNote = "", syncLast = { t: 0, n: 0, km: 0, done: 0 }, syncErr = "", syncWarned = false, syncBusy = false, syncTimer = null, syncPending = false, syncOk = null, syncKmSig = "";
     var posQueue = {};
@@ -4364,14 +4374,21 @@
             s._h = h;
           }
         });
-        Object.keys(syncMem.sent).forEach(function (uid) {
-          if (!live[uid]) rows.push({ uid: uid, giro_key: key, giro: giro, day: today, van: state.settings.van || "", status: "todo", ord: null, done_at: null, done_by: "", deleted: true, upd: Date.now(), data: {}, updated_at: new Date().toISOString() });
+        // cio' che manca dal telefono ma non l'ho cancellato io: lo lascio sul database (non e' una cancellazione)
+        Object.keys(syncMem.sent).forEach(function (uid) { if (!live[uid]) delete syncMem.sent[uid]; });
+        // cancellazioni volute di questo giro
+        const sentDel = [];
+        Object.keys(delQ).forEach(function (uid) {
+          if (delQ[uid].key !== key) return;
+          if (live[uid]) { delete delQ[uid]; return; }
+          rows.push(Object.assign({}, delQ[uid].row, { deleted: true, upd: Date.now(), updated_at: new Date().toISOString() })); sentDel.push(uid);
         });
         if (rows.length) {
           await sbFetch("giro_consegne?on_conflict=uid", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: rows });
           rows.forEach(function (r) {
-            if (r.deleted) delete syncMem.sent[r.uid];
+            if (r.deleted) { delete syncMem.sent[r.uid]; delete delQ[r.uid]; }
           });
+          try { window.localStorage.setItem(DELQ_KEY, JSON.stringify(delQ)); } catch (e) {}
           state.stops.forEach(function (s) { if (s._h) { syncMem.sent[s.uid] = s._h; delete s._h; } });
           syncSave();
         }

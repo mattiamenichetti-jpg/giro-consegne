@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0490">
+  <meta name="app-version" content="2026-12-11-0500">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -625,7 +625,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-11-0490";
+    var APP_VER = "2026-12-11-0500";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -5373,6 +5373,8 @@
       if (streetDB) return streetDB;
       try { streetDB = JSON.parse(window.localStorage.getItem(STREETDB_KEY) || "null"); } catch (e) { streetDB = null; }
       if (streetDB && !streetDB.d) streetDB = null;
+      // comuni rimasti senza nessuna via (scarico non riuscito): non contano come scaricati
+      if (streetDB) Object.keys(streetDB.d).forEach(function (k) { if (!streetDB.d[k] || !streetDB.d[k].length) { delete streetDB.d[k]; if (streetDB.t) delete streetDB.t[k]; } });
       return streetDB;
     }
     // le vie stanno in IndexedDB (spazio quasi illimitato, a differenza dei 5 MB del localStorage)
@@ -5743,7 +5745,7 @@
         }
         const seen = {}; list = list.filter(function (z) { if (seen[z]) return false; seen[z] = 1; return true; });
         list.sort(function (a, b) { const pa = PRIORITY_COMUNI.indexOf(a), pb = PRIORITY_COMUNI.indexOf(b); return (pa < 0 ? 999 : pa) - (pb < 0 ? 999 : pb); });
-        const todo = list.filter(function (z) { return !db.d[z] || !db.t[z] || Date.now() - db.t[z] > 30 * 86400000 || force; });
+        const todo = list.filter(function (z) { return !db.d[z] || !db.d[z].length || !db.t[z] || Date.now() - db.t[z] > 30 * 86400000 || force; });
         let done = list.length - todo.length;
         for (let i = 0; i < todo.length; i++) {
           const z = todo[i];
@@ -5765,7 +5767,7 @@
     }
     // ---- vie su richiesta: scarico il comune solo quando serve ----
     const streetLoading = {};
-    function streetFresh(db, name) { return db.d[name] && db.t && db.t[name] && Date.now() - db.t[name] < 30 * 86400000; }
+    function streetFresh(db, name) { return db.d[name] && db.d[name].length && db.t && db.t[name] && Date.now() - db.t[name] < 30 * 86400000; }
     async function streetEnsureOne(name) {
       let db = streetsLoad();
       if (db && streetFresh(db, name)) return;
@@ -5808,7 +5810,7 @@
       try {
         if (!c || !c.street) return;
         const db = streetsLoad();
-        if (db && c.city && db.d[snapCity(c.city)]) return;      // vie gia' sul telefono: nessuna attesa
+        if (db && c.city && db.d[snapCity(c.city)] && db.d[snapCity(c.city)].length) return;      // vie gia' sul telefono: nessuna attesa
         await Promise.race([streetEnsure(c.city || ""), sleep(2200)]);   // massimo 2 secondi, il resto continua da solo
       } catch (e) {}
     }
@@ -5957,7 +5959,7 @@
       try {
         if (!navigator.onLine) return false;
         const db0 = streetsLoad();
-        if (db0 && db0.packTs && Date.now() - db0.packTs < 12 * 3600000 && Object.keys(db0.d).length > 100) { streetPackOk = true; return true; }   // già preso oggi
+        if (db0 && db0.packTs && Date.now() - db0.packTs < 1 * 3600000 && Object.keys(db0.d).length > 100) { streetPackOk = true; return true; }   // già preso oggi
         streetProgress = "Scarico l'elenco delle vie…"; refreshStreetStatus();
         const ctl = new AbortController(); const to = setTimeout(function () { ctl.abort(); }, 30000);
         let j;
@@ -5969,7 +5971,7 @@
         if (!j || !j.d || Object.keys(j.d).length < 50) throw new Error("pacchetto non valido");
         const db = streetDB = streetsLoad() || { ts: 0, zone: streetZones().join(","), d: {}, t: {}, list: null };
         db.t = db.t || {}; const now = Date.now();
-        Object.keys(j.d).forEach(function (z) { if (!db.d[z] || !db.t[z] || db.t[z] < (j.v || 0) || db.packV !== j.v) { db.d[z] = j.d[z]; db.t[z] = now; } });
+        Object.keys(j.d).forEach(function (z) { if (!j.d[z] || !j.d[z].length) return; if (!db.d[z] || !db.t[z] || db.t[z] < (j.v || 0) || db.packV !== j.v) { db.d[z] = j.d[z]; db.t[z] = now; } });
         if (j.list && j.list.length) db.list = j.list;
         db.zone = streetZones().join(","); db.ts = now; db.packTs = now; db.packV = j.v || 0;
         streetIdx = null; streetsSave(); streetPackOk = true; return true;
@@ -5981,7 +5983,8 @@
       const db = streetsLoad();
       const n = db ? Object.keys(db.d).length : 0;
       if (!db || n < 50) { showModal("Elenco vie incompleto", "<p>Sul telefono ci sono solo " + n + " comuni. Aspetta che finisca lo scarico (o premi \"Scarica / aggiorna le vie\" e lascia aperta l'app) e riprova.</p>", [{ label: "OK", cls: "btn-primary" }]); return; }
-      const pack = { v: Date.now(), list: db.list || Object.keys(db.d), d: db.d };
+      const dOk = {}; Object.keys(db.d).forEach(function (k) { if (db.d[k] && db.d[k].length) dOk[k] = db.d[k]; });
+      const pack = { v: Date.now(), list: db.list || Object.keys(dOk), d: dOk };
       const blob = new Blob([JSON.stringify(pack)], { type: "application/json" });
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "vie.json";
       document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);

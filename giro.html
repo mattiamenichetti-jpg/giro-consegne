@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-15-0560">
+  <meta name="app-version" content="2026-12-15-0570">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -635,7 +635,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-15-0560";
+    var APP_VER = "2026-12-15-0570";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2259,21 +2259,21 @@
     }
     // cosa cerca ogni pulsante. main = quelli da mostrare per primi (scheda di sinistra)
     const PLACE_KINDS = {
-      pranzo: { title: "🍝 Pranzo vicino a te", tabs: ["€ Economici", "Tutti"], gq: "ristorante economico", r: [3000, 9000], minMain: 6,
-        q: function (ar) { return "nwr" + ar + '["amenity"~"^(fast_food|restaurant|food_court)$"];nwr' + ar + '["amenity"="cafe"]["cuisine"~"sandwich|panini|piadina|kebab|pizza",i];'; },
+      pranzo: { title: "🍝 Pranzo vicino a te", tabs: ["€ Economici", "Tutti"], gq: "ristorante economico", maxM: 5000,
+        match: function (tg) { return /^(fast_food|restaurant|food_court)$/.test(tg.amenity || "") || (tg.amenity === "cafe" && /sandwich|panini|piadina|kebab|pizza/i.test(tg.cuisine || "")); },
         kind: lunchKind, starTip: "☆ = segna un posto buono ed economico: lo troverai sempre tra gli «Economici»." },
-      eni: { title: "⛽ Distributori vicino a te", tabs: ["Eni", "Tutti i distributori"], gq: "distributore Eni", r: [5000, 15000], minMain: 3,
-        q: function (ar) { return "nwr" + ar + '["amenity"="fuel"];'; },
+      eni: { title: "⛽ Distributori vicino a te", tabs: ["Eni", "Tutti i distributori"], gq: "distributore Eni", maxM: 12000,
+        match: function (tg) { return tg.amenity === "fuel"; },
         kind: function (tg) {
           const n = ((tg.brand || "") + " " + (tg.name || "") + " " + (tg.operator || "")).toLowerCase();
           const eni = /\b(eni|enilive|agip)\b/.test(n);
           return { main: eni, label: eni ? "⛽ Eni" : "⛽ " + (tg.brand || tg.operator || "Distributore") };
         }, starTip: "☆ = segna un distributore: lo troverai sempre nella prima scheda." },
-      tabacchi: { title: "🚬 Tabacchi vicino a te", tabs: null, gq: "tabaccheria", r: [2500, 7000], minMain: 4,
-        q: function (ar) { return "nwr" + ar + '["shop"="tobacco"];nwr' + ar + '["shop"~"^(newsagent|kiosk|convenience)$"]["tobacco"="yes"];'; },
+      tabacchi: { title: "🚬 Tabacchi vicino a te", tabs: null, gq: "tabaccheria", maxM: 5000,
+        match: function (tg) { return tg.shop === "tobacco" || (/^(newsagent|kiosk|convenience)$/.test(tg.shop || "") && tg.tobacco === "yes"); },
         kind: function () { return { main: true, label: "🚬 Tabaccheria" }; } },
-      pane: { title: "🥖 Panifici vicino a te", tabs: null, gq: "panificio", r: [2500, 7000], minMain: 4,
-        q: function (ar) { return "nwr" + ar + '["shop"="bakery"];'; },
+      pane: { title: "🥖 Panifici vicino a te", tabs: null, gq: "panificio", maxM: 5000,
+        match: function (tg) { return tg.shop === "bakery"; },
         kind: function (tg) { return { main: true, label: /pasticc/i.test(tg.name || "") ? "🥐 Panificio · pasticceria" : "🥖 Panificio" }; } }
     };
     let place = { kind: "", list: [], all: false, pos: null, err: "" };
@@ -2291,39 +2291,117 @@
       if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
       placeFinder(kind);
     }
+    // UNA sola richiesta per tutti e quattro i pulsanti, fatta in anticipo: quando premi, la lista e' gia' pronta
+    const PLACES_LS = "giro_posti_cache";
+    let placeCache = null, placeFetchP = null;
+    try { placeCache = JSON.parse(window.localStorage.getItem(PLACES_LS) || "null"); } catch (e) { placeCache = null; }
+    function placeCacheOk(pos, maxMove, maxAge) {
+      return placeCache && pos && placeCache.el && distM(pos, placeCache.pos) <= maxMove && Date.now() - placeCache.ts <= maxAge;
+    }
+    // Overpass: chiedo a due server INSIEME (non uno dopo l'altro), vince il primo
+    function overpassRace(q, timeoutMs) {
+      return new Promise(function (resolve, reject) {
+        let done = false, left = 0; const ctls = [];
+        const fire = function (url) {
+          if (done) return; left++;
+          const ctl = new AbortController(); ctls.push(ctl);
+          const to = setTimeout(function () { ctl.abort(); }, timeoutMs || 15000);
+          fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctl.signal })
+            .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+            .then(function (j) { clearTimeout(to); if (done) return; done = true; ctls.forEach(function (c) { try { c.abort(); } catch (e) {} }); resolve(j); })
+            .catch(function (e) { clearTimeout(to); if (--left <= 0 && !done && started >= OVERPASS.length) { done = true; reject(e); } });
+        };
+        let started = 0;
+        fire(OVERPASS[0]); started++; fire(OVERPASS[1]); started++;
+        setTimeout(function () { if (!done) { fire(OVERPASS[2]); } started++; }, 1500);
+      });
+    }
+    function placesFetch(pos) {
+      if (placeFetchP) return placeFetchP;
+      const ar = function (m) { return "(around:" + m + "," + pos.lat.toFixed(5) + "," + pos.lon.toFixed(5) + ")"; };
+      const q = "[out:json][timeout:15];(" +
+        "nwr" + ar(5000) + '["amenity"~"^(fast_food|restaurant|food_court)$"];' +
+        "nwr" + ar(5000) + '["amenity"="cafe"]["cuisine"];' +
+        "nwr" + ar(12000) + '["amenity"="fuel"];' +
+        "nwr" + ar(5000) + '["shop"~"^(tobacco|bakery)$"];' +
+        "nwr" + ar(5000) + '["shop"~"^(newsagent|kiosk|convenience)$"]["tobacco"="yes"];' +
+        ");out center tags;";
+      placeFetchP = overpassRace(q, 15000).then(function (j) {
+        const el = (j.elements || []).map(function (e) {
+          const c = e.center || { lat: e.lat, lon: e.lon }; if (c.lat == null) return null;
+          const tg = e.tags || {}, k = {};
+          ["name", "brand", "operator", "amenity", "shop", "cuisine", "tobacco", "opening_hours", "addr:street", "addr:housenumber"].forEach(function (x) { if (tg[x]) k[x] = tg[x]; });
+          return { lat: +(+c.lat).toFixed(5), lon: +(+c.lon).toFixed(5), t: k };
+        }).filter(Boolean);
+        placeCache = { pos: { lat: pos.lat, lon: pos.lon }, ts: Date.now(), el: el };
+        try { window.localStorage.setItem(PLACES_LS, JSON.stringify(placeCache)); } catch (e) {}
+        return placeCache;
+      }).finally(function () { placeFetchP = null; });
+      return placeFetchP;
+    }
+    // in anticipo: quando il GPS si aggiorna e mi sono spostato (o e' passato tempo), riscarico in silenzio
+    function placesPrefetch(pos) {
+      if (!pos || document.hidden || !navigator.onLine || placeFetchP) return;
+      if (placeCacheOk(pos, 1500, 40 * 60000)) return;
+      placesFetch(pos).catch(function () {});
+    }
+    function placeList(kind, pos) {
+      const K = PLACE_KINDS[kind]; const seen = {};
+      return placeCache.el.filter(function (e) { return K.match(e.t); }).map(function (e) {
+        const tg = e.t;
+        const name = tg.name || tg.brand || (kind === "tabacchi" ? "Tabaccheria" : kind === "pane" ? "Panificio" : kind === "eni" ? "Distributore" : "");
+        if (!name) return null;
+        const m = distM(pos, e); if (m > K.maxM) return null;
+        const k = normKey(name); if (seen[k] && seen[k].some(function (s) { return distM(s, e) < 80; })) return null;
+        (seen[k] = seen[k] || []).push(e);
+        const kd = K.kind(tg);
+        return { name: name, lat: e.lat, lon: e.lon, m: m, main: kd.main, label: kd.label, hours: tg.opening_hours || "",
+          street: tg["addr:street"] ? tg["addr:street"] + (tg["addr:housenumber"] ? " " + tg["addr:housenumber"] : "") : "" };
+      }).filter(Boolean).sort(function (a, b) { return a.m - b.m; });
+    }
+    // posizione VELOCE: quella gia' nota, altrimenti anche approssimata (per cercare un bar va benissimo)
+    // all'apertura dell'app preparo gia' i posti qui intorno
+    setTimeout(function () { try { if (!freshFix(10 * 60000)) quickPos().then(function (p) { if (p) placesPrefetch(p); }); else placesPrefetch(freshFix(10 * 60000)); } catch (e) {} }, 5000);
+    function quickPos() {
+      return new Promise(function (res) {
+        if (!navigator.geolocation) { res(null); return; }
+        let ok = false;
+        const t = setTimeout(function () { if (!ok) res(null); }, 4000);
+        navigator.geolocation.getCurrentPosition(function (p) {
+          ok = true; clearTimeout(t);
+          lastGpsFix = { lat: p.coords.latitude, lon: p.coords.longitude, ts: Date.now() };
+          res({ lat: p.coords.latitude, lon: p.coords.longitude });
+        }, function () { clearTimeout(t); res(null); }, { enableHighAccuracy: false, maximumAge: 10 * 60000, timeout: 3800 });
+      });
+    }
     async function placeFinder(kind) {
       const K = PLACE_KINDS[kind]; if (!K) return;
       place = { kind: kind, list: [], all: false, pos: null, err: "", loading: true };
+      let pos = freshFix(10 * 60000);
+      const setList = function (p) {
+        const f = placeFavs();
+        place.pos = p; place.list = placeList(kind, p);
+        place.list.forEach(function (y) { y.fav = !!f[placeFavKey(y)]; });
+      };
+      // lista gia' pronta: la mostro SUBITO
+      if (pos && placeCacheOk(pos, 2500, 3 * 3600000)) {
+        setList(pos); place.loading = false; placeRender();
+        if (!placeCacheOk(pos, 800, 30 * 60000)) placesFetch(pos).then(function () { if (place.kind === kind) { setList(pos); placeRender(); } }).catch(function () {});
+        gpsNow(8000);   // posizione precisa per la prossima volta
+        return;
+      }
       placeRender();
-      let pos = freshFix(2 * 60000);
-      if (!pos) { const p = await gpsNow(9000); if (p && p.acc <= 500) pos = { lat: p.lat, lon: p.lon }; }
-      if (!pos) pos = freshFix(30 * 60000);
+      if (!pos) pos = await quickPos();
+      if (!pos) { const a = searchAnchor(); if (a) pos = { lat: a.lat, lon: a.lon }; }   // ultima consegna aggiunta
       if (place.kind !== kind) return;
       if (!pos) { place.loading = false; place.err = "Non riesco a sapere dove sei: controlla che il GPS sia acceso e che l'app possa usare la posizione."; placeRender(); return; }
-      place.pos = pos;
-      const ask = async function (radius) {
-        const ar = "(around:" + radius + "," + pos.lat + "," + pos.lon + ")";
-        const j = await overpassHedged("[out:json][timeout:20];(" + K.q(ar) + ");out center tags 300;", 25000);
-        const seen = {};
-        return (j.elements || []).map(function (el) {
-          const tg = el.tags || {}; const c = el.center || { lat: el.lat, lon: el.lon };
-          if (c.lat == null) return null;
-          const name = tg.name || tg.brand || (kind === "tabacchi" ? "Tabaccheria" : kind === "pane" ? "Panificio" : kind === "eni" ? "Distributore" : "");
-          if (!name) return null;
-          const k = normKey(name); if (seen[k] && seen[k].some(function (s) { return distM(s, c) < 80; })) return null;
-          (seen[k] = seen[k] || []).push(c);
-          const kd = K.kind(tg);
-          return { name: name, lat: +c.lat, lon: +c.lon, m: distM(pos, { lat: +c.lat, lon: +c.lon }), main: kd.main, label: kd.label, hours: tg.opening_hours || "",
-            street: tg["addr:street"] ? tg["addr:street"] + (tg["addr:housenumber"] ? " " + tg["addr:housenumber"] : "") : "" };
-        }).filter(Boolean).sort(function (a, b) { return a.m - b.m; });
-      };
       try {
-        let l = await ask(K.r[0]);
-        if (l.filter(function (x) { return x.main; }).length < K.minMain) l = await ask(K.r[1]);   // pochi qui vicino: allargo
-        const f = placeFavs();
-        l.forEach(function (y) { y.fav = !!f[placeFavKey(y)]; });
-        place.list = l;
-      } catch (e) { place.err = "Rete lenta: non riesco a cercare adesso. Puoi provare con Google Maps qui sotto."; }
+        if (!placeCacheOk(pos, 2500, 3 * 3600000)) await placesFetch(pos);
+        setList(pos);
+      } catch (e) {
+        if (placeCache && placeCache.el && distM(pos, placeCache.pos) < 15000) { setList(pos); place.err = "Rete lenta: ti mostro i posti dell'ultima ricerca."; }
+        else place.err = "Rete lenta: non riesco a cercare adesso. Puoi provare con Google Maps qui sotto.";
+      }
       if (place.kind !== kind) return;
       place.loading = false;
       placeRender();
@@ -5045,7 +5123,13 @@
       return new Promise(function (res) {
         if (!navigator.geolocation) { res(null); return; }
         navigator.geolocation.getCurrentPosition(
-          function (p) { if (p.coords.accuracy <= 200) lastGpsFix = { lat: p.coords.latitude, lon: p.coords.longitude, ts: Date.now() }; res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }); },
+          function (p) {
+            if (p.coords.accuracy <= 200) {
+              lastGpsFix = { lat: p.coords.latitude, lon: p.coords.longitude, ts: Date.now() };
+              if (typeof placesPrefetch === "function") setTimeout(function () { placesPrefetch(lastGpsFix); }, 1500);
+            }
+            res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy });
+          },
           function () { res(null); },
           { enableHighAccuracy: true, maximumAge: 3000, timeout: timeoutMs || 8000 }
         );

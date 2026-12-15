@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-15-0510">
+  <meta name="app-version" content="2026-12-15-0520">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -625,7 +625,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-15-0510";
+    var APP_VER = "2026-12-15-0520";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -3168,6 +3168,28 @@
     const SPOKEN_STOP = "dalle|dal|alle|tra|fra|entro|dopo|prima|ore|telefono|cellulare|cell|tel|campanello|citofono|interno|int|scala|piano|numero|civico|nome|signor|signora|sig|" + STREET_WORDS;
     const TAIL_SKIP = /^(numero|civico|alle|dalle|ore|del|dei|delle|nel|nella|per|con|che|sono|una|uno|grazie|favore|consegna|urgente|orario|nome|giorno|tutto|tutta|giornata|signor|signora|dottor|dottoressa|presso|cliente)$/;
 
+    // e' il nome di un comune? (quelli dell'elenco vie + quelli gia' usati). Restituisce il nome scritto bene, o ""
+    let comuneMapCache = null, comuneMapN = -1;
+    function comuneOf(text) {
+      const k = normKey(text); if (!k || k.length < 3) return "";
+      const all = (typeof allComuni === "function" ? allComuni() : []);
+      if (!comuneMapCache || comuneMapN !== all.length) {
+        comuneMapCache = {}; comuneMapN = all.length;
+        all.concat(typeof PRIORITY_COMUNI !== "undefined" ? PRIORITY_COMUNI : []).forEach(function (c) { comuneMapCache[normKey(c)] = c; });
+      }
+      if (comuneMapCache[k]) return comuneMapCache[k];
+      const kc = knownList("city").filter(function (x) { return x.k === k; })[0];
+      return kc ? kc.v : "";
+    }
+    // la via esiste proprio con questo nome? (es. "via Livorno" a Pisa: non devo togliere "Livorno")
+    function streetExists(name) {
+      const idx = typeof streetIndex === "function" ? streetIndex() : null; if (!idx) return false;
+      const k = stTokens(name).join(" ");
+      if (!streetExistsMap || streetExistsMap.idx !== idx) { streetExistsMap = { idx: idx, m: {} }; idx.forEach(function (e) { streetExistsMap.m[e.key] = 1; }); }
+      return !!streetExistsMap.m[k];
+    }
+    let streetExistsMap = null;
+
     // frase detta -> scheda { street, civic, city, wsMin, weMin, name, phone, note, doorbell }
     // wsMin null se manca l'orario; partial:true se mancano la via ma ci sono altri dati (correzioni a voce)
     function parseSpoken(text) {
@@ -3212,11 +3234,36 @@
       let tm = null;
       if (/\b(tutto il giorno|tutta la giornata|senza orario|orario libero|qualsiasi orario|a qualsiasi ora|senza fascia)\b/.test(s)) {
         tm = { ws: 8 * 60, we: 20 * 60, rest: s.replace(/\b(tutto il giorno|tutta la giornata|senza orario|orario libero|qualsiasi orario|a qualsiasi ora|senza fascia)\b/, " ").replace(/\s+/g, " ").trim() };
-      } else tm = extractSpokenTime(s, period);
-      const rest = tm ? tm.rest : s;
+      } else {
+        tm = extractSpokenTime(s, period);
+        // detto a pezzi: "dalle 14" ... (pausa) ... "alle 16": questa e' solo la FINE della fascia
+        if (tm && !/\b(dalle|dal|da|tra|fra)\b/.test(s) && /\b(alle|fino alle|fino a|entro le|entro|prima delle|non oltre le)\s+\d/.test(s)) {
+          out.endOnly = true; out.endMin = /\b(entro|prima delle|non oltre)\b/.test(s) ? tm.we : tm.ws;
+        }
+      }
+      let rest = tm ? tm.rest : s;
       if (tm) { out.wsMin = tm.ws; out.weMin = tm.we; }
+      rest = rest.replace(/^(?:a|ad|in|di|e)\s+/, "").replace(/\s+(?:a|ad|in|e)$/, "").trim();
 
-      const sm = rest.match(new RegExp("\\b(" + STREET_WORDS + ")\\s+(.+)$"));
+      let sm = rest.match(new RegExp("\\b(" + STREET_WORDS + ")\\s+(.+)$"));
+      let typeless = false;
+      // parti dette PRIMA della via ("Livorno, via Garibaldi 12" / "12 via Garibaldi"): non le perdo
+      if (sm && sm.index > 0) {
+        const pre = rest.slice(0, sm.index).trim().replace(/\s+(?:in|a|ad|di|e|nella|nel)$/, "").trim();
+        const pc = pre.match(/^(?:civico |numero )?(\d{1,4})(?:\s*([a-d]))?$/);
+        if (pc) out.preCivic = pc[1] + (pc[2] ? pc[2].toUpperCase() : "");
+        else if (comuneOf(pre)) out.city = comuneOf(pre);
+      }
+      if (!sm) {
+        // niente "via": se e' solo una citta' ("Livorno" detto dopo una pausa) e' una correzione
+        const onlyCity = comuneOf(rest);
+        if (onlyCity && !tm) { out.city = onlyCity; out.partial = true; return out; }
+        // "Garibaldi 12 Livorno": la via senza dire "via"
+        const tl = rest.match(/^([a-zàèéìòù' ]{3,}?)\s+(?:numero |civico |n )?(\d{1,4}(?:\s?[a-d])?)(?:\s+(.*))?$/);
+        if (tl && !comuneOf(tl[1]) && !/^(?:il|al|e il|civico|numero|n|interno|piano|scala)$/.test(tl[1].trim()) && tl[1].replace(/[^a-zàèéìòù]/g, "").length >= 4) {
+          sm = [tl[0], "", tl[1].trim() + " " + tl[2].replace(/\s/g, "") + (tl[3] ? " " + tl[3] : "")]; typeless = true;
+        }
+      }
       if (!sm) {
         // niente via: puo' essere una correzione (solo orario, solo civico, solo telefono, solo nome...)
         const cm = rest.match(/^(?:il |al |e il )?(?:civico|numero|n)?\s*(\d{1,4})(?:\s+([a-d]))?\s*$/);
@@ -3226,7 +3273,7 @@
         out.partial = true; out.timeOnly = !!tm && !out.civic && !out.phone && !out.name && !out.note && !out.doorbell.length;
         return out;
       }
-      const type = sm[1] === "localita" ? "Località" : sm[1].charAt(0).toUpperCase() + sm[1].slice(1);
+      const type = typeless ? "" : sm[1] === "localita" ? "Località" : sm[1].charAt(0).toUpperCase() + sm[1].slice(1);
       const words = sm[2].split(" ");
       const nameW = [];
       let i = 0;
@@ -3250,8 +3297,18 @@
         else if (nx === "barrato") { out.civic += "/B"; i++; }
       } else if (cw && /^\d{1,4}[a-d]$/.test(cw)) { out.civic = cw.slice(0, -1) + cw.slice(-1).toUpperCase(); i++; }
       const tail = words.slice(i).filter(function (w) { return /^[a-zàèéìòù']{3,}$/.test(w) && !TAIL_SKIP.test(w); });
-      out.street = type + " " + titleCaseIt(nameW.join(" "), true);
-      out.city = tail.length ? titleCaseIt(tail.join(" ")) : "";
+      // citta' detta in mezzo ("via Garibaldi Livorno 12"): la tolgo dal nome della via, se la via non si chiama davvero cosi'
+      if (!tail.length && nameW.length >= 2) {
+        for (let n = Math.min(3, nameW.length - 1); n >= 1; n--) {
+          const cand = comuneOf(nameW.slice(-n).join(" "));
+          if (cand && !streetExists((type ? type + " " : "") + nameW.join(" "))) { nameW.splice(nameW.length - n, n); if (!out.city) out.city = cand; break; }
+        }
+      }
+      if (!out.civic && out.preCivic) out.civic = out.preCivic;
+      delete out.preCivic;
+      out.street = ((type ? type + " " : "") + titleCaseIt(nameW.join(" "), !!type)).trim();
+      if (tail.length) out.city = comuneOf(tail.join(" ")) || titleCaseIt(tail.join(" "));
+      if (typeless) out.typeless = true;
       return out;
     }
 
@@ -3454,7 +3511,16 @@
         const t = dict.queue.length ? dict.queue[dict.queue.length - 1] : null;
         if (!t) { dict.msg = "Capito (“" + best.text + "”), ma non c'è una via a cui metterlo: dimmi prima la via."; renderDict(); return; }
         const said = [];
-        if (c.wsMin != null) { t.wsMin = c.wsMin; t.weMin = c.weMin; said.push("orario"); }
+        if (c.endOnly && t.wsMin != null && c.endMin > t.wsMin) { t.weMin = c.endMin; said.push("fine orario"); }
+        else if (c.wsMin != null) { t.wsMin = c.wsMin; t.weMin = c.weMin; said.push("orario"); }
+        if (c.city) {
+          t.city = c.city; said.push("città");
+          // con la citta' giusta ricerco la via (prima era senza citta')
+          t.street = t.streetSpoken || t.street; t.choices = null; t.streetResolved = false; t.fixedNote = "";
+          await streetPrepare(t);
+          enrichSpoken(t);
+          await streetLiveChoices(t);
+        }
         if (c.civic) { t.civic = c.civic; said.push("civico"); }
         if (c.phone) { t.phone = c.phone; said.push("telefono"); }
         if (c.name) { t.name = c.name; said.push("nome"); }
@@ -5590,6 +5656,7 @@
     const FIRST_NAMES = {};
     "antonio giuseppe giovanni francesco carlo mario luigi pietro paolo andrea alessandro guglielmo enrico vittorio umberto giacomo cesare giosue giosuè gaetano michele lorenzo leonardo galileo guido ugo marco angelo augusto domenico filippo emanuele fratelli santa san sant maria anna".split(" ").forEach(function (w) { FIRST_NAMES[w] = 1; });
     const tokSimCache = {};
+    let tokSimN = 0;   // quante voci in memoria (contarle ogni volta era lentissimo)
     function tokSim(a, b) {
       if (a === b) return 1;
       const key = a < b ? a + "|" + b : b + "|" + a;
@@ -5602,7 +5669,7 @@
         s = Math.max(simStr(a, b), simStr(pa, pb) * 0.97);
         if (Math.abs(a.length - b.length) >= 4 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) s = Math.max(s, 0.6); // abbreviazioni
       }
-      if (Object.keys(tokSimCache).length > 50000) { for (const k in tokSimCache) delete tokSimCache[k]; }
+      if (++tokSimN > 50000) { tokSimN = 0; for (const k in tokSimCache) delete tokSimCache[k]; }
       tokSimCache[key] = s; return s;
     }
     function sigTokens(toks) {
@@ -5628,9 +5695,18 @@
         e.rest = e.type ? e.toks.slice(1) : e.toks;
         e.sig = sigTokens(e.rest);
         e.joined = phon(e.sig.join(""));
+        e.bg = stBigrams(e.joined);
         return e;
       });
       return streetIdx;
+    }
+
+    // coppie di lettere di una parola (per scartare in un attimo le vie che non c'entrano nulla)
+    function stBigrams(s) {
+      const seen = {}, out = [];
+      for (let i = 0; i < s.length - 1; i++) { const b = s.substr(i, 2); if (!seen[b]) { seen[b] = 1; out.push(b); } }
+      if (!out.length && s) out.push(s);
+      return out;
     }
 
     // punteggio 0..1: quanto la via detta somiglia a una via dell'elenco
@@ -5650,6 +5726,12 @@
         const extra = D.filter(function (d) { return !E.sig.some(function (c) { return tokSim(d, c) >= 0.8; }); });
         const cov = E.sig.every(function (c) { return D.some(function (d) { return tokSim(d, c) >= 0.8; }); });
         if (cov && extra.length && extra.every(function (w) { return FIRST_NAMES[w]; })) sc = Math.max(sc, 0.93);
+      }
+      // e il contrario: "via Garibaldi" = "Via Giuseppe Garibaldi" (nome di battesimo non detto)
+      if (E.sig.length > D.length) {
+        const coverD = D.every(function (d) { return E.sig.some(function (c) { return tokSim(d, c) >= 0.85; }); });
+        const extraE = E.sig.filter(function (c) { return !D.some(function (d) { return tokSim(d, c) >= 0.85; }); });
+        if (coverD && extraE.length && extraE.every(function (w) { return FIRST_NAMES[w]; })) sc = Math.max(sc, 0.95);
       }
       const jd = phon(D.join(""));
       sc = Math.max(sc, simStr(jd, E.joined) * 0.97);          // parole spezzate o unite male dal microfono
@@ -5692,12 +5774,27 @@
       const dictCity = cityText ? stTokens(cityText).join(" ") : "";
       const scored = [];
       const inComune = function (e, ck) { return e.comuni.some(function (c) { return stTokens(c).join(" ") === ck; }); };
+      // primo passaggio velocissimo (lettere in comune), poi il confronto preciso solo sulle vie candidate:
+      // senza questo, cercare in tutta la Toscana bloccava il telefono per molti secondi
+      const dset = {}; let dn = 0;
+      D.forEach(function (w) { stBigrams(phon(w)).forEach(function (b) { if (!dset[b]) { dset[b] = 1; dn++; } }); });
+      stBigrams(phon(D.join(""))).forEach(function (b) { if (!dset[b]) { dset[b] = 1; dn++; } });
       const scan = function (filter) {
+        const cand = [];
         for (let i = 0; i < idx.length; i++) {
           const e = idx[i];
           if (filter && !filter(e)) continue;
-          const sc = streetScore(D, dType, e);
-          if (sc >= 0.5) scored.push({ e: e, sc: sc });
+          const bg = e.bg || (e.bg = stBigrams(e.joined));
+          let ov = 0;
+          for (let k = 0; k < bg.length; k++) if (dset[bg[k]]) ov++;
+          const pre = Math.max(ov / bg.length, ov / (dn || 1));
+          if (pre >= 0.34) cand.push({ e: e, pre: pre });
+        }
+        cand.sort(function (a, b) { return b.pre - a.pre; });
+        const lim = Math.min(cand.length, filter ? 1500 : 400);
+        for (let i = 0; i < lim; i++) {
+          const sc = streetScore(D, dType, cand[i].e);
+          if (sc >= 0.5) scored.push({ e: cand[i].e, sc: sc });
         }
       };
       // veloce: prima solo la citta' detta (o quelle di oggi); se non basta, tutta la Toscana

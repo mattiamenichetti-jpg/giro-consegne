@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0390">
+  <meta name="app-version" content="2026-12-15-0400">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -811,6 +811,8 @@
         </div>
         <button type="button" class="btn btn-primary giro-btn" style="width:100%;margin-top:12px;" onclick="openGiro()">⚡ Ottimizza il giro</button>
       </div>
+
+      <div id="pushCard" class="card hidden" style="padding:12px 16px;border-color:rgba(250,204,21,.6);"></div>
 
       <div class="card" style="padding:12px 16px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
@@ -1704,6 +1706,95 @@
       backdrop.classList.remove("hidden");
     }
 
+    // ==========================================
+    // NOTIFICHE DELLA BAIA (arrivano anche con l'app chiusa)
+    // ==========================================
+    const PUSH_FN = SUPABASE_URL + "/functions/v1/baia-notifiche";
+    function pushSupported() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
+    function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+    function isStandalone() { return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true; }
+    async function pushCall(body) {
+      const r = await fetch(PUSH_FN, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY }, body: JSON.stringify(body) });
+      return r.json();
+    }
+    let swReg = null;
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").then(function (r) { swReg = r; renderPushCard(); }).catch(function () {});
+    }
+    function b64ToU8(s) {
+      const pad = "=".repeat((4 - s.length % 4) % 4), b = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
+      return Uint8Array.from(b, function (c) { return c.charCodeAt(0); });
+    }
+    // iscrive QUESTO telefono al corriere che ha fatto l'accesso (se cambia corriere, l'iscrizione passa a lui)
+    async function pushSubscribe(test) {
+      if (!currentUser || currentUser.role !== "driver" || !pushSupported()) return false;
+      const reg = swReg || await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        const k = await pushCall({ action: "key" });
+        if (!k || !k.key) throw new Error("server notifiche non attivo");
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(k.key) });
+      }
+      const r = await pushCall({ action: "subscribe", driverId: currentUser.driverId, driverName: currentUser.name, sub: sub.toJSON() });
+      if (!r || !r.ok) throw new Error((r && r.error) || "iscrizione non riuscita");
+      try { window.localStorage.setItem("baia_push_for", currentUser.driverId); } catch (e) {}
+      if (test) await pushCall({ action: "test", driverId: currentUser.driverId });
+      return true;
+    }
+    async function enablePush() {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") { openBlockModal("Notifiche non permesse", "Hai detto di no alle notifiche. Per attivarle: impostazioni del telefono → Notifiche → Roonito (o il browser) → Consenti."); renderPushCard(); return; }
+        await pushSubscribe(true);
+        showToast("🔔 Notifiche attive: ti è arrivata una notifica di prova");
+      } catch (e) {
+        openBlockModal("Notifiche non attivate", "Non sono riuscito ad attivarle: " + escapeHtml(e && e.message ? e.message : String(e)) + ".<br><br>Riprova tra poco.");
+      }
+      renderPushCard();
+    }
+    function renderPushCard() {
+      const el = document.getElementById("pushCard"); if (!el) return;
+      let h = "";
+      if (!currentUser || currentUser.role !== "driver") { el.classList.add("hidden"); return; }
+      if (isIOS() && !isStandalone()) {
+        h = '<div style="font-weight:800;margin-bottom:4px;">🔔 Notifiche della baia</div><div style="font-size:.88rem;line-height:1.4;">Su iPhone arrivano solo se apri l\'app dalla schermata Home: tocca <b>Condividi</b> (il quadrato con la freccia) → <b>Aggiungi alla schermata Home</b>, poi apri <b>Roonito</b> da lì.</div>';
+      } else if (!pushSupported()) { el.classList.add("hidden"); return; }
+      else if (Notification.permission === "denied") {
+        h = '<div style="font-weight:800;margin-bottom:4px;">🔕 Notifiche bloccate</div><div style="font-size:.88rem;">Le hai bloccate: riattivale dalle impostazioni del telefono, così ti avviso quando sei in baia da 20 minuti e quando si libera un posto.</div>';
+      } else if (Notification.permission !== "granted" || window.localStorage.getItem("baia_push_for") !== currentUser.driverId) {
+        h = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;"><div style="font-size:.88rem;line-height:1.35;min-width:0;"><b>🔔 Attiva le notifiche</b><br>Ti avviso quando si libera la baia e, dopo 20 minuti di carico, ti chiedo se sei ancora lì.</div>' +
+          '<button type="button" class="pill-btn primary" style="flex-shrink:0;" onclick="enablePush()">Attiva</button></div>';
+      } else { el.classList.add("hidden"); pushSubscribe(false).catch(function () {}); return; }   // gia' attive: rinnovo in silenzio
+      el.innerHTML = h; el.classList.remove("hidden");
+    }
+    // aperta dalla notifica "Stai ancora caricando?" (iPhone, o tocco sul testo della notifica)
+    function handlePushLink() {
+      let q; try { q = new URLSearchParams(window.location.search); } catch (e) { return; }
+      if (q.get("baia") !== "ask") return;
+      const d = q.get("d"), u = q.get("u"), s = q.get("s");
+      try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {}
+      const answer = async function (ans) {
+        try {
+          const r = await pushCall({ action: "answer", driverId: d, up: u, sig: s, answer: ans });
+          if (!r || !r.ok) throw new Error((r && r.error) || "risposta non salvata");
+          showToast(ans === "no" ? (r.result === "baia liberata" ? "✅ Baia liberata. Buon giro!" : "Risultavi già partito.") : "👍 Ok, ti richiedo tra 10 minuti");
+          if (typeof fetchRemoteRow === "function") { const row = await fetchRemoteRow(); if (row && row.version !== null) onRemoteRow(row); }
+          if (ans === "no" && currentUser && currentUser.role === "driver" && currentUser.driverId === d) { currentUser.vanId = null; currentUser.route = null; goToSelectVan(); }
+        } catch (e) { openBlockModal("Risposta non inviata", "Controlla la connessione e riprova. (" + escapeHtml(e.message || String(e)) + ")"); }
+      };
+      const backdrop = document.getElementById("modalBackdrop");
+      document.getElementById("modalBox").className = "modal-box";
+      document.getElementById("modalTitle").textContent = "🚚 Stai ancora caricando?";
+      document.getElementById("modalBody").innerHTML = "Rispondi così la baia resta giusta per tutti.";
+      document.getElementById("modalActions").innerHTML =
+        '<button type="button" class="btn btn-success" id="pushAskYes">✅ Sì, sto caricando</button>' +
+        '<button type="button" class="btn btn-danger" id="pushAskNo">🚚 No, sono partito</button>';
+      document.getElementById("pushAskYes").onclick = function () { closeModal(); answer("si"); };
+      document.getElementById("pushAskNo").onclick = function () { closeModal(); answer("no"); };
+      backdrop.classList.remove("hidden");
+    }
+    setTimeout(handlePushLink, 1200);
+
     function closeModal() {
       document.getElementById("modalBackdrop").classList.add("hidden");
       if (typeof resetSwipes === "function") resetSwipes();
@@ -2192,6 +2283,7 @@
 
     function renderDriverApp() {
       if (!currentUser || currentUser.role !== "driver") return;
+      if (typeof renderPushCard === "function" && !renderDriverApp._push) { renderDriverApp._push = true; setTimeout(function () { renderDriverApp._push = false; renderPushCard(); }, 50); }
       document.getElementById("activeDriverName").textContent = currentUser.name;
       document.getElementById("activeVanRouteBadge").innerHTML = renderVanBadgeHtml(currentUser.vanId, currentUser.route);
 
@@ -4261,7 +4353,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-11-0390";
+    var APP_VER = "2026-12-15-0400";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

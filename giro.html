@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-15-0570">
+  <meta name="app-version" content="2026-12-15-0580">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -635,7 +635,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-15-0570";
+    var APP_VER = "2026-12-15-0580";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2326,18 +2326,73 @@
         "nwr" + ar(5000) + '["shop"~"^(tobacco|bakery)$"];' +
         "nwr" + ar(5000) + '["shop"~"^(newsagent|kiosk|convenience)$"]["tobacco"="yes"];' +
         ");out center tags;";
-      placeFetchP = overpassRace(q, 15000).then(function (j) {
+      const save = function (el, src) {
+        placeCache = { pos: { lat: pos.lat, lon: pos.lon }, ts: Date.now(), el: el, src: src };
+        try { window.localStorage.setItem(PLACES_LS, JSON.stringify(placeCache)); } catch (e) {}
+        return placeCache;
+      };
+      const ovP = overpassRace(q, 15000).then(function (j) {
         const el = (j.elements || []).map(function (e) {
           const c = e.center || { lat: e.lat, lon: e.lon }; if (c.lat == null) return null;
           const tg = e.tags || {}, k = {};
           ["name", "brand", "operator", "amenity", "shop", "cuisine", "tobacco", "opening_hours", "addr:street", "addr:housenumber"].forEach(function (x) { if (tg[x]) k[x] = tg[x]; });
           return { lat: +(+c.lat).toFixed(5), lon: +(+c.lon).toFixed(5), t: k };
         }).filter(Boolean);
-        placeCache = { pos: { lat: pos.lat, lon: pos.lon }, ts: Date.now(), el: el };
-        try { window.localStorage.setItem(PLACES_LS, JSON.stringify(placeCache)); } catch (e) {}
-        return placeCache;
+        if (!el.length) throw new Error("vuoto");
+        return el;
+      });
+      const phP = photonPlaces(pos);
+      // le due fonti INSIEME: mostro la prima che risponde; se poi arriva Overpass (piu' completo) aggiorno in silenzio
+      placeFetchP = new Promise(function (resolve, reject) {
+        let done = false, fails = 0;
+        const fail = function () { if (++fails >= 2 && !done) reject(new Error("rete")); };
+        ovP.then(function (el) { const c = save(el, "ov"); if (!done) { done = true; resolve(c); } else if (place.kind && !place.loading) { try { place.list.length && placeRefresh(); } catch (e) {} } }).catch(fail);
+        phP.then(function (el) { if (done) return; done = true; resolve(save(el, "ph")); }).catch(fail);
       }).finally(function () { placeFetchP = null; });
       return placeFetchP;
+    }
+    // seconda fonte: Photon (lo stesso servizio dei suggerimenti delle vie), i posti piu' vicini per ogni tipo
+    function photonPlaces(pos) {
+      const base = "https://photon.komoot.io/reverse?lang=it&limit=50&lat=" + pos.lat.toFixed(5) + "&lon=" + pos.lon.toFixed(5);
+      const reqs = [
+        base + "&radius=12&osm_tag=amenity:fuel",
+        "https://photon.komoot.io/api/?q=eni&limit=20&lang=it&osm_tag=amenity:fuel&lat=" + pos.lat.toFixed(5) + "&lon=" + pos.lon.toFixed(5) + "&zoom=12&location_bias_scale=0",
+        base + "&radius=5&osm_tag=shop:tobacco",
+        base + "&radius=5&osm_tag=shop:bakery",
+        base + "&radius=5&osm_tag=amenity:fast_food",
+        base + "&radius=5&osm_tag=amenity:restaurant&osm_tag=amenity:food_court"
+      ];
+      // in piu': ricerca per nome vicino a me (terza strada, se la ricerca "attorno" non risponde bene)
+      const near = "&limit=25&lang=it&lat=" + pos.lat.toFixed(5) + "&lon=" + pos.lon.toFixed(5) + "&zoom=14&location_bias_scale=0";
+      [["tabacchi", "shop:tobacco"], ["forno", "shop:bakery"], ["panificio", "shop:bakery"], ["trattoria", "amenity:restaurant"], ["rosticceria", "amenity:restaurant"],
+       ["pizzeria", "amenity:restaurant"], ["mcdonald", "amenity:fast_food"], ["kebab", "amenity:fast_food"], ["distributore", "amenity:fuel"]].forEach(function (x) {
+        reqs.push("https://photon.komoot.io/api/?q=" + encodeURIComponent(x[0]) + "&osm_tag=" + x[1] + near);
+      });
+      return Promise.all(reqs.map(function (u) { return fetchJson(u, 8000).catch(function () { return null; }); })).then(function (rs) {
+        const el = [], seen = {};
+        rs.forEach(function (j) {
+          ((j && j.features) || []).forEach(function (f) {
+            const p = f.properties || {}, c = f.geometry && f.geometry.coordinates; if (!c) return;
+            const id = (p.osm_type || "") + (p.osm_id || ""); if (seen[id]) return; seen[id] = 1;
+            const k = {}; if (p.osm_key === "amenity" || p.osm_key === "shop") k[p.osm_key] = p.osm_value; else return;
+            if (p.name) k.name = p.name;
+            if (p.street) k["addr:street"] = p.street;
+            if (p.housenumber) k["addr:housenumber"] = p.housenumber;
+            const ex = p.extra || {};
+            ["brand", "operator", "cuisine", "opening_hours", "tobacco"].forEach(function (x) { if (ex[x]) k[x] = ex[x]; });
+            el.push({ lat: +(+c[1]).toFixed(5), lon: +(+c[0]).toFixed(5), t: k });
+          });
+        });
+        if (!el.length) throw new Error("vuoto");
+        return el;
+      });
+    }
+    function placeRefresh() {
+      const kind = place.kind; if (!kind || !place.pos || !placeCache) return;
+      const f = placeFavs();
+      place.list = placeList(kind, place.pos);
+      place.list.forEach(function (y) { y.fav = !!f[placeFavKey(y)]; });
+      placeRender();
     }
     // in anticipo: quando il GPS si aggiorna e mi sono spostato (o e' passato tempo), riscarico in silenzio
     function placesPrefetch(pos) {
@@ -2396,11 +2451,14 @@
       if (place.kind !== kind) return;
       if (!pos) { place.loading = false; place.err = "Non riesco a sapere dove sei: controlla che il GPS sia acceso e che l'app possa usare la posizione."; placeRender(); return; }
       try {
-        if (!placeCacheOk(pos, 2500, 3 * 3600000)) await placesFetch(pos);
+        if (!placeCacheOk(pos, 2500, 3 * 3600000)) {
+          try { await placesFetch(pos); }
+          catch (e1) { await sleep(1200); if (place.kind !== kind) return; await placesFetch(pos); }   // un secondo tentativo, da solo
+        }
         setList(pos);
       } catch (e) {
-        if (placeCache && placeCache.el && distM(pos, placeCache.pos) < 15000) { setList(pos); place.err = "Rete lenta: ti mostro i posti dell'ultima ricerca."; }
-        else place.err = "Rete lenta: non riesco a cercare adesso. Puoi provare con Google Maps qui sotto.";
+        if (placeCache && placeCache.el && distM(pos, placeCache.pos) < 15000) { setList(pos); place.err = "Le mappe non rispondono: ti mostro i posti dell'ultima ricerca."; }
+        else place.err = "Le mappe non rispondono in questo momento. Riprova tra un attimo, oppure usa Google Maps qui sotto.";
       }
       if (place.kind !== kind) return;
       place.loading = false;

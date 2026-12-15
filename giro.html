@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-15-0530">
+  <meta name="app-version" content="2026-12-15-0540">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -566,6 +566,10 @@
     #notePop .nt-bar { position: absolute; left: 14px; right: 14px; bottom: 6px; height: 3px; background: rgba(255,255,255,.1); border-radius: 9px; overflow: hidden; }
     #notePop .nt-bar i { display: block; height: 100%; background: #facc15; animation: ntb 10s linear forwards; }
     @keyframes ntb { from { width: 100%; } to { width: 0; } }
+    .near-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 10px; }
+    .near-bar button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 54px; padding: 6px 2px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); color: #e2e8f0; font-weight: 800; font-size: .78rem; }
+    .near-bar button span { font-size: 1.3rem; line-height: 1; }
+    .near-bar button:active { transform: scale(.96); }
 </style>
 </head>
 <body>
@@ -584,6 +588,12 @@
   </header>
 
   <main class="container">
+    <div class="near-bar">
+      <button type="button" onclick="nearSearch('eni')"><span>⛽</span>Eni</button>
+      <button type="button" onclick="nearSearch('tabacchi')"><span>🚬</span>Tabacchi</button>
+      <button type="button" onclick="nearSearch('pane')"><span>🥖</span>Panifici</button>
+      <button type="button" onclick="nearSearch('pranzo')"><span>🍝</span>Pranzo</button>
+    </div>
     <div id="summaryBox"></div>
     <div id="listBox"></div>
   </main>
@@ -625,7 +635,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-15-0530";
+    var APP_VER = "2026-12-15-0540";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2224,6 +2234,24 @@
       const s = findStop(id); if (!s) return;
       s.labelsDone = s.labelsDone >= s.labelsTotal ? 0 : s.labelsDone + 1;
       saveState(); renderAll();
+    }
+
+    // pulsanti in alto: i posti piu' vicini a me (si aprono nell'app di navigazione scelta)
+    const NEAR_Q = { eni: "distributore Eni", tabacchi: "tabaccheria", pane: "panificio", pranzo: "tavola calda pranzo economico" };
+    function nearUrl(kind) {
+      const q = NEAR_Q[kind] || kind;
+      const g = lastGpsFix && Date.now() - lastGpsFix.ts < 10 * 60000 ? lastGpsFix : null;   // posizione recente; altrimenti la trova l'app di mappe
+      const app = navApp();
+      if (app === "apple") return "https://maps.apple.com/?q=" + encodeURIComponent(q) + (g ? "&sll=" + g.lat + "," + g.lon : "");
+      if (app === "waze") return "https://waze.com/ul?q=" + encodeURIComponent(q) + (g ? "&ll=" + g.lat + "," + g.lon : "");
+      return g ? "https://www.google.com/maps/search/" + encodeURIComponent(q) + "/@" + g.lat + "," + g.lon + ",15z"
+               : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+    }
+    function nearSearch(kind) {
+      if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
+      if (!navChosen()) { navAsk(function () { window.open(nearUrl(kind), "_blank"); }); return; }
+      window.open(nearUrl(kind), "_blank");
+      if (typeof gpsNow === "function") gpsNow(8000);   // aggiorno la posizione per la prossima volta
     }
 
     function navigateNext() {

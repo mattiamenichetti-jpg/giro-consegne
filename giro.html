@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-15-0550">
+  <meta name="app-version" content="2026-12-15-0560">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -635,7 +635,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-15-0550";
+    var APP_VER = "2026-12-15-0560";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2236,130 +2236,139 @@
       saveState(); renderAll();
     }
 
-    // pulsanti in alto: i posti piu' vicini a me (si aprono nell'app di navigazione scelta)
-    const NEAR_Q = { eni: "distributore Eni", tabacchi: "tabaccheria", pane: "panificio" };
-    function nearUrl(kind, g) {
-      const q = NEAR_Q[kind] || kind;
-      const app = navApp();
-      // senza posizione GPS chiedo "vicino a me": cosi' l'app di mappe usa la posizione del telefono (mai un posto lontano)
-      if (app === "apple") return "https://maps.apple.com/?q=" + encodeURIComponent(g ? q : q + " vicino a me") + (g ? "&sll=" + g.lat + "," + g.lon + "&z=14" : "");
-      if (app === "waze") return "https://waze.com/ul?q=" + encodeURIComponent(q) + (g ? "&ll=" + g.lat + "," + g.lon : "");
-      return g ? "https://www.google.com/maps/search/" + encodeURIComponent(q) + "/@" + g.lat + "," + g.lon + ",15z"
-               : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q + " vicino a me");
-    }
+    // pulsanti in alto: cerco io i posti attorno al corriere (OpenStreetMap), dal piu' vicino
     function freshFix(maxMs) { return lastGpsFix && Date.now() - lastGpsFix.ts < (maxMs || 5 * 60000) ? { lat: lastGpsFix.lat, lon: lastGpsFix.lon } : null; }
-    function nearSearch(kind) {
-      if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
-      if (kind === "pranzo") { lunchFinder(); return; }
-      const go = function () { window.open(nearUrl(kind, freshFix()), "_blank"); };
-      if (!navChosen()) { navAsk(go); return; }
-      go();
-      if (typeof gpsNow === "function") gpsNow(8000);   // aggiorno la posizione per la prossima volta
-    }
     function navToUrl(lat, lon) {
       const app = navApp();
       if (app === "apple") return "https://maps.apple.com/?dirflg=d&daddr=" + lat + "," + lon;
       if (app === "waze") return "https://waze.com/ul?ll=" + lat + "," + lon + "&navigate=yes";
       return "https://www.google.com/maps/dir/?api=1&destination=" + lat + "," + lon + "&travelmode=driving";
     }
-
-    // ---- PRANZO: cerco io i posti attorno al corriere (OpenStreetMap), dal piu' vicino, prima quelli economici ----
     const LUNCH_CHEAP_RE = /mc ?donald|burger king|kfc|subway|autogrill|chef express|sarni|tavola calda|rosticceria|self[ -]?service|mensa|trattoria|osteria|camionist|piadin|kebab|kebap|panin|focacc|pizza al taglio|gastronomi|friggitoria|spaghetteria|pranzo|menu|men[uù] fisso|bar ristorante|bar trattoria|fast ?food|burger|polleria|street food/i;
-    let lunch = { list: [], all: false, pos: null, err: "" };
-    // posti segnati con la stella dal corriere: per lui sono sempre tra gli economici
-    function lunchFavs() { try { return JSON.parse(window.localStorage.getItem("giro_pranzo_fav") || "{}"); } catch (e) { return {}; } }
-    function lunchFavKey(x) { return normKey(x.name) + "@" + x.lat.toFixed(3) + "," + x.lon.toFixed(3); }
-    function lunchFav(i) {
-      const x = lunch.view && lunch.view[i]; if (!x) return;
-      const f = lunchFavs(), k = lunchFavKey(x);
-      if (f[k]) delete f[k]; else f[k] = 1;
-      try { window.localStorage.setItem("giro_pranzo_fav", JSON.stringify(f)); } catch (e) {}
-      lunch.list.forEach(function (y) { y.fav = !!f[lunchFavKey(y)]; });
-      lunchRender();
-    }
     function lunchKind(tg) {
       const n = ((tg.name || "") + " " + (tg.brand || "") + " " + (tg.cuisine || "")).toLowerCase();
-      if (tg.amenity === "fast_food") return { cheap: true, label: /mc ?donald|burger king|kfc|burger/.test(n) ? "🍔 Fast food" : /kebab|kebap/.test(n) ? "🥙 Kebab" : /piadin/.test(n) ? "🫓 Piadineria" : /pizza/.test(n) ? "🍕 Pizza al taglio" : /panin|sandwich/.test(n) ? "🥪 Panini" : "🍔 Fast food" };
-      if (tg.amenity === "food_court") return { cheap: true, label: "🍽 Self-service" };
-      if (/self[ -]?service|mensa/.test(n)) return { cheap: true, label: "🍽 Self-service" };
-      if (/tavola calda|rosticceria|gastronomi|friggitoria/.test(n)) return { cheap: true, label: "🍝 Tavola calda" };
-      if (/trattoria|osteria|camionist|bar trattoria|bar ristorante|menu|pranzo/.test(n)) return { cheap: true, label: "🍝 Trattoria" };
-      if (tg.amenity === "cafe") return { cheap: true, label: "☕ Bar · panini" };
-      if (LUNCH_CHEAP_RE.test(n)) return { cheap: true, label: "🍝 Pranzo veloce" };
-      if (/pizza/.test(n)) return { cheap: true, label: "🍕 Pizzeria" };
-      return { cheap: false, label: "🍴 Ristorante" };
+      if (tg.amenity === "fast_food") return { main: true, label: /mc ?donald|burger king|kfc|burger/.test(n) ? "🍔 Fast food" : /kebab|kebap/.test(n) ? "🥙 Kebab" : /piadin/.test(n) ? "🫓 Piadineria" : /pizza/.test(n) ? "🍕 Pizza al taglio" : /panin|sandwich/.test(n) ? "🥪 Panini" : "🍔 Fast food" };
+      if (tg.amenity === "food_court") return { main: true, label: "🍽 Self-service" };
+      if (/self[ -]?service|mensa/.test(n)) return { main: true, label: "🍽 Self-service" };
+      if (/tavola calda|rosticceria|gastronomi|friggitoria/.test(n)) return { main: true, label: "🍝 Tavola calda" };
+      if (/trattoria|osteria|camionist|bar trattoria|bar ristorante|menu|pranzo/.test(n)) return { main: true, label: "🍝 Trattoria" };
+      if (tg.amenity === "cafe") return { main: true, label: "☕ Bar · panini" };
+      if (LUNCH_CHEAP_RE.test(n)) return { main: true, label: "🍝 Pranzo veloce" };
+      if (/pizza/.test(n)) return { main: true, label: "🍕 Pizzeria" };
+      return { main: false, label: "🍴 Ristorante" };
     }
-    async function lunchFinder() {
-      lunch = { list: [], all: false, pos: null, err: "", loading: true };
-      lunchRender();
+    // cosa cerca ogni pulsante. main = quelli da mostrare per primi (scheda di sinistra)
+    const PLACE_KINDS = {
+      pranzo: { title: "🍝 Pranzo vicino a te", tabs: ["€ Economici", "Tutti"], gq: "ristorante economico", r: [3000, 9000], minMain: 6,
+        q: function (ar) { return "nwr" + ar + '["amenity"~"^(fast_food|restaurant|food_court)$"];nwr' + ar + '["amenity"="cafe"]["cuisine"~"sandwich|panini|piadina|kebab|pizza",i];'; },
+        kind: lunchKind, starTip: "☆ = segna un posto buono ed economico: lo troverai sempre tra gli «Economici»." },
+      eni: { title: "⛽ Distributori vicino a te", tabs: ["Eni", "Tutti i distributori"], gq: "distributore Eni", r: [5000, 15000], minMain: 3,
+        q: function (ar) { return "nwr" + ar + '["amenity"="fuel"];'; },
+        kind: function (tg) {
+          const n = ((tg.brand || "") + " " + (tg.name || "") + " " + (tg.operator || "")).toLowerCase();
+          const eni = /\b(eni|enilive|agip)\b/.test(n);
+          return { main: eni, label: eni ? "⛽ Eni" : "⛽ " + (tg.brand || tg.operator || "Distributore") };
+        }, starTip: "☆ = segna un distributore: lo troverai sempre nella prima scheda." },
+      tabacchi: { title: "🚬 Tabacchi vicino a te", tabs: null, gq: "tabaccheria", r: [2500, 7000], minMain: 4,
+        q: function (ar) { return "nwr" + ar + '["shop"="tobacco"];nwr' + ar + '["shop"~"^(newsagent|kiosk|convenience)$"]["tobacco"="yes"];'; },
+        kind: function () { return { main: true, label: "🚬 Tabaccheria" }; } },
+      pane: { title: "🥖 Panifici vicino a te", tabs: null, gq: "panificio", r: [2500, 7000], minMain: 4,
+        q: function (ar) { return "nwr" + ar + '["shop"="bakery"];'; },
+        kind: function (tg) { return { main: true, label: /pasticc/i.test(tg.name || "") ? "🥐 Panificio · pasticceria" : "🥖 Panificio" }; } }
+    };
+    let place = { kind: "", list: [], all: false, pos: null, err: "" };
+    function placeFavs() { try { return JSON.parse(window.localStorage.getItem("giro_posti_fav") || window.localStorage.getItem("giro_pranzo_fav") || "{}"); } catch (e) { return {}; } }
+    function placeFavKey(x) { return normKey(x.name) + "@" + x.lat.toFixed(3) + "," + x.lon.toFixed(3); }
+    function placeFav(i) {
+      const x = place.view && place.view[i]; if (!x) return;
+      const f = placeFavs(), k = placeFavKey(x);
+      if (f[k]) delete f[k]; else f[k] = 1;
+      try { window.localStorage.setItem("giro_posti_fav", JSON.stringify(f)); } catch (e) {}
+      place.list.forEach(function (y) { y.fav = !!f[placeFavKey(y)]; });
+      placeRender();
+    }
+    function nearSearch(kind) {
+      if (navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
+      placeFinder(kind);
+    }
+    async function placeFinder(kind) {
+      const K = PLACE_KINDS[kind]; if (!K) return;
+      place = { kind: kind, list: [], all: false, pos: null, err: "", loading: true };
+      placeRender();
       let pos = freshFix(2 * 60000);
       if (!pos) { const p = await gpsNow(9000); if (p && p.acc <= 500) pos = { lat: p.lat, lon: p.lon }; }
       if (!pos) pos = freshFix(30 * 60000);
-      if (!pos) { lunch.loading = false; lunch.err = "Non riesco a sapere dove sei: controlla che il GPS sia acceso e che l'app possa usare la posizione."; lunchRender(); return; }
-      lunch.pos = pos;
+      if (place.kind !== kind) return;
+      if (!pos) { place.loading = false; place.err = "Non riesco a sapere dove sei: controlla che il GPS sia acceso e che l'app possa usare la posizione."; placeRender(); return; }
+      place.pos = pos;
       const ask = async function (radius) {
         const ar = "(around:" + radius + "," + pos.lat + "," + pos.lon + ")";
-        const q = "[out:json][timeout:20];(nwr" + ar + '["amenity"~"^(fast_food|restaurant|food_court)$"];nwr' + ar + '["amenity"="cafe"]["cuisine"~"sandwich|panini|piadina|kebab|pizza",i];);out center tags 300;';
-        const j = await overpassHedged(q, 25000);
+        const j = await overpassHedged("[out:json][timeout:20];(" + K.q(ar) + ");out center tags 300;", 25000);
         const seen = {};
         return (j.elements || []).map(function (el) {
           const tg = el.tags || {}; const c = el.center || { lat: el.lat, lon: el.lon };
-          if (!tg.name || c.lat == null) return null;
-          const k = normKey(tg.name); if (seen[k] && distM(seen[k], c) < 80) return null; seen[k] = c;
-          const kd = lunchKind(tg);
-          return { name: tg.name, lat: +c.lat, lon: +c.lon, m: distM(pos, { lat: +c.lat, lon: +c.lon }), cheap: kd.cheap, label: kd.label, hours: tg.opening_hours || "", street: tg["addr:street"] ? tg["addr:street"] + (tg["addr:housenumber"] ? " " + tg["addr:housenumber"] : "") : "" };
+          if (c.lat == null) return null;
+          const name = tg.name || tg.brand || (kind === "tabacchi" ? "Tabaccheria" : kind === "pane" ? "Panificio" : kind === "eni" ? "Distributore" : "");
+          if (!name) return null;
+          const k = normKey(name); if (seen[k] && seen[k].some(function (s) { return distM(s, c) < 80; })) return null;
+          (seen[k] = seen[k] || []).push(c);
+          const kd = K.kind(tg);
+          return { name: name, lat: +c.lat, lon: +c.lon, m: distM(pos, { lat: +c.lat, lon: +c.lon }), main: kd.main, label: kd.label, hours: tg.opening_hours || "",
+            street: tg["addr:street"] ? tg["addr:street"] + (tg["addr:housenumber"] ? " " + tg["addr:housenumber"] : "") : "" };
         }).filter(Boolean).sort(function (a, b) { return a.m - b.m; });
       };
       try {
-        let l = await ask(3000);
-        if (l.filter(function (x) { return x.cheap; }).length < 6) l = await ask(9000);   // pochi qui vicino: allargo
-        const f = lunchFavs();
-        l.forEach(function (y) { y.fav = !!f[lunchFavKey(y)]; });
-        lunch.list = l;
-      } catch (e) { lunch.err = "Rete lenta: non riesco a cercare adesso. Puoi provare con Google Maps qui sotto."; }
-      lunch.loading = false;
-      lunchRender();
+        let l = await ask(K.r[0]);
+        if (l.filter(function (x) { return x.main; }).length < K.minMain) l = await ask(K.r[1]);   // pochi qui vicino: allargo
+        const f = placeFavs();
+        l.forEach(function (y) { y.fav = !!f[placeFavKey(y)]; });
+        place.list = l;
+      } catch (e) { place.err = "Rete lenta: non riesco a cercare adesso. Puoi provare con Google Maps qui sotto."; }
+      if (place.kind !== kind) return;
+      place.loading = false;
+      placeRender();
     }
-    function lunchFmtM(m) { return m < 1000 ? Math.round(m / 10) * 10 + "\u00a0m" : (m / 1000).toFixed(1).replace(".", ",") + "\u00a0km"; }
-    function lunchGo(i, info) {
-      const x = lunch.view && lunch.view[i]; if (!x) return;
-      const url = info ? "https://www.google.com/maps/search/" + encodeURIComponent(x.name) + "/@" + x.lat + "," + x.lon + ",17z" : navToUrl(x.lat, x.lon);
-      if (!info && !navChosen()) { navAsk(function () { window.open(navToUrl(x.lat, x.lon), "_blank"); }); return; }
-      window.open(url, "_blank");
+    function placeFmtM(m) { return m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1).replace(".", ",") + " km"; }
+    function placeGo(i, info) {
+      const x = place.view && place.view[i]; if (!x) return;
+      if (info) { window.open("https://www.google.com/maps/search/" + encodeURIComponent(x.name) + "/@" + x.lat + "," + x.lon + ",17z", "_blank"); return; }
+      if (!navChosen()) { navAsk(function () { window.open(navToUrl(x.lat, x.lon), "_blank"); }); return; }
+      window.open(navToUrl(x.lat, x.lon), "_blank");
     }
-    function lunchToggle() { lunch.all = !lunch.all; lunchRender(); }
-    function lunchRender() {
+    function placeToggle() { place.all = !place.all; placeRender(); }
+    function placeRender() {
+      const K = PLACE_KINDS[place.kind]; if (!K) return;
       // se il corriere ha chiuso la finestra mentre cercavo, non la riapro da sola
-      if (!lunch.loading && lunch.shown && document.getElementById("modalBackdrop").classList.contains("hidden")) return;
-      if (document.getElementById("modalTitle").textContent.indexOf("Pranzo") < 0 && lunch.shown && !lunch.loading) return;
-      lunch.shown = true;
+      if (!place.loading && place.shown === place.kind &&
+          (document.getElementById("modalBackdrop").classList.contains("hidden") || document.getElementById("modalTitle").textContent !== K.title)) return;
+      place.shown = place.kind;
       let h = "";
-      if (lunch.loading) h = '<div style="padding:18px 0;text-align:center;font-weight:800;">📍 Cerco i posti per pranzare vicino a te…</div>';
+      if (place.loading) h = '<div style="padding:18px 0;text-align:center;font-weight:800;">📍 Cerco vicino a te…</div>';
       else {
-        if (lunch.err) h += '<div class="info-msg" style="margin-bottom:10px;">' + escapeHtml(lunch.err) + '</div>';
-        if (lunch.list.length) {
-          const isCheap = function (x) { return x.cheap || x.fav; };
-          const cheapN = lunch.list.filter(isCheap).length;
-          h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">' +
-            '<button type="button" class="btn btn-sm ' + (!lunch.all ? "btn-success" : "btn-ghost") + '" onclick="' + (lunch.all ? "lunchToggle()" : "") + '">€ Economici (' + cheapN + ')</button>' +
-            '<button type="button" class="btn btn-sm ' + (lunch.all ? "btn-success" : "btn-ghost") + '" onclick="' + (!lunch.all ? "lunchToggle()" : "") + '">Tutti (' + lunch.list.length + ')</button></div>';
-          lunch.view = lunch.list.filter(function (x) { return lunch.all || isCheap(x); }).slice(0, 25);
-          if (!lunch.view.length) h += '<div class="sub">Nessun posto economico segnato qui vicino: guarda in «Tutti».</div>';
-          lunch.view.forEach(function (x, i) {
+        if (place.err) h += '<div class="info-msg" style="margin-bottom:10px;">' + escapeHtml(place.err) + '</div>';
+        if (place.list.length) {
+          const isMain = function (x) { return !K.tabs || x.main || x.fav; };
+          const mainN = place.list.filter(isMain).length;
+          if (K.tabs) h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">' +
+            '<button type="button" class="btn btn-sm ' + (!place.all ? "btn-success" : "btn-ghost") + '" onclick="' + (place.all ? "placeToggle()" : "") + '">' + escapeHtml(K.tabs[0]) + ' (' + mainN + ')</button>' +
+            '<button type="button" class="btn btn-sm ' + (place.all ? "btn-success" : "btn-ghost") + '" onclick="' + (!place.all ? "placeToggle()" : "") + '">' + escapeHtml(K.tabs[1]) + ' (' + place.list.length + ')</button></div>';
+          place.view = place.list.filter(function (x) { return place.all || isMain(x); }).slice(0, 25);
+          if (!place.view.length) h += '<div class="sub">Nessuno qui vicino: guarda in «' + escapeHtml(K.tabs ? K.tabs[1] : "") + '».</div>';
+          place.view.forEach(function (x, i) {
             h += '<div style="display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid rgba(255,255,255,.08);">' +
-              '<div style="flex:1;min-width:0;"><div style="font-weight:900;font-size:1.05rem;overflow-wrap:anywhere;">' + (x.fav ? "⭐ " : "") + escapeHtml(x.name) + '</div>' +
-              '<div class="sub" style="margin:2px 0 0;">' + escapeHtml(x.label) + ' · <b style="color:#e2e8f0;">' + lunchFmtM(x.m) + '</b>' + (x.street ? " · " + escapeHtml(x.street) : "") + '</div>' +
+              '<div style="flex:1;min-width:0;"><div class="place-name" style="font-weight:900;font-size:1.05rem;overflow-wrap:anywhere;">' + (x.fav ? "⭐ " : "") + escapeHtml(x.name) + '</div>' +
+              '<div class="sub" style="margin:2px 0 0;">' + escapeHtml(x.label) + ' · <b style="color:#e2e8f0;">' + placeFmtM(x.m) + '</b>' + (x.street ? " · " + escapeHtml(x.street) : "") + '</div>' +
               (x.hours ? '<div class="sub" style="margin:2px 0 0;font-size:.75rem;">🕒 ' + escapeHtml(x.hours) + '</div>' : '') + '</div>' +
-              '<button type="button" class="btn btn-sm btn-ghost" style="min-width:40px;padding-left:6px;padding-right:6px;" onclick="lunchFav(' + i + ')" title="Segna come posto buono ed economico">' + (x.fav ? "★" : "☆") + '</button>' +
-              '<button type="button" class="btn btn-sm btn-ghost" style="min-width:40px;padding-left:6px;padding-right:6px;" onclick="lunchGo(' + i + ',true)" title="Prezzi, orari e recensioni">ℹ</button>' +
-              '<button type="button" class="btn btn-sm btn-success" onclick="lunchGo(' + i + ')">🧭 Vai</button></div>';
+              (K.tabs ? '<button type="button" class="btn btn-sm btn-ghost" style="min-width:40px;padding-left:6px;padding-right:6px;" onclick="placeFav(' + i + ')" title="Segna">' + (x.fav ? "★" : "☆") + '</button>' : '') +
+              '<button type="button" class="btn btn-sm btn-ghost" style="min-width:40px;padding-left:6px;padding-right:6px;" onclick="placeGo(' + i + ',true)" title="Orari e recensioni">ℹ</button>' +
+              '<button type="button" class="btn btn-sm btn-success" onclick="placeGo(' + i + ')">🧭 Vai</button></div>';
           });
-          h += '<div class="sub" style="margin:10px 0 0;">Distanze in linea d\'aria. ℹ = prezzi, orari e recensioni. ☆ = segna un posto buono ed economico: lo troverai sempre tra gli «Economici».</div>';
-        } else if (!lunch.err) h += '<div class="sub">Non ho trovato posti qui vicino.</div>';
+          h += '<div class="sub" style="margin:10px 0 0;">Dal più vicino (distanze in linea d\'aria). ℹ = orari e recensioni su Google Maps.' + (K.starTip ? " " + K.starTip : "") + '</div>';
+        } else if (!place.err) h += '<div class="sub">Non ho trovato niente qui vicino.</div>';
       }
-      const pos = lunch.pos || freshFix(30 * 60000);
-      const gUrl = pos ? "https://www.google.com/maps/search/" + encodeURIComponent("ristorante economico") + "/@" + pos.lat + "," + pos.lon + ",15z" : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("ristorante economico vicino a me");
-      showModal("🍝 Pranzo vicino a te", h, [
+      const pos = place.pos || freshFix(30 * 60000);
+      const gUrl = pos ? "https://www.google.com/maps/search/" + encodeURIComponent(K.gq) + "/@" + pos.lat + "," + pos.lon + ",15z" : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(K.gq + " vicino a me");
+      showModal(K.title, h, [
         { label: "Cerca su Google Maps", cls: "btn-ghost", onClick: function () { window.open(gUrl, "_blank"); } },
         { label: "Chiudi", cls: "btn-primary" }
       ]);

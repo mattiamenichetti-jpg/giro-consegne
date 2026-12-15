@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-11-0500">
+  <meta name="app-version" content="2026-12-15-0510">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -625,7 +625,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-11-0500";
+    var APP_VER = "2026-12-15-0510";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1339,28 +1339,105 @@
       return { approx: !best.hn, lat: +c[1], lon: +c[0], road: best.road, city: best.p.city || best.p.town || best.p.village || "", places: [best.p.city, best.p.town, best.p.village, best.p.county].filter(Boolean), postcode: best.p.postcode || "" };
     }
 
-    // terza riserva: gli indirizzi (via + civico) direttamente dai dati di OpenStreetMap
+    // civico come numero + lettera/barra (es. "12", "12/A", "12 bis")
+    function civParse(c) {
+      const m = /^\s*(\d+)\s*(.*)$/.exec(String(c || ""));
+      return m ? { n: +m[1], rest: normKey(m[2]) } : null;
+    }
+
+    // OpenStreetMap: tutti i civici della via in quel comune. Civico esatto, oppure STIMATO tra i due civici vicini
     async function overpassGeocode(s) {
       if (!s.street || !s.city) return null;
       const esc = function (t) { return String(t).replace(/[\\"]/g, ""); };
       const rx = esc(s.street).replace(/[.*+?^${}()|[\]]/g, "\\\\$&");
-      const q = '[out:json][timeout:25];area["boundary"="administrative"]["admin_level"="8"]["name"~"^' + esc(s.city) + '$",i]->.a;(' +
-        (s.civic ? 'nwr(area.a)["addr:street"~"^' + rx + '$",i]["addr:housenumber"="' + esc(s.civic) + '"];' : '') +
-        'way(area.a)["highway"]["name"~"^' + rx + '$",i];);out center 3;';
+      const q = '[out:json][timeout:20];area["boundary"="administrative"]["admin_level"="8"]["name"~"^' + esc(s.city) + '$",i]->.a;(' +
+        'nwr(area.a)["addr:street"~"^' + rx + '$",i]["addr:housenumber"];' +
+        'way(area.a)["highway"]["name"~"^' + rx + '$",i];);out center;';
       for (let i = 0; i < OVERPASS.length; i++) {
+        let j = null;
         try {
-          const r = await fetch(OVERPASS[i], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-          if (!r.ok) throw new Error("HTTP " + r.status);
-          const j = await r.json();
-          const els = (j.elements || []).filter(function (e) { return e.center || (e.lat != null && e.lon != null); });
-          if (!els.length) return null;
-          const hn = els.filter(function (e) { return e.tags && e.tags["addr:housenumber"]; })[0];
-          const e = hn || els[0];
-          const c = e.center || { lat: e.lat, lon: e.lon };
-          return { approx: !hn, lat: +c.lat, lon: +c.lon, road: s.street, city: s.city, places: [s.city], postcode: "" };
-        } catch (e) { /* provo il prossimo */ }
+          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+          const tm = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : null;
+          try {
+            const r = await fetch(OVERPASS[i], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctrl ? ctrl.signal : undefined });
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            j = await r.json();
+          } finally { if (tm) clearTimeout(tm); }
+        } catch (e) { continue; }   // provo il prossimo server
+        const pt = function (e) { const c = e.center || { lat: e.lat, lon: e.lon }; return { lat: +c.lat, lon: +c.lon }; };
+        const els = (j.elements || []).filter(function (e) { return e.center || (e.lat != null && e.lon != null); });
+        if (!els.length) return null;
+        const road = els.filter(function (e) { return !(e.tags && e.tags["addr:housenumber"]); })[0];
+        const base = { road: s.street, city: s.city, places: [s.city], postcode: "" };
+        const houses = els.filter(function (e) { return e.tags && e.tags["addr:housenumber"]; });
+        const want = civParse(s.civic);
+        if (s.civic) {
+          const ex = houses.filter(function (e) { return normKey(e.tags["addr:housenumber"]) === normKey(s.civic); })[0];
+          if (ex) return Object.assign({ approx: false }, base, pt(ex));
+          const same = want ? houses.filter(function (e) { const h = civParse(e.tags["addr:housenumber"]); return h && h.n === want.n; })[0] : null;   // es. c'e' solo "20/A" per "20": e' li' accanto
+          if (same) return Object.assign({ approx: false, interp: true }, base, pt(same));
+        }
+        if (want && houses.length >= 2) {
+          // civici vicini: stesso lato (pari/dispari) se possibile, uno sotto e uno sopra
+          const nums = houses.map(function (e) { const h = civParse(e.tags["addr:housenumber"]); return h ? { n: h.n, p: pt(e) } : null; }).filter(Boolean);
+          const pick = function (list) {
+            let lo = null, hi = null;
+            list.forEach(function (h) {
+              if (h.n < want.n && (!lo || h.n > lo.n)) lo = h;
+              if (h.n > want.n && (!hi || h.n < hi.n)) hi = h;
+            });
+            return lo && hi && hi.n - lo.n <= 40 && distM(lo.p, hi.p) <= 400 ? [lo, hi] : null;
+          };
+          const pair = pick(nums.filter(function (h) { return h.n % 2 === want.n % 2; })) || pick(nums);
+          if (pair) {
+            const f = (want.n - pair[0].n) / (pair[1].n - pair[0].n);
+            return Object.assign({ approx: false, interp: true }, base, {
+              lat: pair[0].p.lat + (pair[1].p.lat - pair[0].p.lat) * f,
+              lon: pair[0].p.lon + (pair[1].p.lon - pair[0].p.lon) * f
+            });
+          }
+        }
+        const e = road || houses[0];
+        return Object.assign({ approx: true }, base, pt(e));
       }
       return null;
+    }
+
+    // Google (facoltativo): la fonte piu' precisa per i civici italiani. Usata SOLO quando OpenStreetMap non ha il civico.
+    // Per attivarla incolla qui la chiave "Geocoding API" (limitata al tuo sito e con tetto giornaliero nella console Google).
+    var GOOGLE_GEO_KEY = "";
+    var GOOGLE_DAY_MAX = 300;   // massimo richieste al giorno da questo telefono (sicurezza in piu' sui costi)
+    function googleKey() {
+      try { return (window.localStorage.getItem("giro_gkey") || GOOGLE_GEO_KEY || "").trim(); } catch (e) { return GOOGLE_GEO_KEY; }
+    }
+    function googleBudget() {
+      const d = dayKey(Date.now());
+      let u = null;
+      try { u = JSON.parse(window.localStorage.getItem("giro_gused") || "null"); } catch (e) {}
+      if (!u || u.d !== d) u = { d: d, n: 0 };
+      if (u.n >= GOOGLE_DAY_MAX) return false;
+      u.n++;
+      try { window.localStorage.setItem("giro_gused", JSON.stringify(u)); } catch (e) {}
+      return true;
+    }
+    async function googleGeocode(s) {
+      const key = googleKey();
+      if (!key || !s.street || !s.civic) return null;
+      if (!googleBudget()) return null;
+      const addr = s.street + " " + s.civic + ", " + (s.cap ? s.cap + " " : "") + (s.city || "") + ", Italia";
+      const url = "https://maps.googleapis.com/maps/api/geocode/json?language=it&region=it&components=country:IT&address=" + encodeURIComponent(addr) + "&key=" + encodeURIComponent(key);
+      const j = await fetchJson(url, 9000);
+      const r0 = j && j.status === "OK" && j.results && j.results[0];
+      if (!r0) return null;
+      const comp = function (type) { const c = (r0.address_components || []).filter(function (x) { return x.types.indexOf(type) >= 0; })[0]; return c ? c.long_name : ""; };
+      const road = comp("route"), hn = comp("street_number");
+      if (!road || simText(s.street, road) < 0.6) return null;
+      const lt = r0.geometry.location_type;
+      const exact = !!hn && (lt === "ROOFTOP" || lt === "RANGE_INTERPOLATED") && !r0.partial_match;
+      const city = comp("locality") || comp("administrative_area_level_3");
+      return { approx: !exact, lat: +r0.geometry.location.lat, lon: +r0.geometry.location.lng, road: road, city: city,
+        places: [city, comp("administrative_area_level_3"), comp("sublocality"), comp("administrative_area_level_2")].filter(Boolean),
+        postcode: comp("postal_code"), src: "google" };
     }
 
     // prima ricerca: Photon e Nominatim insieme, vince il primo risultato buono (preferisco quello col civico esatto)
@@ -1381,6 +1458,11 @@
         });
       });
     }
+    // il migliore tra piu' risultati: civico esatto > civico stimato tra i vicini > solo via
+    function geoBetter(a, b) {
+      const sc = function (r) { return !r ? 0 : !r.approx && !r.interp ? 3 : !r.approx ? 2 : 1; };
+      return sc(b) > sc(a) ? b : a;
+    }
     async function geocodeText(s) {
       const attempts = [];
       const st = ((s.civic ? s.civic + " " : "") + s.street).trim();
@@ -1398,19 +1480,32 @@
       if (s.street && ref) {
         attempts.push({ q: s.street + (s.civic ? " " + s.civic : "") + ", Italia", viewbox: (ref.lon - 0.5) + "," + (ref.lat + 0.4) + "," + (ref.lon + 0.5) + "," + (ref.lat - 0.4) });
       }
-      let netErr = null, wrongCity = null;
-      try { const rr = await geoRace(s, attempts[0]); if (rr) return rr; } catch (e) {}
-      for (let i = 1; i < attempts.length; i++) {
-        try {
-          const r = await nominatim(attempts[i]);
-          if (r && cityOkFor(s, r)) return r;
-          if (r) wrongCity = r;
-        } catch (e) { netErr = e; }
+      let netErr = null, wrongCity = null, best = null;
+      const ok = function (r) { return r && cityOkFor(s, r) ? r : null; };
+      try { best = await geoRace(s, attempts[0]); } catch (e) {}
+      if (best && !best.approx) return best;
+      // via trovata ma civico no (o niente): cerco il civico preciso, tutte le fonti INSIEME (non una dopo l'altra)
+      const extra = [];
+      if (s.civic) {
+        extra.push(googleGeocode(s).then(ok).catch(function () { return null; }));
+        extra.push(overpassGeocode(s).then(ok).catch(function (e) { netErr = netErr || e; return null; }));
       }
-      try {
-        const r3 = await overpassGeocode(s);
-        if (r3) return r3;
-      } catch (e) { netErr = netErr || e; }
+      if (!best) {
+        extra.push((async function () {
+          for (let i = 1; i < attempts.length; i++) {
+            try {
+              const r = await nominatim(attempts[i]);
+              if (ok(r)) return r;
+              if (r) wrongCity = r;
+            } catch (e) { netErr = e; }
+          }
+          return null;
+        })());
+        if (!s.civic) extra.push(overpassGeocode(s).then(ok).catch(function (e) { netErr = netErr || e; return null; }));
+      }
+      const rs = await Promise.all(extra);
+      rs.forEach(function (r) { best = geoBetter(best, r); });
+      if (best) return best;
       if (wrongCity && !netErr) return null;   // trovata solo in un'altra citta': meglio "non trovato" che un pin sbagliato
       if (netErr) throw netErr;   // nessuna risposta utile per un problema di rete: riprovo piu' tardi
       return null;
@@ -1430,18 +1525,19 @@
           if (!s.origKeys) s.origKeys = posKeysOf(s.street, s.civic, s.city);
           const pf = posLookup(s);
           if (pf) {   // indirizzo gia' corretto in passato: uso la posizione salvata
-            s.lat = pf.lat; s.lon = pf.lon; s.geo = "ok"; s.geoApprox = false; s.geoManual = true; s.geoFromMemory = true; s.geoSrc = pf.src; s.geoBy = pf.by || ""; s.geoTs = pf.ts; s.geoLog = pf.log || [];
+            s.lat = pf.lat; s.lon = pf.lon; s.geo = "ok"; s.geoApprox = false; s.geoInterp = false; s.geoManual = true; s.geoFromMemory = true; s.geoSrc = pf.src; s.geoBy = pf.by || ""; s.geoTs = pf.ts; s.geoLog = pf.log || [];
             fromMem++; histRecord(s); saveState(); renderAll(); continue;
           }
           const key = geoKey(s);
           if (geoCache[key] && !cityOkFor(s, geoCache[key])) delete geoCache[key];
+          if (geoCache[key] && geoCache[key].approx && s.civic && !geoCache[key].v2) delete geoCache[key];   // salvata col vecchio metodo (solo via): ricerco il civico
           if (geoCache[key]) {
-            s.lat = geoCache[key].lat; s.lon = geoCache[key].lon; s.geo = "ok"; s.geoApprox = !!geoCache[key].approx; fixFromMap(s, geoCache[key]);
+            s.lat = geoCache[key].lat; s.lon = geoCache[key].lon; s.geo = "ok"; s.geoApprox = !!geoCache[key].approx; s.geoInterp = !!geoCache[key].interp; fixFromMap(s, geoCache[key]);
           } else {
             let r = null;
             try { r = await geocodeText(s); }
             catch (e) { showToast("Posizione indirizzi: rete assente, riprovo più tardi"); s._gw = false; stopAll = true; break; }
-            if (r) { s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; s.geoApprox = !!r.approx; geoCache[key] = r; saveGeoCache(); fixFromMap(s, r); }
+            if (r) { r.v2 = true; s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; s.geoApprox = !!r.approx; s.geoInterp = !!r.interp; geoCache[key] = r; saveGeoCache(); fixFromMap(s, r); }
             else { s.geo = "fail"; }
           }
           s._gw = false;
@@ -1925,6 +2021,7 @@
       if (s.status === "todo" && s.geoManual) geo += '<button type="button" class="stop-fixed" onclick="fixInfo(' + s.id + ')">✏ Indirizzo modificato' + (s.geoBy ? ' da <b>' + escapeHtml(s.geoBy) + '</b>' : '') + ' ⓘ</button>';
       if (s.status === "todo") geo += '<button type="button" class="stop-wrong' + (s.geoDoubt || s.geo === "fail" ? ' prob' : '') + '" onclick="wrongAddress(' + s.id + ')">📍 Indirizzo errato?</button>';
       if (s.status === "todo" && s.geo === "ok" && s.geoDoubt) geo += '<div class="stop-geo">⚠ Molto lontana dalle altre consegne: controlla l\'indirizzo (✎)</div>';
+      else if (s.status === "todo" && s.geo === "ok" && s.geoInterp && !s.geoManual && s.civic) geo += '<div class="stop-visit" style="color:#94a3b8;font-weight:600;">≈ civico stimato dai numeri vicini</div>';
       else if (s.status === "todo" && s.geo === "ok" && s.geoApprox && s.civic) geo += '<div class="stop-visit" style="color:#94a3b8;font-weight:600;">≈ posizione approssimata (civico non trovato sulla mappa)</div>';
       let h = '<div class="' + cls + '">';
       h += '<div class="stop-top">';
@@ -2088,8 +2185,25 @@
       histRecord(s);
       saveState(); renderAll();
       if (status !== "todo" && typeof trackFix === "function") trackFix(s, true);
+      if (status === "done") learnFromDelivery(s);
       checkFinished();
       if (status === "done" && typeof floorAfterDone === "function") floorAfterDone(s);
+    }
+
+    // consegna fatta: se la posizione dell'indirizzo era solo approssimata, imparo quella vera dal GPS del corriere
+    // (salvata e condivisa con tutti i corrieri: la prossima volta il pin e' sul portone giusto)
+    async function learnFromDelivery(s) {
+      try {
+        if (!s.civic || s.geoManual || typeof gpsNow !== "function") return;
+        if (s.geo === "ok" && !s.geoApprox && !s.geoInterp) return;   // civico gia' esatto: non tocco
+        const p = await gpsNow(10000);
+        if (!p || !(p.acc <= 35)) return;   // GPS poco preciso: non imparo nulla
+        const pt = { lat: p.lat, lon: p.lon };
+        if (s.geo === "ok" && s.lat != null) {
+          if (distM(pt, { lat: s.lat, lon: s.lon }) > 400) return;   // troppo lontano dal pin: forse ha segnato da un'altra parte
+        } else if (!(state.stops || []).some(function (x) { return x !== s && x.lat != null && x.geo === "ok" && distM(pt, { lat: x.lat, lon: x.lon }) < 8000; })) return;
+        posStore(s, pt.lat, pt.lon, "consegna", state.settings.courier || "");
+      } catch (e) {}
     }
 
     // "Confermi?" prima di chiudere una consegna
@@ -2233,7 +2347,7 @@
           if (err) { showToast(err); return; }
           const changed = addressChanged(s, c);
           applyCardToStop(s, c);
-          if (changed) { s.geo = "pending"; s.lat = null; s.lon = null; s.rank = null; s.eta = null; state.opt = null; s.geoManual = false; s.geoFromMemory = false; s.origKeys = null; }
+          if (changed) { s.geo = "pending"; s.lat = null; s.lon = null; s.rank = null; s.eta = null; state.opt = null; s.geoManual = false; s.geoFromMemory = false; s.geoInterp = false; s.origKeys = null; }
           saveState(); renderAll(); if (changed) geocodeAll(); } }
       ]);
     }
@@ -3590,7 +3704,7 @@
     function fixInfo(id) {
       const s = findStop(id); if (!s) return;
       const log = (s.geoLog || []).slice().reverse();
-      const srcT = function (x) { return x === "gps" ? "con il GPS" : x === "mappa" ? "sulla mappa" : ""; };
+      const srcT = function (x) { return x === "gps" ? "con il GPS" : x === "mappa" ? "sulla mappa" : x === "consegna" ? "imparata dal GPS alla consegna" : ""; };
       let h = '<div style="font-size:1.05rem;font-weight:900;">' + escapeHtml((s.street + " " + (s.civic || "")).trim()) + '</div>';
       if (!log.length) h += '<div class="sub">Posizione corretta a mano' + (s.geoSrc ? " " + srcT(s.geoSrc) : "") + '.</div>';
       else {
@@ -3611,7 +3725,7 @@
     }
 
     function setPos(s, lat, lon, src) {
-      s.lat = lat; s.lon = lon; s.geo = "ok"; s.geoApprox = false; s.geoDoubt = false;
+      s.lat = lat; s.lon = lon; s.geo = "ok"; s.geoApprox = false; s.geoDoubt = false; s.geoInterp = false;
       s.geoManual = true; s.geoFromMemory = false; s.geoSrc = src;
       if (!s.origKeys) s.origKeys = posKeysOf(s.street, s.civic, s.city);
       const rec = posStore(s, lat, lon, src, state.settings.courier || "");

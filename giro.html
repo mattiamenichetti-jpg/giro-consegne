@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-15-0520">
+  <meta name="app-version" content="2026-12-15-0530">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -625,7 +625,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-15-0520";
+    var APP_VER = "2026-12-15-0530";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1316,9 +1316,9 @@
     async function photonGeocode(s) {
       const text = [s.street, s.civic, s.cap, s.city].filter(Boolean).join(" ");
       if (!text) return null;
-      const ref = (state.settings && (state.settings.lastStart || state.settings.depot)) || null;
+      const ref = searchAnchor();
       let url = "https://photon.komoot.io/api/?limit=8&lang=it&q=" + encodeURIComponent(text);
-      if (ref) url += "&lat=" + ref.lat + "&lon=" + ref.lon;
+      if (ref) url += "&lat=" + ref.lat + "&lon=" + ref.lon + "&zoom=12&location_bias_scale=0.1";
       const j = await fetchJson(url, 9000);
       let best = null, bs = -1;
       ((j && j.features) || []).forEach(function (f) {
@@ -1476,7 +1476,7 @@
         attempts.push({ q: fullAddress(s) + ", Italia" });
       }
       // senza citta' (o citta' sbagliata): cerco nei dintorni della zona di lavoro
-      const ref = state.settings && (state.settings.lastStart || state.settings.depot);
+      const ref = searchAnchor();
       if (s.street && ref) {
         attempts.push({ q: s.street + (s.civic ? " " + s.civic : "") + ", Italia", viewbox: (ref.lon - 0.5) + "," + (ref.lat + 0.4) + "," + (ref.lon + 0.5) + "," + (ref.lat - 0.4) });
       }
@@ -4897,7 +4897,7 @@
       return new Promise(function (res) {
         if (!navigator.geolocation) { res(null); return; }
         navigator.geolocation.getCurrentPosition(
-          function (p) { res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }); },
+          function (p) { if (p.coords.accuracy <= 200) lastGpsFix = { lat: p.coords.latitude, lon: p.coords.longitude, ts: Date.now() }; res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }); },
           function () { res(null); },
           { enableHighAccuracy: true, maximumAge: 3000, timeout: timeoutMs || 8000 }
         );
@@ -5013,10 +5013,10 @@
       const m = /^f(\d+)_street$/.exec(input.id);
       const cityEl = document.getElementById("f" + m[1] + "_city"), civEl = document.getElementById("f" + m[1] + "_civic");
       const city = (cityEl && cityEl.value) || state.settings.defaultCity || "";
-      const ref = state.settings.lastStart || (state.settings.depot ? { lat: state.settings.depot.lat, lon: state.settings.depot.lon } : null);
+      const ref = searchAnchor();
       const text = [q, civEl && civEl.value, city].filter(Boolean).join(" ");
       let url = "https://photon.komoot.io/api/?limit=8&q=" + encodeURIComponent(text);
-      if (ref) url += "&lat=" + ref.lat + "&lon=" + ref.lon;
+      if (ref) url += "&lat=" + ref.lat + "&lon=" + ref.lon + "&zoom=12&location_bias_scale=0.1";
       if (sugCtl) sugCtl.abort();
       sugCtl = new AbortController();
       const to = setTimeout(function () { sugCtl.abort(); }, 5000);
@@ -5598,6 +5598,77 @@
       Object.keys(db.d).concat(db.list || []).forEach(function (c) { if (!seen[c]) { seen[c] = 1; out.push(c); } });
       return out;
     }
+    // ---- dove sono i comuni: per cercare le vie partendo dal punto piu' vicino e allargandosi ----
+    const COMPOS_LS = "giro_comuni_pos";
+    let comPos = null, comPosFetching = false, comCentersMemo = null;
+    function comPosGet() {
+      if (comPos) return comPos;
+      try { comPos = JSON.parse(window.localStorage.getItem(COMPOS_LS) || "null"); } catch (e) { comPos = null; }
+      if (!comPos || !comPos.m) comPos = { ts: 0, m: {} };
+      return comPos;
+    }
+    function comPosSave() { try { window.localStorage.setItem(COMPOS_LS, JSON.stringify(comPos)); } catch (e) {} comCentersMemo = null; }
+    // centri di tutti i comuni: dall'elenco scaricato, piu' quelli imparati dalle consegne (media delle posizioni)
+    function comCenters() {
+      if (comCentersMemo && Date.now() - comCentersMemo.t < 15000) return comCentersMemo.m;
+      const m = {}, acc = {};
+      const add = function (r) {
+        if (!r || !r.city || r.lat == null || r.lon == null) return;
+        const k = stTokens(r.city).join(" "); const a = acc[k] || (acc[k] = { la: 0, lo: 0, n: 0 });
+        if (a.n < 40) { a.la += +r.lat; a.lo += +r.lon; a.n++; }
+      };
+      (state.stops || []).forEach(add);
+      for (let i = hist.length - 1; i >= 0 && i >= hist.length - 3000; i--) add(hist[i]);
+      Object.keys(acc).forEach(function (k) { m[k] = { lat: acc[k].la / acc[k].n, lon: acc[k].lo / acc[k].n }; });
+      const cp = comPosGet().m;
+      Object.keys(cp).forEach(function (k) { m[stTokens(k).join(" ")] = cp[k]; });
+      comCentersMemo = { t: Date.now(), m: m };
+      return m;
+    }
+    function comuneCenter(name) { return name ? comCenters()[stTokens(name).join(" ")] || null : null; }
+    // una volta sola: il centro di tutti i comuni della Toscana (una richiesta), poi resta sul telefono
+    async function comPosFetch() {
+      const cp = comPosGet();
+      if (Object.keys(cp.m).length > 100 && Date.now() - cp.ts < 120 * 86400000) return;
+      if (comPosFetching || !navigator.onLine) return;
+      comPosFetching = true;
+      try {
+        const q = '[out:json][timeout:60];area(3600041977)->.t;rel(area.t)["boundary"="administrative"]["admin_level"="8"]["name"];out tags center;';
+        const j = await overpassHedged(q, 70000);
+        const m = {};
+        (j.elements || []).forEach(function (el) { if (el.tags && el.tags.name && el.center) m[normKey(el.tags.name)] = { lat: +(+el.center.lat).toFixed(4), lon: +(+el.center.lon).toFixed(4) }; });
+        if (Object.keys(m).length > 100) { comPos = { ts: Date.now(), m: m }; comPosSave(); }
+      } catch (e) {} finally { comPosFetching = false; }
+    }
+    // da dove parte la ricerca: l'ultima consegna aggiunta (o la sua citta'), poi il GPS, poi la partenza / il magazzino
+    let lastGpsFix = null;
+    function searchAnchor() {
+      const st = state.stops || [];
+      let last = null, lastPos = null;
+      st.forEach(function (s) {
+        if (!last || (s.addedAt || 0) > (last.addedAt || 0)) last = s;
+        if (s.lat != null && s.lon != null && s.geo === "ok" && (!lastPos || (s.addedAt || 0) > (lastPos.addedAt || 0))) lastPos = s;
+      });
+      if (last && last.lat != null && last.lon != null && last.geo === "ok") return { lat: +last.lat, lon: +last.lon, city: last.city || "" };
+      if (last && last.city) { const c = comuneCenter(last.city); if (c) return { lat: c.lat, lon: c.lon, city: last.city }; }
+      if (lastPos) return { lat: +lastPos.lat, lon: +lastPos.lon, city: lastPos.city || "" };
+      if (lastGpsFix && Date.now() - lastGpsFix.ts < 30 * 60000) return { lat: lastGpsFix.lat, lon: lastGpsFix.lon, city: "" };
+      const set = state.settings || {};
+      if (set.lastStart && set.lastStart.lat != null) return { lat: set.lastStart.lat, lon: set.lastStart.lon, city: "" };
+      if (set.depot && set.depot.lat != null) return { lat: set.depot.lat, lon: set.depot.lon, city: "" };
+      return null;
+    }
+    // comuni entro "km" dal punto, dal piu' vicino
+    function comuniNear(a, km) {
+      if (!a) return [];
+      const cs = comCenters(), out = [];
+      allComuni().forEach(function (name) {
+        const c = cs[stTokens(name).join(" ")]; if (!c) return;
+        const d = distM(a, c) / 1000; if (d <= km) out.push({ name: name, km: d });
+      });
+      return out.sort(function (x, y) { return x.km - y.km; });
+    }
+
     function streetCount() {
       const db = streetsLoad(); if (!db) return 0;
       let n = 0; Object.keys(db.d).forEach(function (k) { n += db.d[k].length; }); return n;
@@ -5696,6 +5767,7 @@
         e.sig = sigTokens(e.rest);
         e.joined = phon(e.sig.join(""));
         e.bg = stBigrams(e.joined);
+        e.ck = e.comuni.map(function (c) { return stTokens(c).join(" "); });
         return e;
       });
       return streetIdx;
@@ -5745,6 +5817,9 @@
       const out = [];
       const add = function (c) { const k = stTokens(c).join(" "); if (k && out.indexOf(k) < 0) out.push(k); };
       if (cityText) add(cityText);
+      // poi dal punto dell'ultima consegna aggiunta, allargandosi
+      const a = searchAnchor();
+      if (a) { if (a.city) add(a.city); comuniNear(a, 20).forEach(function (x) { add(x.name); }); }
       const cnt = {};
       state.stops.forEach(function (s) { if (s.city) { const k = stTokens(s.city).join(" "); cnt[k] = (cnt[k] || 0) + 1; } });
       Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
@@ -5773,7 +5848,7 @@
       const ctx = streetContext(cityText);
       const dictCity = cityText ? stTokens(cityText).join(" ") : "";
       const scored = [];
-      const inComune = function (e, ck) { return e.comuni.some(function (c) { return stTokens(c).join(" ") === ck; }); };
+      const inComune = function (e, ck) { return (e.ck || []).indexOf(ck) >= 0; };
       // primo passaggio velocissimo (lettere in comune), poi il confronto preciso solo sulle vie candidate:
       // senza questo, cercare in tutta la Toscana bloccava il telefono per molti secondi
       const dset = {}; let dn = 0;
@@ -5797,11 +5872,26 @@
           if (sc >= 0.5) scored.push({ e: cand[i].e, sc: sc });
         }
       };
+      const topSc = function () { return scored.length ? Math.max.apply(null, scored.map(function (x) { return x.sc; })) : 0; };
       // veloce: prima solo la citta' detta (o quelle di oggi); se non basta, tutta la Toscana
       if (dictCity) scan(function (e) { return inComune(e, dictCity); });
       const cityKnown = dictCity && allComuni().some(function (c) { return stTokens(c).join(" ") === dictCity; });
+      const anchor = searchAnchor();
+      let ringHit = false;
+      // citta' non detta: cerco attorno all'ultima consegna aggiunta, poi allargo il raggio (5, 15, 40 km)
+      if (!dictCity && anchor) {
+        const rings = [5, 15, 40];
+        for (let ri = 0; ri < rings.length && !ringHit; ri++) {
+          const near = comuniNear(anchor, rings[ri]); if (!near.length) continue;
+          const nset = {}; near.forEach(function (x) { nset[stTokens(x.name).join(" ")] = 1; });
+          scored.length = 0;
+          scan(function (e) { return (e.ck || []).some(function (k) { return nset[k]; }); });
+          if (topSc() >= 0.9) ringHit = true;
+        }
+        if (!ringHit) scored.length = 0;
+      }
       // se la citta' detta e' nell'elenco, non propongo mai vie di altre citta' (meglio lasciare com'e')
-      if (!cityKnown && (!scored.length || Math.max.apply(null, scored.map(function (x) { return x.sc; })) < 0.82)) {
+      if (!cityKnown && !ringHit && (!scored.length || topSc() < 0.82)) {
         scored.length = 0; scan(null);
       }
       if (!scored.length) return { status: "none", options: [] };
@@ -5811,11 +5901,20 @@
         const inCity = scored.filter(function (x) { return x.e.comuni.some(function (c) { return stTokens(c).join(" ") === dictCity; }); });
         if (inCity.length) pool = inCity;
       }
-      pool.sort(function (a, b) { return b.sc - a.sc || a.e.name.length - b.e.name.length; });
+      // a parita' di somiglianza vince la via piu' vicina all'ultima consegna aggiunta
+      const cent = anchor ? comCenters() : null;
+      const kmOf = function (x) {
+        if (!cent) return 0;
+        if (x._km != null) return x._km;
+        let best = 9999; (x.e.ck || []).forEach(function (k) { const c = cent[k]; if (c) best = Math.min(best, distM(anchor, c) / 1000); });
+        return (x._km = best);
+      };
+      pool.sort(function (a, b) { return Math.round(b.sc * 50) - Math.round(a.sc * 50) || kmOf(a) - kmOf(b) || b.sc - a.sc || a.e.name.length - b.e.name.length; });
       const mk = function (x) {
         // comune: quello detto; altrimenti il primo di contesto dove la via esiste; altrimenti quello unico
         let com = "";
         const cs = x.e.comuni.slice();
+        if (cent) cs.sort(function (p, q) { const cp = cent[stTokens(p).join(" ")], cq = cent[stTokens(q).join(" ")]; return (cp ? distM(anchor, cp) : 9e9) - (cq ? distM(anchor, cq) : 9e9); });
         const norm = function (c) { return stTokens(c).join(" "); };
         for (let i = 0; i < ctx.length && !com; i++) { const f = cs.filter(function (c) { return norm(c) === ctx[i]; })[0]; if (f) com = f; }
         const ambiguousCity = !com && cs.length > 1;
@@ -6028,7 +6127,9 @@
     async function streetLive(q, cityText) {
       if (!navigator.onLine || !q) return [];
       try {
-        const url = "https://photon.komoot.io/api/?limit=10&lang=it&bbox=9.6,42.2,12.4,44.5&q=" + encodeURIComponent(q + (cityText ? " " + cityText : ""));
+        const anc = searchAnchor();
+        const url = "https://photon.komoot.io/api/?limit=10&lang=it&bbox=9.6,42.2,12.4,44.5&q=" + encodeURIComponent(q + (cityText ? " " + cityText : "")) +
+          (anc ? "&lat=" + anc.lat + "&lon=" + anc.lon + "&zoom=12&location_bias_scale=0.1" : "");
         const j = await fetchJson(url, 3500);
         const out = [], seen = {};
         ((j && j.features) || []).forEach(function (f) {
@@ -6065,13 +6166,19 @@
       const qt = stTokens(q).filter(function (w) { return !STREET_TYPE_SET[w] || stTokens(q).length === 1; });
       if (!qt.length) return [];
       let comuni = [];
+      const anc = cityText ? null : searchAnchor();
       if (cityText) comuni = [snapCity(cityText)];
       else {
+        // prima la zona dell'ultima consegna aggiunta (e i comuni vicini), poi quelli di oggi
+        if (anc) { if (anc.city) comuni.push(snapCity(anc.city)); comuniNear(anc, 15).forEach(function (x) { comuni.push(x.name); }); }
         state.stops.forEach(function (st) { if (st.city) comuni.push(snapCity(st.city)); });
         if (state.settings.defaultCity) comuni.push(snapCity(state.settings.defaultCity));
       }
       comuni = comuni.filter(function (c, i) { return db.d[c] && comuni.indexOf(c) === i; });
       if (!comuni.length) comuni = Object.keys(db.d);
+      const cen = anc ? comCenters() : null;
+      const kmC = {};
+      comuni.forEach(function (c) { const p = cen && cen[stTokens(c).join(" ")]; kmC[c] = p ? distM(anc, p) / 1000 : 9999; });
       const out = [];
       comuni.forEach(function (com) {
         (db.d[com] || []).forEach(function (name) {
@@ -6090,7 +6197,7 @@
           if (ok) out.push({ street: name, city: com, sc: sc - name.length / 200 });
         });
       });
-      out.sort(function (a, b) { return b.sc - a.sc; });
+      out.sort(function (a, b) { return Math.round(b.sc) - Math.round(a.sc) || kmC[a.city] - kmC[b.city] || b.sc - a.sc; });
       return out.slice(0, max || 6);
     }
     function streetSuggestBind(inp) {
@@ -6184,6 +6291,7 @@
         db.t = db.t || {}; const now = Date.now();
         Object.keys(j.d).forEach(function (z) { if (!j.d[z] || !j.d[z].length) return; if (!db.d[z] || !db.t[z] || db.t[z] < (j.v || 0) || db.packV !== j.v) { db.d[z] = j.d[z]; db.t[z] = now; } });
         if (j.list && j.list.length) db.list = j.list;
+        if (j.cent && Object.keys(j.cent).length > 100 && Object.keys(comPosGet().m).length < 100) { comPos = { ts: Date.now(), m: j.cent }; comPosSave(); }
         db.zone = streetZones().join(","); db.ts = now; db.packTs = now; db.packV = j.v || 0;
         streetIdx = null; streetsSave(); streetPackOk = true; return true;
       } catch (e) { return false; }
@@ -6196,6 +6304,7 @@
       if (!db || n < 50) { showModal("Elenco vie incompleto", "<p>Sul telefono ci sono solo " + n + " comuni. Aspetta che finisca lo scarico (o premi \"Scarica / aggiorna le vie\" e lascia aperta l'app) e riprova.</p>", [{ label: "OK", cls: "btn-primary" }]); return; }
       const dOk = {}; Object.keys(db.d).forEach(function (k) { if (db.d[k] && db.d[k].length) dOk[k] = db.d[k]; });
       const pack = { v: Date.now(), list: db.list || Object.keys(dOk), d: dOk };
+      if (Object.keys(comPosGet().m).length > 100) pack.cent = comPosGet().m;
       const blob = new Blob([JSON.stringify(pack)], { type: "application/json" });
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "vie.json";
       document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
@@ -6204,7 +6313,7 @@
     // all'avvio: prima il pacchetto pronto; solo se manca scarico dai servizi, in silenzio
     streetsLoad();
     streetsInit();
-    setTimeout(function () { try { streetsInit().then(streetsPackLoad).then(function (ok) { if (!ok) streetsFetch(false, true); }); } catch (e) {} }, 1200);
+    setTimeout(function () { try { streetsInit().then(streetsPackLoad).then(function (ok) { if (!ok) streetsFetch(false, true); }).then(function () { setTimeout(comPosFetch, 8000); }); } catch (e) {} }, 1200);
     window.addEventListener("online", function () { try { streetsPackLoad().then(function (ok) { if (!ok) streetsFetch(false, true); }); } catch (e) {} });
     // ==========================================
     // PROFILO DEL CORRIERE: consegne, scale (piani fatti a piedi), km

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-15-0580">
+  <meta name="app-version" content="2026-12-15-0590">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -635,7 +635,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-15-0580";
+    var APP_VER = "2026-12-15-0590";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1327,7 +1327,7 @@
       const text = [s.street, s.civic, s.cap, s.city].filter(Boolean).join(" ");
       if (!text) return null;
       const ref = searchAnchor();
-      let url = "https://photon.komoot.io/api/?limit=8&lang=it&q=" + encodeURIComponent(text);
+      let url = "https://photon.komoot.io/api/?limit=8&q=" + encodeURIComponent(text);
       if (ref) url += "&lat=" + ref.lat + "&lon=" + ref.lon + "&zoom=12&location_bias_scale=0.1";
       const j = await fetchJson(url, 9000);
       let best = null, bs = -1;
@@ -2326,8 +2326,8 @@
         "nwr" + ar(5000) + '["shop"~"^(tobacco|bakery)$"];' +
         "nwr" + ar(5000) + '["shop"~"^(newsagent|kiosk|convenience)$"]["tobacco"="yes"];' +
         ");out center tags;";
-      const save = function (el, src) {
-        placeCache = { pos: { lat: pos.lat, lon: pos.lon }, ts: Date.now(), el: el, src: src };
+      const save = function (el, src, failed) {
+        placeCache = { pos: { lat: pos.lat, lon: pos.lon }, ts: Date.now(), el: el, src: src, failed: failed || [] };
         try { window.localStorage.setItem(PLACES_LS, JSON.stringify(placeCache)); } catch (e) {}
         return placeCache;
       };
@@ -2347,45 +2347,60 @@
         let done = false, fails = 0;
         const fail = function () { if (++fails >= 2 && !done) reject(new Error("rete")); };
         ovP.then(function (el) { const c = save(el, "ov"); if (!done) { done = true; resolve(c); } else if (place.kind && !place.loading) { try { place.list.length && placeRefresh(); } catch (e) {} } }).catch(fail);
-        phP.then(function (el) { if (done) return; done = true; resolve(save(el, "ph")); }).catch(fail);
+        phP.then(function (r) { if (done) return; done = true; resolve(save(r.el, "ph", r.failed)); }).catch(fail);
       }).finally(function () { placeFetchP = null; });
       return placeFetchP;
     }
     // seconda fonte: Photon (lo stesso servizio dei suggerimenti delle vie), i posti piu' vicini per ogni tipo
-    function photonPlaces(pos) {
-      const base = "https://photon.komoot.io/reverse?lang=it&limit=50&lat=" + pos.lat.toFixed(5) + "&lon=" + pos.lon.toFixed(5);
-      const reqs = [
-        base + "&radius=12&osm_tag=amenity:fuel",
-        "https://photon.komoot.io/api/?q=eni&limit=20&lang=it&osm_tag=amenity:fuel&lat=" + pos.lat.toFixed(5) + "&lon=" + pos.lon.toFixed(5) + "&zoom=12&location_bias_scale=0",
-        base + "&radius=5&osm_tag=shop:tobacco",
-        base + "&radius=5&osm_tag=shop:bakery",
-        base + "&radius=5&osm_tag=amenity:fast_food",
-        base + "&radius=5&osm_tag=amenity:restaurant&osm_tag=amenity:food_court"
+    // ATTENZIONE: Photon rifiuta "lang=it" (errore 400): non aggiungerlo agli indirizzi di Photon
+    function photonReqs(pos, only) {
+      const ll = "&lat=" + pos.lat.toFixed(5) + "&lon=" + pos.lon.toFixed(5);
+      const rev = "https://photon.komoot.io/reverse?limit=50" + ll;
+      const near = "&limit=25" + ll + "&zoom=14&location_bias_scale=0";
+      const all = [
+        { k: "eni", u: rev + "&radius=12&osm_tag=amenity:fuel" },
+        { k: "eni", u: "https://photon.komoot.io/api/?q=eni&limit=20&osm_tag=amenity:fuel" + ll + "&zoom=12&location_bias_scale=0" },
+        { k: "tabacchi", u: rev + "&radius=5&osm_tag=shop:tobacco" },
+        { k: "tabacchi", u: "https://photon.komoot.io/api/?q=tabacchi&osm_tag=shop:tobacco" + near },
+        { k: "pane", u: rev + "&radius=5&osm_tag=shop:bakery" },
+        { k: "pane", u: "https://photon.komoot.io/api/?q=forno&osm_tag=shop:bakery" + near },
+        { k: "pranzo", u: rev + "&radius=5&osm_tag=amenity:fast_food" },
+        { k: "pranzo", u: rev + "&radius=5&osm_tag=amenity:restaurant&osm_tag=amenity:food_court" },
+        { k: "pranzo", u: "https://photon.komoot.io/api/?q=trattoria&osm_tag=amenity:restaurant" + near }
       ];
-      // in piu': ricerca per nome vicino a me (terza strada, se la ricerca "attorno" non risponde bene)
-      const near = "&limit=25&lang=it&lat=" + pos.lat.toFixed(5) + "&lon=" + pos.lon.toFixed(5) + "&zoom=14&location_bias_scale=0";
-      [["tabacchi", "shop:tobacco"], ["forno", "shop:bakery"], ["panificio", "shop:bakery"], ["trattoria", "amenity:restaurant"], ["rosticceria", "amenity:restaurant"],
-       ["pizzeria", "amenity:restaurant"], ["mcdonald", "amenity:fast_food"], ["kebab", "amenity:fast_food"], ["distributore", "amenity:fuel"]].forEach(function (x) {
-        reqs.push("https://photon.komoot.io/api/?q=" + encodeURIComponent(x[0]) + "&osm_tag=" + x[1] + near);
-      });
-      return Promise.all(reqs.map(function (u) { return fetchJson(u, 8000).catch(function () { return null; }); })).then(function (rs) {
-        const el = [], seen = {};
-        rs.forEach(function (j) {
-          ((j && j.features) || []).forEach(function (f) {
-            const p = f.properties || {}, c = f.geometry && f.geometry.coordinates; if (!c) return;
-            const id = (p.osm_type || "") + (p.osm_id || ""); if (seen[id]) return; seen[id] = 1;
-            const k = {}; if (p.osm_key === "amenity" || p.osm_key === "shop") k[p.osm_key] = p.osm_value; else return;
-            if (p.name) k.name = p.name;
-            if (p.street) k["addr:street"] = p.street;
-            if (p.housenumber) k["addr:housenumber"] = p.housenumber;
-            const ex = p.extra || {};
-            ["brand", "operator", "cuisine", "opening_hours", "tobacco"].forEach(function (x) { if (ex[x]) k[x] = ex[x]; });
-            el.push({ lat: +(+c[1]).toFixed(5), lon: +(+c[0]).toFixed(5), t: k });
-          });
+      return only ? all.filter(function (r) { return r.k === only; }) : all;
+    }
+    // poche richieste alla volta (tante insieme vengono interrotte) e un secondo tentativo per quelle fallite
+    async function photonPlaces(pos, only) {
+      const reqs = photonReqs(pos, only), res = new Array(reqs.length);
+      let next = 0;
+      const worker = async function () {
+        while (next < reqs.length) {
+          const i = next++;
+          for (let tr = 0; tr < 2 && !res[i]; tr++) {
+            try { res[i] = await fetchJson(reqs[i].u, 8000); } catch (e) { if (tr === 0) await sleep(500); }
+          }
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      const el = [], seen = {}, okKinds = {};
+      res.forEach(function (j, i) {
+        if (j) okKinds[reqs[i].k] = 1;
+        ((j && j.features) || []).forEach(function (f) {
+          const p = f.properties || {}, c = f.geometry && f.geometry.coordinates; if (!c) return;
+          const id = (p.osm_type || "") + (p.osm_id || ""); if (seen[id]) return; seen[id] = 1;
+          const k = {}; if (p.osm_key === "amenity" || p.osm_key === "shop") k[p.osm_key] = p.osm_value; else return;
+          if (p.name) k.name = p.name;
+          if (p.street) k["addr:street"] = p.street;
+          if (p.housenumber) k["addr:housenumber"] = p.housenumber;
+          const ex = p.extra || {};
+          ["brand", "operator", "cuisine", "opening_hours", "tobacco"].forEach(function (x) { if (ex[x]) k[x] = ex[x]; });
+          el.push({ lat: +(+c[1]).toFixed(5), lon: +(+c[0]).toFixed(5), t: k });
         });
-        if (!el.length) throw new Error("vuoto");
-        return el;
       });
+      const failed = Object.keys(PLACE_KINDS).filter(function (k) { return (!only || only === k) && !okKinds[k]; });
+      if (!el.length) throw new Error("vuoto");
+      return { el: el, failed: failed };
     }
     function placeRefresh() {
       const kind = place.kind; if (!kind || !place.pos || !placeCache) return;
@@ -2438,7 +2453,21 @@
         place.pos = p; place.list = placeList(kind, p);
         place.list.forEach(function (y) { y.fav = !!f[placeFavKey(y)]; });
       };
+      // un tipo che non era arrivato (richiesta interrotta): lo cerco adesso, solo quello
+      const fillMissing = async function (p) {
+        if (!placeCache || !placeCache.failed || placeCache.failed.indexOf(kind) < 0) return false;
+        try {
+          const r = await photonPlaces(placeCache.pos, kind);
+          placeCache.el = placeCache.el.concat(r.el);
+          placeCache.failed = placeCache.failed.filter(function (k) { return k !== kind; }).concat(r.failed);
+          try { window.localStorage.setItem(PLACES_LS, JSON.stringify(placeCache)); } catch (e) {}
+          return true;
+        } catch (e) { return false; }
+      };
       // lista gia' pronta: la mostro SUBITO
+      if (pos && placeCacheOk(pos, 2500, 3 * 3600000) && placeCache.failed && placeCache.failed.indexOf(kind) >= 0) {
+        placeRender(); await fillMissing(pos); if (place.kind !== kind) return;
+      }
       if (pos && placeCacheOk(pos, 2500, 3 * 3600000)) {
         setList(pos); place.loading = false; placeRender();
         if (!placeCacheOk(pos, 800, 30 * 60000)) placesFetch(pos).then(function () { if (place.kind === kind) { setList(pos); placeRender(); } }).catch(function () {});
@@ -2455,6 +2484,7 @@
           try { await placesFetch(pos); }
           catch (e1) { await sleep(1200); if (place.kind !== kind) return; await placesFetch(pos); }   // un secondo tentativo, da solo
         }
+        await fillMissing(pos);
         setList(pos);
       } catch (e) {
         if (placeCache && placeCache.el && distM(pos, placeCache.pos) < 15000) { setList(pos); place.err = "Le mappe non rispondono: ti mostro i posti dell'ultima ricerca."; }
@@ -2500,14 +2530,18 @@
               '<button type="button" class="btn btn-sm btn-success" onclick="placeGo(' + i + ')">🧭 Vai</button></div>';
           });
           h += '<div class="sub" style="margin:10px 0 0;">Dal più vicino (distanze in linea d\'aria). ℹ = orari e recensioni su Google Maps.' + (K.starTip ? " " + K.starTip : "") + '</div>';
+        } else if (!place.err && placeCache && placeCache.failed && placeCache.failed.indexOf(place.kind) >= 0) {
+          place.retry = true;
+          h += '<div class="info-msg">La mappa non ha risposto per questa ricerca. Premi <b>↻ Riprova</b>.</div>';
         } else if (!place.err) h += '<div class="sub">Non ho trovato niente qui vicino.</div>';
       }
       const pos = place.pos || freshFix(30 * 60000);
       const gUrl = pos ? "https://www.google.com/maps/search/" + encodeURIComponent(K.gq) + "/@" + pos.lat + "," + pos.lon + ",15z" : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(K.gq + " vicino a me");
-      showModal(K.title, h, [
-        { label: "Cerca su Google Maps", cls: "btn-ghost", onClick: function () { window.open(gUrl, "_blank"); } },
-        { label: "Chiudi", cls: "btn-primary" }
-      ]);
+      const acts = [{ label: "Cerca su Google Maps", cls: "btn-ghost", onClick: function () { window.open(gUrl, "_blank"); } }];
+      if (!place.loading && (place.err || place.retry)) { const kk = place.kind; acts.push({ label: "↻ Riprova", cls: "btn-ghost", onClick: function () { placeFinder(kk); } }); }
+      acts.push({ label: "Chiudi", cls: "btn-primary" });
+      place.retry = false;
+      showModal(K.title, h, acts);
     }
 
     function navigateNext() {
@@ -6418,7 +6452,7 @@
       if (!navigator.onLine || !q) return [];
       try {
         const anc = searchAnchor();
-        const url = "https://photon.komoot.io/api/?limit=10&lang=it&bbox=9.6,42.2,12.4,44.5&q=" + encodeURIComponent(q + (cityText ? " " + cityText : "")) +
+        const url = "https://photon.komoot.io/api/?limit=10&bbox=9.6,42.2,12.4,44.5&q=" + encodeURIComponent(q + (cityText ? " " + cityText : "")) +
           (anc ? "&lat=" + anc.lat + "&lon=" + anc.lon + "&zoom=12&location_bias_scale=0.1" : "");
         const j = await fetchJson(url, 3500);
         const out = [], seen = {};

@@ -31,6 +31,10 @@ alter table public.push_stato      enable row level security;
 alter table public.push_config     enable row level security;
 
 -- controllo ogni minuto
+-- il progetto non dà accesso automatico alle tabelle nuove: lo do solo al server
+grant select,insert,update,delete on public.push_config, public.push_iscrizioni, public.push_stato to service_role;
+grant select,update on public.baia_stato to service_role;
+
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 

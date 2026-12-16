@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-15-0590">
+  <meta name="app-version" content="2026-12-16-0600">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -635,7 +635,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-15-0590";
+    var APP_VER = "2026-12-16-0600";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1215,6 +1215,13 @@
       const url0 = a.getAttribute("data-nav");
       navAsk(function () { const st = (state.stops || []).find(function (x) { return String(x.id) === url0; }); if (st) window.open(mapsUrl(st), "_blank"); });
     }, true);
+    // navigatore verso un punto (lat/lon): usato dal pulsante "Portami a fine percorso"
+    function mapsUrlPoint(pt) {
+      const app = navApp(), ll = pt.lat + "," + pt.lon;
+      if (app === "apple") return "https://maps.apple.com/?dirflg=d&daddr=" + encodeURIComponent(ll);
+      if (app === "waze") return "https://waze.com/ul?ll=" + ll + "&navigate=yes";
+      return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(ll) + "&travelmode=driving";
+    }
     function mapsUrl(s) {
       const app = navApp();
       const exact = s.lat != null && s.lon != null && s.geo === "ok" && !s.geoApprox;
@@ -1492,6 +1499,7 @@
       }
       let netErr = null, wrongCity = null, best = null;
       const ok = function (r) { return r && cityOkFor(s, r) ? r : null; };
+      if (looksLikePoi(s)) { try { const pr = await poiGeocode(s); if (pr) return pr; } catch (e) { netErr = e; } }
       try { best = await geoRace(s, attempts[0]); } catch (e) {}
       if (best && !best.approx) return best;
       // via trovata ma civico no (o niente): cerco il civico preciso, tutte le fonti INSIEME (non una dopo l'altra)
@@ -1516,8 +1524,51 @@
       const rs = await Promise.all(extra);
       rs.forEach(function (r) { best = geoBetter(best, r); });
       if (best) return best;
+      if (!looksLikePoi(s)) { try { const pr2 = await poiGeocode(s); if (pr2) return pr2; } catch (e) { netErr = netErr || e; } }
       if (wrongCity && !netErr) return null;   // trovata solo in un'altra citta': meglio "non trovato" che un pin sbagliato
       if (netErr) throw netErr;   // nessuna risposta utile per un problema di rete: riprovo piu' tardi
+      return null;
+    }
+
+    // ATTIVITA' COMMERCIALI e luoghi (centri commerciali, negozi, ospedali...): cerco per nome, non come via
+    const POI_WORDS = /(centro\s+commerciale|c\.?\s?c\.?\s+|ipercoop|supermercat|conad|coop\b|esselunga|carrefour|lidl|eurospin|md\b|pam\b|despar|ospedale|clinica|farmacia|scuola|universit|hotel|albergo|ristorante|bar\b|pizzeria|mercato|magazzino|stazione|aeroporto|porto|parco|campo\s+sportivo|palestra|banca|posta|poste\b|municipio|comune\s+di|caserma|cimitero|chiesa|negozio|outlet|galleria|area\s+industriale|zona\s+industriale|interporto)/i;
+    const POI_CLASSES = { shop: 1, amenity: 1, building: 1, tourism: 1, leisure: 1, office: 1, landuse: 1, healthcare: 1, craft: 1, place: 1, railway: 1, aeroway: 1, man_made: 1, historic: 1 };
+    function looksLikePoi(s) {
+      const st = String(s.street || "");
+      if (!st) return false;
+      if (POI_WORDS.test(st)) return true;
+      return !/^(via|viale|piazza|piazzale|corso|largo|vicolo|strada|str\.?|lungomare|lungarno|borgo|loc\.?|localit|v\.le|p\.zza|p\.le|salita|discesa|traversa|contrada|frazione|fraz\.?|rione|calata|banchina|molo|scali?|passeggiata|sp\s*\d|ss\s*\d)\b/i.test(st) && !s.civic;
+    }
+    function poiTokens(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(function (w) { return w.length > 2 && !/^(del|della|dei|delle|dello|degli|nel|con|per|centro|commerciale|supermercato|negozio)$/.test(w); }); }
+    async function poiGeocode(s) {
+      const name = String(s.street || "").trim();
+      if (!name) return null;
+      const want = poiTokens(name);
+      if (!want.length) return null;
+      const qs = [name + (s.city ? ", " + s.city : "") + ", Italia"];
+      if (s.city) qs.push(name + ", Italia");
+      for (let i = 0; i < qs.length; i++) {
+        let arr = null;
+        try {
+          await nominatimGate();
+          const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&addressdetails=1&countrycodes=it&accept-language=it&q=" + encodeURIComponent(qs[i]);
+          arr = await fetchJson(url, 12000);
+        } catch (e) { throw e; }
+        let best = null, bs = 0;
+        (arr || []).forEach(function (x) {
+          if (!POI_CLASSES[x.category] && !x.name) return;
+          const a = x.address || {};
+          const have = poiTokens((x.name || "") + " " + (x.display_name || "").split(",").slice(0, 2).join(" "));
+          const hit = want.filter(function (w) { return have.some(function (h) { return h === w || simText(h, w) >= 0.8; }); }).length;
+          const sc = hit / want.length;
+          if (sc < 0.6) return;
+          const r = { approx: false, poi: true, poiName: x.name || "", lat: +x.lat, lon: +x.lon, road: a.road || "", city: a.city || a.town || a.village || a.municipality || "",
+            places: [a.city, a.town, a.village, a.municipality, a.hamlet, a.suburb, a.county].filter(Boolean), postcode: a.postcode || "" };
+          if (!cityOkFor(s, r)) return;
+          if (sc > bs) { bs = sc; best = r; }
+        });
+        if (best) return best;
+      }
       return null;
     }
 
@@ -2114,10 +2165,43 @@
       const kp = (typeof kmProgress === "function") ? kmProgress() : null;
       if (kp && kp.km > 0) h += '<div class="sum-line ok">🛣 Fatti ' + kp.km.toFixed(1) + ' km' + (kp.final ? ' · giro finito' : ' finora') + '</div>';
       h += '</div>';
+      // giro completato: pulsante per andare al punto di arrivo
+      if (state.stops.length && !todo.length && done.length + failed.length > 0) {
+        h += '<button type="button" class="btn btn-primary" id="goEndBtn" style="width:100%;margin-top:10px;padding:14px;font-size:1.05rem;" onclick="goToEnd()">🏁 Portami a fine percorso</button>';
+      }
       h += fleetBoxHtml();
       document.getElementById("summaryBox").innerHTML = h;
     }
 
+    async function endHere() {
+      try {
+        showBusy("Prendo la tua posizione…");
+        const p = await getPosition(10000);
+        hideBusy();
+        state.settings.end = "custom";
+        state.settings.endCustom = { label: "La mia posizione (GPS)", lat: p.lat, lon: p.lon };
+        const el = document.getElementById("setEndAddr"); if (el) el.value = "La mia posizione (GPS)";
+        const se = document.getElementById("setEnd"); if (se) se.value = "custom";
+        saveState(); showToast("Punto di arrivo salvato: dove sei adesso");
+      } catch (e) { try { hideBusy(); } catch (x) {} showToast("Non riesco a leggere la posizione: attiva il GPS"); }
+    }
+    function goToEnd() {
+      let ep = null;
+      try { ep = trackEndPoint(); } catch (e) {}
+      const set = state.settings || {};
+      if (!ep && set.end === "last") {
+        const ld = state.stops.filter(function (s) { return s.lat != null && s.lon != null && s.status !== "todo"; }).sort(function (a, b) { return (b.doneAt || 0) - (a.doneAt || 0); })[0];
+        if (ld) ep = { lat: ld.lat, lon: ld.lon };
+      }
+      if (!ep || ep.lat == null) {
+        showToast("Scegli prima il punto di arrivo: Impostazioni → Chiudo il giro");
+        try { openSettings(); } catch (e) {}
+        return;
+      }
+      const go = function () { window.open(mapsUrlPoint(ep), "_blank"); };
+      if (!navChosen()) { navAsk(go); return; }
+      go();
+    }
     // ---- furgoni in diretta: gli altri giri di oggi (consegne fatte / totali, corrieri e furgoni) ----
     let fleetHtml = "", fleetOpen = true, fleetN = 0, fleetBusy = false;
     function fleetBoxHtml() {
@@ -4211,7 +4295,7 @@
           await nominatimGate();
           const qs = Object.keys(params).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
           const r = await fetchJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&addressdetails=1&countrycodes=it&accept-language=it&" + qs, 12000);
-          return (r || []).map(function (x) { const a = x.address || {}; return { lat: +x.lat, lon: +x.lon, approx: x.category === "highway", road: a.road || a.pedestrian || "", city: a.city || a.town || a.village || a.municipality || "", pc: a.postcode || "" }; });
+          return (r || []).map(function (x) { const a = x.address || {}; return { lat: +x.lat, lon: +x.lon, approx: x.category === "highway", road: a.road || a.pedestrian || "", name: (x.category !== "highway" && x.name) ? x.name : "", city: a.city || a.town || a.village || a.municipality || "", pc: a.postcode || "" }; });
         };
         let list = await get({ q: q + ", Italia" });
         if (!list.length && s.street) list = await get({ street: ((s.civic ? s.civic + " " : "") + s.street).trim(), city: s.city || "", postalcode: capT || s.cap || "" });
@@ -4225,7 +4309,7 @@
         pickMap.setView([list[0].lat, list[0].lon], list[0].approx ? 17 : 19);
         let h = "Trovati " + window.__mapRes.length + ": tocca quello giusto, poi sposta il pin se serve e premi Conferma.";
         window.__mapRes.forEach(function (r, n) {
-          const lab = [r.road, r.pc, r.city].filter(Boolean).join(" · ") + (r.approx ? " (civico non preciso)" : "");
+          const lab = [r.name ? "🏬 " + r.name : "", r.road, r.pc, r.city].filter(Boolean).join(" · ") + (r.approx ? " (civico non preciso)" : "");
           h += '<button type="button" class="pill-btn" style="display:block;width:100%;text-align:left;margin-top:6px;' + (n === 0 ? 'border-color:#34d399;' : '') + '" onclick="mapGoto(' + n + ')">' + escapeHtml(lab) + '</button>';
         });
         say(h, true);
@@ -4639,6 +4723,7 @@
         f("App per navigare (🧭)", '<select id="setNavApp">' + (navChosen() ? "" : '<option value="">— da scegliere —</option>') + '<option value="google"' + (navChosen() && navApp() === "google" ? " selected" : "") + '>Google Maps</option>' + (isAppleDevice() ? '<option value="apple"' + (navApp() === "apple" ? " selected" : "") + '>Mappe di Apple</option>' : '') + '<option value="waze"' + (navChosen() && navApp() === "waze" ? " selected" : "") + '>Waze</option></select>') +
         '<details class="more"' + (s.end === "custom" ? " open" : "") + '><summary>Altre impostazioni</summary>' +
         f("Indirizzo di chiusura (solo per \"altro indirizzo\")", '<input type="text" id="setEndAddr" value="' + escapeHtml(s.endCustom ? s.endCustom.label : "") + '" placeholder="Via, civico, città">') +
+        '<button type="button" class="btn btn-ghost" style="width:100%;margin:-4px 0 10px;" onclick="endHere()">📍 Usa la posizione dove sono adesso come punto di arrivo</button>' +
         '<div class="grid-2">' + f("Orario di partenza", timeSelect("setTime", s.startTime || "", "Adesso")) + f("Minuti per consegna", '<input type="number" id="setSvc" min="0" max="30" value="' + (+s.serviceMin || 0) + '">') + '</div>' +
         f("Anticipo consentito (minuti)", '<input type="number" id="setEarlyTol" min="0" max="60" value="' + (s.earlyTol != null ? s.earlyTol : 15) + '">') +
         f("Traffico", '<select id="setTraffic"><option value="1"' + sel("1", String(s.traffic)) + '>Scorrevole</option><option value="1.2"' + sel("1.2", String(s.traffic)) + '>Normale</option><option value="1.4"' + sel("1.4", String(s.traffic)) + '>Intenso</option></select>') +

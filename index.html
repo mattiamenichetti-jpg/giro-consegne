@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-15-0400">
+  <meta name="app-version" content="2026-12-16-0610">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1066,8 +1066,8 @@
       maxAccuracy: 80,   // le posizioni meno precise di così (in metri) vengono ignorate
       pollMs: 8000       // ogni quanto controllare la posizione mentre la pagina è aperta
     };
-    const MAX_BAY_MIN = 90;      // minuti massimi in banchina prima della chiusura automatica
-    const MAX_ARRIVED_MIN = 180; // minuti massimi "arrivato" senza salire prima della chiusura automatica
+    const MAX_BAY_MIN = 180;     // minuti massimi in banchina prima della chiusura automatica
+    const MAX_ARRIVED_MIN = 300; // minuti massimi "arrivato" senza salire prima della chiusura automatica
     const CLIENT_ID = "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
     const DISTINCT_PALETTE = [
@@ -1382,6 +1382,10 @@
     function pushLog(st, driverName, vanId, route, label, ts, timeStr) {
       const id = "log_" + ts + "_" + vanId + "_" + String(label).slice(0, 4);
       if (st.logs.some(function (l) { return l.id === id; })) return;
+      // stesso corriere, stesso passo, subito dopo se stesso (es. un nuovo tocco o un secondo telefono): resta la prima registrazione
+      const base = String(label).split(" — ")[0];
+      const lastMine = st.logs.find(function (l) { return l.driverName === driverName && l.vanId === vanId && l.route === route; });
+      if (lastMine && String(lastMine.label).split(" — ")[0] === base) return;
       st.logs.unshift({ id: id, timeStr: timeStr, ts: ts, driverName: driverName, vanId: vanId, route: route, label: label });
       if (st.logs.length > MAX_LOGS) st.logs.length = MAX_LOGS;
     }
@@ -2571,7 +2575,9 @@
       let prevDay = null;
       const dayCount = {};
       logsAll.forEach(function (l) { const d = logDay(l); dayCount[d] = (dayCount[d] || 0) + 1; });
-      const items = logsAll.slice(0, 500).map(function (l) {
+      // ordine: giorni dal piu' recente; dentro ogni giorno la PRIMA azione in alto e le successive sotto, come sono avvenute
+      const logsOrd = logsAll.slice().sort(function (x, y) { const dx = logDay(x), dy = logDay(y); return dx === dy ? (x.ts || 0) - (y.ts || 0) : (dx < dy ? 1 : -1); });
+      const items = logsOrd.slice(0, 500).map(function (l) {
         let head = "";
         if (isAdminList && logDay(l) !== prevDay) { prevDay = logDay(l); head = '<div class="hl-day"><span>' + escapeHtml(dayLabel(prevDay)) + '</span><em>' + dayCount[prevDay] + ' movimenti</em></div>'; }
         const tm = String(l.timeStr || "").split(":");
@@ -2591,10 +2597,12 @@
           (isAdminList ? '</div>' : '')
         );
       });
-      let html = items.slice(0, SHOW).join("");
-      if (items.length > SHOW) {
-        const n = items.length - SHOW;
-        html += '<details class="adm-more" ' + (histOpen[targetElementId] ? "open" : "") + ' ontoggle="histOpen[\'' + targetElementId + '\']=this.open"><summary>Vedi altri ' + n + ' movimenti</summary>' + items.slice(SHOW).join("") + '</details>';
+      // si vede subito tutta la giornata di oggi (prima azione in alto, ultima in fondo); i giorni passati restano nella tendina
+      const SHOWN = Math.max(SHOW, dayCount[todayStr()] || 0, isAdminList ? 0 : 60);
+      let html = items.slice(0, SHOWN).join("");
+      if (items.length > SHOWN) {
+        const n = items.length - SHOWN;
+        html += '<details class="adm-more" ' + (histOpen[targetElementId] ? "open" : "") + ' ontoggle="histOpen[\'' + targetElementId + '\']=this.open"><summary>Vedi altri ' + n + ' movimenti</summary>' + items.slice(SHOWN).join("") + '</details>';
       }
       el.innerHTML = html;
     }
@@ -2831,9 +2839,14 @@
         return;
       }
       let zone = classifyZone(dW, dL);
-      // già salito in baia e ora ti allontani dal punto di carico: è la partenza
+      // PASSO FISSATO: una volta registrato (arrivato / salito) resta li'. Il GPS lo fa avanzare, mai tornare indietro.
+      // La partenza automatica scatta solo se sei CHIARAMENTE lontano da entrambi i punti, con posizione precisa, per diversi controlli di fila
+      // (l'oscillazione del GPS dentro il magazzino non conta).
       const curStep = (typeof getMyActiveSession === "function" && getMyActiveSession()) ? getMyActiveSession().step : "NONE";
-      if ((curStep === "UP" || curStep === "LOADING") && dL > GEO.departMeters && acc <= 50) zone = "DEPART";
+      if (["UP", "WAIT", "LOADING"].indexOf(curStep) !== -1) {
+        if (dW > GEO.farMeters && dL > GEO.farMeters && acc <= 40) zone = "DEPART";
+        else if (zone === "FAR" || zone === "DEPART") zone = "MID";
+      }
       const names = {
         DEPART: "🚚 Ti stai allontanando: sto segnando la partenza",
         LOAD: "🟢 In zona carico",
@@ -2848,7 +2861,7 @@
 
       if (zone === gpsLastZone) gpsZoneCount += 1;
       else { gpsLastZone = zone; gpsZoneCount = 1; }
-      const need = zone === "FAR" ? 3 : 2; // la partenza richiede più conferme (2 posizioni di fila oltre il raggio)
+      const need = zone === "DEPART" ? 6 : (zone === "FAR" ? 3 : 2); // la partenza richiede molte conferme di fila (circa 50 secondi)
       if (gpsZoneCount >= need) applyZone(zone, now - gpsResumedAt < 60000);
     }
 
@@ -2916,9 +2929,9 @@
         if (changed) renderDriverApp();
       } else if (zone === "FAR" || zone === "DEPART") {
         let left = false;
-        if (zone === "DEPART" && ["UP", "LOADING"].indexOf(step) === -1) return;
-        if (step === "ARRIVED") left = autoStep("LEAVE", estimated);
-        else if (["UP", "WAIT", "LOADING"].indexOf(step) !== -1) left = autoStep("DEPART", estimated);
+        // da "arrivato" il GPS non fa piu' uscire il corriere (resta fissato finche' non sale o esce lui); dopo la salita parte solo con la regola severa
+        if (zone !== "DEPART") return;
+        if (["UP", "WAIT", "LOADING"].indexOf(step) !== -1) left = autoStep("DEPART", estimated);
         if (left) {
           currentUser.vanId = null;
           currentUser.route = null;
@@ -3823,13 +3836,45 @@
           '<div style="height:12px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:6px;"><div style="height:100%;width:' + pc + '%;border-radius:99px;background:' + (fin ? 'linear-gradient(90deg,#34d399,#10b981)' : 'linear-gradient(90deg,#4f8cff,#7c4dff)') + ';transition:width .6s ease;"></div></div>' +
           (c.failed ? '<div class="sub" style="margin:6px 0 0;">' + c.failed + ' non consegnat' + (c.failed === 1 ? 'a' : 'e') + '</div>' : '') + '</div>';
     }
+    var autoRelBusy = false;
+    // sul telefono del corriere: se ho chiuso tutte le MIE consegne del giro e non sono in baia, libero giro e furgone
+    async function driverAutoRelease() {
+      try {
+        if (!currentUser || currentUser.role !== "driver" || autoRelBusy || document.hidden) return;
+        const me = currentUser;
+        const asg = appState.assignments.find(function (a) { return a.driverId === me.driverId; });
+        if (!asg || !asg.route || (appState.activeSessions || []).some(function (x) { return x.driverId === me.driverId; })) return;
+        const rows = await statGet("giro_consegne?deleted=eq.false&giro_key=eq." + encodeURIComponent(slugGiro(asg.route)) + "&day=eq." + statIso(new Date()) + "&select=status,courier:data->>courier,done_by&limit=2000");
+        const mine = nameKey(me.name || asg.driverName).split(" ").filter(Boolean);
+        let d = 0, tdo = 0;
+        (rows || []).forEach(function (r) {
+          const nm = nameKey(r.status === "todo" ? r.courier : (r.done_by || r.courier)).split(" ").filter(Boolean);
+          if (!nm.length || !mine.length) return;
+          if (!(mine.every(function (w) { return nm.indexOf(w) >= 0; }) || nm.every(function (w) { return mine.indexOf(w) >= 0; }))) return;
+          if (r.status === "todo") tdo++; else d++;
+        });
+        if (d > 0 && tdo === 0) {
+          autoRelBusy = true;
+          mutate(function (st) {
+            const a = st.assignments.find(function (x) { return x.driverId === me.driverId; });
+            if (!a || st.activeSessions.some(function (x) { return x.driverId === me.driverId; })) return false;
+            const now = Date.now(); pushLog(st, a.driverName, a.vanId, a.route, "5. Giro finito: giro e furgone liberi", now, formatClock(new Date(now)));
+            st.assignments = st.assignments.filter(function (x) { return x.driverId !== me.driverId; });
+          });
+          showToast("Giro finito: giro e furgone liberi");
+          setTimeout(function () { autoRelBusy = false; }, 4000);
+        }
+      } catch (e) {}
+    }
+    setInterval(driverAutoRelease, 60000);
     function liveRender() {
       const box = document.getElementById("liveBox"); if (!box) return;
       const list = (appState.assignments || []).slice();
       const extras = (liveCache.extra || []).filter(function (e) { return !list.some(function (a) { return slugGiro(a.route || "") === e.key; }); });
       if (!list.length && !extras.length) { box.innerHTML = '<div class="sub" style="margin:0;">Nessun furgone online in questo momento. Compaiono qui appena un corriere sceglie giro e furgone.</div>'; return; }
       list.sort(function (a, b) { return String(a.route).localeCompare(String(b.route)); });
-      box.innerHTML = list.map(function (a) {
+      const finished = [];
+      const liveH = list.map(function (a) {
         const key = slugGiro(a.route || ""), nk = nameKey(a.driverName);
         const c = { done: 0, failed: 0, todo: 0 };
         const same = list.filter(function (x) { return slugGiro(x.route || "") === key; }).length;
@@ -3845,12 +3890,44 @@
         const tot = c.done + c.failed + c.todo, cl = c.done + c.failed;
         const pc = tot ? Math.round(100 * cl / tot) : 0, fin = tot > 0 && cl === tot;
         const sess = (appState.activeSessions || []).filter(function (x) { return x.driverId === a.driverId; })[0];
+        if (fin) {
+          // ha chiuso tutte le consegne: esce dal giro. Libero giro e furgone solo se sono SUE consegne (stesso nome) e non e' in baia
+          const o = { d: 0, t: 0 };
+          Object.keys(liveCache.cnt).forEach(function (k) {
+            if (k.indexOf(key + "|") !== 0) return;
+            const tk = k.slice(key.length + 1).split(" ").filter(Boolean);
+            if (!tk.length || !mine.length) return;
+            if (mine.every(function (w) { return tk.indexOf(w) >= 0; }) || tk.every(function (w) { return mine.indexOf(w) >= 0; })) { const x = liveCache.cnt[k]; o.d += x.done + x.failed; o.t += x.todo; }
+          });
+          if (o.d > 0 && o.t === 0 && !sess) finished.push(a.driverId);
+          return { fin: true, html: liveItemHtml(renderVanBadgeHtml(a.vanId, a.route), a.driverName, c, null) };
+        }
         const info = sess ? getStepBadgeInfo(sess.step) : null;
-        return liveItemHtml(renderVanBadgeHtml(a.vanId, a.route), a.driverName, c, info);
-      }).join("") + extras.map(function (e) {
+        return { fin: false, html: liveItemHtml(renderVanBadgeHtml(a.vanId, a.route), a.driverName, c, info) };
+      }).concat(extras.map(function (e) {
         const badge = e.van ? renderVanBadgeHtml(e.van, e.giro) : '<span class="van-badge" style="background:#334155;color:#e2e8f0;">' + escapeHtml(e.giro) + '</span>';
-        return liveItemHtml(badge, e.who, e.c, { cls: "", text: "Sta lavorando" });
-      }).join("");
+        const fin = e.c.todo === 0;
+        return { fin: fin, html: liveItemHtml(badge, e.who, e.c, fin ? null : { cls: "", text: "Sta lavorando" }) };
+      })).filter(function (x) { return x && x.html; });
+      // chi sta ancora lavorando in alto, chi ha finito in fondo
+      const liveS = liveH.filter(function (x) { return !x.fin; }).concat(liveH.filter(function (x) { return x.fin; })).map(function (x) { return x.html; }).join("");
+      if (finished.length && !autoRelBusy) {
+        autoRelBusy = true;
+        try {
+          mutate(function (st) {
+            let ch = false; const now = Date.now(), ts = formatClock(new Date(now));
+            finished.forEach(function (id) {
+              const a = st.assignments.find(function (x) { return x.driverId === id; });
+              if (!a || st.activeSessions.some(function (x) { return x.driverId === id; })) return;
+              pushLog(st, a.driverName, a.vanId, a.route, "5. Giro finito: giro e furgone liberi", now, ts);
+              st.assignments = st.assignments.filter(function (x) { return x.driverId !== id; }); ch = true;
+            });
+            return ch ? undefined : false;
+          });
+        } catch (e) {}
+        setTimeout(function () { autoRelBusy = false; }, 4000);
+      }
+      box.innerHTML = liveS.trim() ? liveS : '<div class="sub" style="margin:0;">Nessun furgone in giro in questo momento.</div>';
     }
     async function liveLoad() {
       if (liveBusy) return; liveBusy = true;
@@ -3885,7 +3962,7 @@
             L.slice(start).forEach(function (x) { if (x.st === "done") o.done++; else if (x.st === "failed") o.failed++; else o.todo++; });
             // chi lavora oggi ma non ha scelto giro/furgone nella baia: lo mostro lo stesso (giro in corso, oppure chiuso da meno di 3 ore)
             const lastAt = L.reduce(function (m, x) { return Math.max(m, x.at || 0); }, 0);
-            if (gmeta[k] && (o.todo > 0 || (lastAt && Date.now() - lastAt < 3 * 3600000))) extra.push({ key: k.split("|")[0], who: gmeta[k].who, giro: gmeta[k].giro, van: "", c: o });
+            if (gmeta[k] && (o.todo + o.done + o.failed) > 0) extra.push({ key: k.split("|")[0], who: gmeta[k].who, giro: gmeta[k].giro, van: "", c: o });
           });
         } catch (e1) {
           // se la lettura dettagliata non va, uso i conteggi per giro (come prima): meglio un dato un po' meno preciso che nessun dato
@@ -4353,7 +4430,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-15-0400";
+    var APP_VER = "2026-12-16-0610";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

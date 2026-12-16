@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-16-0600">
+  <meta name="app-version" content="2026-12-16-0620">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -50,6 +50,10 @@
     .sg-item:last-child { border-bottom:none; }
     .sg-item span { color:#94a3b8; }
     .sg-item:active { background:#1e293b; }
+    .sg-item.sg-info { color:#94a3b8; font-size:.88rem; }
+    .sg-chips { left:auto; min-width:240px; padding:6px; }
+    .sg-chips .sg-item { display:inline-block; min-width:44px; text-align:center; margin:3px; padding:9px 10px; border:1px solid #334155; border-radius:10px; }
+    .sg-chips .sg-item.sg-info { display:block; border:none; text-align:left; }
     .hidden { display: none !important; }
 
     .topbar {
@@ -635,7 +639,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-16-0600";
+    var APP_VER = "2026-12-16-0620";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1276,7 +1280,7 @@
         lat: +r[0].lat, lon: +r[0].lon,
         road: a.road || a.pedestrian || a.footway || a.path || "",
         city: a.city || a.town || a.village || a.municipality || "",
-        places: [a.city, a.town, a.village, a.municipality, a.hamlet, a.suburb, a.city_district, a.county].filter(Boolean),
+        places: [a.city, a.town, a.village, a.municipality, a.hamlet, a.suburb, a.city_district, a.quarter].filter(Boolean),
         postcode: a.postcode || ""
       };
     }
@@ -1290,8 +1294,21 @@
       if (!s.city || !r) return true;
       const list = (r.places && r.places.length ? r.places : [r.city]).filter(Boolean);
       if (!list.length) return true;
-      return list.some(function (c) { return simText(s.city, c) >= 0.6 || String(c).toLowerCase().indexOf(String(s.city).toLowerCase()) >= 0; });
+      return list.some(function (c) { return cityMatch(s.city, c); });
     }
+    // stessa citta'? "Livorno" = "livorno", "Rosignano" = "Rosignano Marittimo", errori di battitura piccoli.
+    // MAI la provincia: "Livorno" non deve far passare una via di Marciana Marina (provincia di Livorno)
+    function cityNorm(t) { return stTokens(t).join(" "); }
+    function cityMatch(u, c) {
+      u = cityNorm(u); c = cityNorm(c);
+      if (!u || !c) return false;
+      if (u === c || simStr(u, c) >= 0.8) return true;
+      // "Rosignano" = "Rosignano Marittimo"; ma "Livorno" NON e' "Livorno Ferraris" (Livorno e' gia' un comune)
+      if ((c + " ").indexOf(u + " ") === 0) return !cityIsComune(u);
+      if ((u + " ").indexOf(c + " ") === 0) return !cityIsComune(c);
+      return false;
+    }
+    function cityIsComune(k) { try { return allComuni().concat(PRIORITY_COMUNI).some(function (x) { return cityNorm(x) === k; }); } catch (e) { return false; } }
 
     // somiglianza 0..1 tra due testi (distanza di Levenshtein)
     function simText(a, b) {
@@ -1312,9 +1329,8 @@
 
     // se la mappa conosce una via/citta' molto simile a quella letta, uso il nome corretto
     function fixFromMap(s, r) {
-      if (r.road) {
-        const sim = simText(s.street, r.road);
-        if (sim >= 0.7 && sim < 1) { s.street = r.road; s.mapFixed = true; }
+      if (r.road && !r.poi) {
+        if (normKey(s.street) !== normKey(r.road) && streetSimilar(s.street, r.road) >= 0.82) { s.street = r.road; s.mapFixed = true; }
       }
       if (r.postcode) {
         const pc = String(r.postcode).split(/[;,\s]+/)[0];
@@ -1334,26 +1350,75 @@
       const text = [s.street, s.civic, s.cap, s.city].filter(Boolean).join(" ");
       if (!text) return null;
       const ref = searchAnchor();
-      let url = "https://photon.komoot.io/api/?limit=8&q=" + encodeURIComponent(text);
+      let url = "https://photon.komoot.io/api/?limit=12&q=" + encodeURIComponent(text);
       if (ref) url += "&lat=" + ref.lat + "&lon=" + ref.lon + "&zoom=12&location_bias_scale=0.1";
-      const j = await fetchJson(url, 9000);
+      const j = await photonGet(url, 9000);
       let best = null, bs = -1;
       ((j && j.features) || []).forEach(function (f) {
         const p = f.properties || {};
         if (p.countrycode && p.countrycode !== "IT") return;
         const road = p.street || (p.osm_key === "highway" ? p.name : "");
         if (!road || !f.geometry || !f.geometry.coordinates) return;
-        const sim = simText(s.street, road);
-        if (sim < 0.7) return;
+        const sim = streetSimilar(s.street, road);
+        if (sim < 0.82) return;
         const hn = normKey(p.housenumber || "") === normKey(s.civic || "") && !!p.housenumber;
-        const cityOk = !s.city || simText(s.city, p.city || p.town || p.village || p.county || "") >= 0.6;
-        if (s.city && !cityOk) return;
-        const score = sim + (hn ? 1 : 0) + (cityOk ? 0.5 : 0);
-        if (score > bs) { bs = score; best = { f: f, p: p, road: road, hn: hn }; }
+        const places = photonPlacesOf(p);
+        if (!cityOkFor(s, { places: places, postcode: p.postcode || "" })) return;
+        const score = sim + (hn ? 1 : 0);
+        if (score > bs) { bs = score; best = { f: f, p: p, road: road, hn: hn, places: places }; }
       });
       if (!best) return null;
       const c = best.f.geometry.coordinates;
-      return { approx: !best.hn, lat: +c[1], lon: +c[0], road: best.road, city: best.p.city || best.p.town || best.p.village || "", places: [best.p.city, best.p.town, best.p.village, best.p.county].filter(Boolean), postcode: best.p.postcode || "" };
+      return { approx: !best.hn, lat: +c[1], lon: +c[0], road: best.road, city: best.p.city || best.p.town || best.p.village || "", places: best.places, postcode: best.p.postcode || "" };
+    }
+    // i luoghi di un risultato Photon (comune, frazione, quartiere): MAI la provincia
+    function photonPlacesOf(p) { return [p.city, p.town, p.village, p.district, p.locality, p.name && p.osm_key === "place" ? p.name : ""].filter(Boolean); }
+    // Photon: al massimo 4 richieste insieme (con 3 indirizzi in parallelo si rischiava il blocco), un nuovo tentativo se cade la linea
+    let phActive = 0; const phQueue = [];
+    async function photonGet(url, ms) {
+      if (phActive >= 4) await new Promise(function (r) { phQueue.push(r); });
+      phActive++;
+      try {
+        try { return await fetchJson(url, ms); }
+        catch (e) { await sleep(500); return await fetchJson(url, ms); }
+      } finally { phActive--; const n = phQueue.shift(); if (n) n(); }
+    }
+
+    // ---- nomi delle vie: abbreviazioni, iniziali e confronto "da postino" ----
+    const ST_ABBR = [[/\bv\.?\s?le\b\.?/gi, "viale "], [/\bp\.?\s?zz?a\b\.?/gi, "piazza "], [/\bp\.?\s?le\b\.?/gi, "piazzale "], [/\bc\.?\s?so\b\.?/gi, "corso "],
+      [/\bl\.?\s?go\b\.?/gi, "largo "], [/\bvic\.\s?/gi, "vicolo "], [/\bstr\.\s?/gi, "strada "], [/\bloc\.\s?/gi, "località "], [/\bfraz\.\s?/gi, "frazione "], [/\bv\.\s?/gi, "via "]];
+    function stExpand(t) { let x = String(t || ""); ST_ABBR.forEach(function (a) { x = x.replace(a[0], a[1]); }); return x.replace(/\s+/g, " ").trim(); }
+    // "Via G. Galilei" -> "Via Galilei" (l'iniziale del nome si confronta male; "S." = San resta)
+    function stripInitials(t) { return String(t || "").replace(/(^|\s)(?![sS]\.)[A-Za-z]\.\s*/g, "$1").replace(/\s+/g, " ").trim(); }
+    function stEntryOf(name) {
+      const toks = stTokens(stripInitials(stExpand(name)));
+      const type = toks.length && STREET_TYPE_SET[toks[0]] ? toks[0] : "";
+      const rest = type ? toks.slice(1) : toks;
+      const sig = sigTokens(rest);
+      return { type: type, sig: sig, joined: phon(sig.join("")) };
+    }
+    const stSimCache = {}; let stSimN = 0;
+    // 0..1: la via scritta (a) e' la via trovata (b)? "Via Garibaldi" = "Via Giuseppe Garibaldi" (0.95), "Via Roma" != "Via Pola"
+    function streetSimilar(a, b) {
+      if (!a || !b) return 0;
+      const k = a + "|" + b; if (stSimCache[k] != null) return stSimCache[k];
+      const A = stEntryOf(a), B = stEntryOf(b);
+      let sc = (!A.sig.length || !B.sig.length) ? simText(a, b) : streetScore(A.sig, A.type, B);
+      // stesso nome ma tipo diverso ("Via San Jacopo" e "Piazza San Jacopo" esistono entrambe): non e' la stessa
+      if (A.type && B.type && A.type !== B.type && A.sig.join(" ") === B.sig.join(" ")) sc = Math.min(sc, 0.8);
+      if (++stSimN > 20000) { stSimN = 0; for (const x in stSimCache) delete stSimCache[x]; }
+      return (stSimCache[k] = sc);
+    }
+    // nome ufficiale dall'elenco vie del telefono: corregge errori di battitura, iniziali, nome di battesimo mancante
+    function streetCanon(s) {
+      try {
+        if (!s.street || !streetsLoad()) return null;
+        const r = streetFind(stripInitials(s.street), s.city || "");
+        if (!r || r.status !== "ok" || !r.best || r.best.score < 0.88) return null;
+        const cs = r.best.cities || [r.best.city];
+        if (s.city && !cs.some(function (c) { return cityMatch(s.city, c); }) && comuneOf(s.city)) return null;   // la citta' scritta e' un comune e la via li' non c'e'
+        return { street: r.best.street, city: r.best.city || "" };
+      } catch (e) { return null; }
     }
 
     // civico come numero + lettera/barra (es. "12", "12/A", "12 bis")
@@ -1363,6 +1428,7 @@
     }
 
     // OpenStreetMap: tutti i civici della via in quel comune. Civico esatto, oppure STIMATO tra i due civici vicini
+    let ovDownUntil = 0;
     async function overpassGeocode(s) {
       if (!s.street || !s.city) return null;
       const esc = function (t) { return String(t).replace(/[\\"]/g, ""); };
@@ -1370,54 +1436,144 @@
       const q = '[out:json][timeout:20];area["boundary"="administrative"]["admin_level"="8"]["name"~"^' + esc(s.city) + '$",i]->.a;(' +
         'nwr(area.a)["addr:street"~"^' + rx + '$",i]["addr:housenumber"];' +
         'way(area.a)["highway"]["name"~"^' + rx + '$",i];);out center;';
-      for (let i = 0; i < OVERPASS.length; i++) {
-        let j = null;
-        try {
-          const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-          const tm = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : null;
-          try {
-            const r = await fetch(OVERPASS[i], { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctrl ? ctrl.signal : undefined });
-            if (!r.ok) throw new Error("HTTP " + r.status);
-            j = await r.json();
-          } finally { if (tm) clearTimeout(tm); }
-        } catch (e) { continue; }   // provo il prossimo server
-        const pt = function (e) { const c = e.center || { lat: e.lat, lon: e.lon }; return { lat: +c.lat, lon: +c.lon }; };
-        const els = (j.elements || []).filter(function (e) { return e.center || (e.lat != null && e.lon != null); });
-        if (!els.length) return null;
-        const road = els.filter(function (e) { return !(e.tags && e.tags["addr:housenumber"]); })[0];
-        const base = { road: s.street, city: s.city, places: [s.city], postcode: "" };
-        const houses = els.filter(function (e) { return e.tags && e.tags["addr:housenumber"]; });
-        const want = civParse(s.civic);
-        if (s.civic) {
-          const ex = houses.filter(function (e) { return normKey(e.tags["addr:housenumber"]) === normKey(s.civic); })[0];
-          if (ex) return Object.assign({ approx: false }, base, pt(ex));
-          const same = want ? houses.filter(function (e) { const h = civParse(e.tags["addr:housenumber"]); return h && h.n === want.n; })[0] : null;   // es. c'e' solo "20/A" per "20": e' li' accanto
-          if (same) return Object.assign({ approx: false, interp: true }, base, pt(same));
-        }
-        if (want && houses.length >= 2) {
-          // civici vicini: stesso lato (pari/dispari) se possibile, uno sotto e uno sopra
-          const nums = houses.map(function (e) { const h = civParse(e.tags["addr:housenumber"]); return h ? { n: h.n, p: pt(e) } : null; }).filter(Boolean);
-          const pick = function (list) {
-            let lo = null, hi = null;
-            list.forEach(function (h) {
-              if (h.n < want.n && (!lo || h.n > lo.n)) lo = h;
-              if (h.n > want.n && (!hi || h.n < hi.n)) hi = h;
-            });
-            return lo && hi && hi.n - lo.n <= 40 && distM(lo.p, hi.p) <= 400 ? [lo, hi] : null;
-          };
-          const pair = pick(nums.filter(function (h) { return h.n % 2 === want.n % 2; })) || pick(nums);
-          if (pair) {
-            const f = (want.n - pair[0].n) / (pair[1].n - pair[0].n);
-            return Object.assign({ approx: false, interp: true }, base, {
-              lat: pair[0].p.lat + (pair[1].p.lat - pair[0].p.lat) * f,
-              lon: pair[0].p.lon + (pair[1].p.lon - pair[0].p.lon) * f
-            });
-          }
-        }
-        const e = road || houses[0];
-        return Object.assign({ approx: true }, base, pt(e));
+      let j = null;
+      // tutti i server insieme, al massimo 9 secondi: spesso sono giu' e non devono rallentare la ricerca.
+      // Se non hanno risposto, per 5 minuti non li aspetto piu' (i civici li prendo da Photon)
+      if (Date.now() < ovDownUntil) return null;
+      try { j = await Promise.race([overpassHedged(q, 8000), new Promise(function (_, rej) { setTimeout(function () { rej(new Error("lento")); }, 9000); })]); }
+      catch (e) { ovDownUntil = Date.now() + 5 * 60000; return null; }
+      const pt = function (e) { const c = e.center || { lat: e.lat, lon: e.lon }; return { lat: +c.lat, lon: +c.lon }; };
+      const els = ((j && j.elements) || []).filter(function (e) { return e.center || (e.lat != null && e.lon != null); });
+      if (!els.length) return null;
+      const road = els.filter(function (e) { return !(e.tags && e.tags["addr:housenumber"]); })[0];
+      const base = { road: s.street, city: s.city, places: [s.city], postcode: "" };
+      const houses = els.filter(function (e) { return e.tags && e.tags["addr:housenumber"]; }).map(function (e) { const p = pt(e); return { hn: e.tags["addr:housenumber"], lat: p.lat, lon: p.lon, postcode: e.tags["addr:postcode"] || "" }; });
+      if (s.civic) { const c = civicFromHouses(houses, s.civic); if (c) return Object.assign({}, base, c); }
+      const e = road || els[0];
+      return Object.assign({ approx: true }, base, pt(e));
+    }
+
+    // civico esatto tra le case conosciute della via; se manca, STIMATO tra i due numeri vicini (stesso lato se possibile)
+    function civicFromHouses(houses, civic) {
+      if (!houses || !houses.length || !civic) return null;
+      const ex = houses.filter(function (h) { return normKey(h.hn) === normKey(civic); })[0];
+      if (ex) return { approx: false, lat: ex.lat, lon: ex.lon, postcode: ex.postcode || "" };
+      const want = civParse(civic); if (!want) return null;
+      const same = houses.filter(function (h) { const c = civParse(h.hn); return c && c.n === want.n; })[0];   // es. c'e' solo "20/A" per "20": e' li' accanto
+      if (same) return { approx: false, interp: true, lat: same.lat, lon: same.lon, postcode: same.postcode || "" };
+      const nums = houses.map(function (h) { const c = civParse(h.hn); return c ? { n: c.n, p: { lat: h.lat, lon: h.lon }, pc: h.postcode || "" } : null; }).filter(Boolean);
+      const pick = function (list, gap, dist) {
+        let lo = null, hi = null;
+        list.forEach(function (h) {
+          if (h.n < want.n && (!lo || h.n > lo.n)) lo = h;
+          if (h.n > want.n && (!hi || h.n < hi.n)) hi = h;
+        });
+        return lo && hi && hi.n - lo.n <= (gap || 60) && distM(lo.p, hi.p) <= (dist || 500) ? [lo, hi] : null;
+      };
+      const pair = pick(nums.filter(function (h) { return h.n % 2 === want.n % 2; })) || pick(nums);
+      if (pair) {
+        const f = (want.n - pair[0].n) / (pair[1].n - pair[0].n);
+        return { approx: false, interp: true, lat: pair[0].p.lat + (pair[1].p.lat - pair[0].p.lat) * f, lon: pair[0].p.lon + (pair[1].p.lon - pair[0].p.lon) * f, postcode: pair[0].pc };
       }
+      // un vicino sullo stesso lato a pochi numeri (es. 30 quando si conosce solo il 28): e' praticamente li'
+      const nb = nums.filter(function (h) { return h.n % 2 === want.n % 2 && Math.abs(h.n - want.n) <= 4; }).sort(function (a, b) { return Math.abs(a.n - want.n) - Math.abs(b.n - want.n); })[0];
+      if (nb) return { approx: false, interp: true, lat: nb.p.lat, lon: nb.p.lon, postcode: nb.pc };
+      // buco grande nei numeri (es. dal 319 si salta al 570): stima piu' larga, ma sempre meglio del centro della via
+      const far = pick(nums, 300, 2000);
+      if (far) { const f = (want.n - far[0].n) / (far[1].n - far[0].n); return { approx: false, interp: true, wide: true, lat: far[0].p.lat + (far[1].p.lat - far[0].p.lat) * f, lon: far[0].p.lon + (far[1].p.lon - far[0].p.lon) * f, postcode: far[0].pc }; }
       return null;
+    }
+
+    // tutte le case (con numero) di una via, da Photon: cerco la via, poi "mi guardo attorno" in 3 punti lungo la via.
+    // Funziona anche quando i server Overpass sono giu'. Resta in memoria per i civici della stessa via.
+    const houseCache = {};
+    function houseAdder(street, city, near0, houses, seen, pts) {
+      return function (p, c) {
+        if (!c || !p.street || streetSimilar(street, p.street) < 0.82) return;
+        const pt = { lat: +c[1], lon: +c[0] };
+        const near = near0 && distM(near0, pt) < 3000;
+        const pl = photonPlacesOf(p);
+        if (city && !near && (!pl.length || !cityOkFor({ city: city }, { places: pl }))) return;
+        if (pts) pts.push(pt);
+        if (p.housenumber) {
+          const k = normKey(p.housenumber) + "@" + pt.lat.toFixed(4) + "," + pt.lon.toFixed(4);
+          if (!seen[k]) { seen[k] = 1; houses.push({ hn: String(p.housenumber), lat: pt.lat, lon: pt.lon, road: p.street, postcode: p.postcode || "", city: p.city || p.town || p.village || "" }); }
+        }
+      };
+    }
+    // le case di quella via attorno a un punto (raggio in km)
+    async function housesAround(street, city, pt, houses, seen, near0, km) {
+      const add = houseAdder(street, city, near0 || pt, houses, seen, null);
+      const j = await photonGet("https://photon.komoot.io/reverse?limit=50&layer=house&radius=" + (km || 0.6) + "&lat=" + pt.lat.toFixed(6) + "&lon=" + pt.lon.toFixed(6), 8000);
+      const before = houses.length;
+      ((j && j.features) || []).forEach(function (f) { add(f.properties || {}, f.geometry && f.geometry.coordinates); });
+      return houses.length - before;
+    }
+    function streetHouses(street, city, seed) {
+      const key = normKey(street) + "|" + normKey(city || "");
+      const hit = houseCache[key];
+      if (hit && Date.now() - hit.t < 30 * 60000) return hit.p;
+      const pr = (async function () {
+        const houses = [], seen = {}, pts = [];
+        houses._seen = seen;
+        const anc = seed || searchAnchor();
+        const add = houseAdder(street, city, seed, houses, seen, pts);
+        try {
+          const j = await photonGet("https://photon.komoot.io/api/?limit=50&layer=house&q=" + encodeURIComponent(street + " " + (city || "")) + (anc ? "&lat=" + anc.lat + "&lon=" + anc.lon + "&zoom=14&location_bias_scale=0.2" : ""), 8000);
+          ((j && j.features) || []).forEach(function (f) { add(f.properties || {}, f.geometry && f.geometry.coordinates); });
+        } catch (e) {}
+        // punti sparsi lungo la via (il piu' lontano dagli altri ogni volta)
+        const seeds = []; if (seed) seeds.push(seed);
+        const cand = pts.slice();
+        while (seeds.length < 3 && cand.length) {
+          let bi = 0, bd = -1;
+          cand.forEach(function (p, i) { const d = seeds.length ? Math.min.apply(null, seeds.map(function (x) { return distM(x, p); })) : 1e9; if (d > bd) { bd = d; bi = i; } });
+          if (seeds.length && bd < 350) break;
+          seeds.push(cand.splice(bi, 1)[0]);
+        }
+        await Promise.all(seeds.map(function (sp) { return housesAround(street, city, sp, houses, seen, seed || sp).catch(function () { return 0; }); }));
+        if (!houses.length) delete houseCache[key];
+        return houses;
+      })();
+      houseCache[key] = { t: Date.now(), p: pr };
+      return pr;
+    }
+    // dove dovrebbe essere il civico n: dai due numeri conosciuti piu' vicini capisco in che direzione crescono i numeri
+    function civicEstimate(houses, n) {
+      const nums = houses.map(function (h) { const c = civParse(h.hn); return c ? { n: c.n, p: { lat: h.lat, lon: h.lon } } : null; }).filter(Boolean);
+      if (nums.length < 2) return null;
+      // la direzione la danno entrambi i lati della via (pari e dispari crescono nello stesso verso)
+      const pool = nums.slice();
+      pool.sort(function (a, b) { return Math.abs(a.n - n) - Math.abs(b.n - n); });
+      const A = pool[0];
+      const B = pool.filter(function (h) { return Math.abs(h.n - A.n) >= 4 && distM(h.p, A.p) >= 25; }).sort(function (x, y) { return Math.abs(x.n - A.n) - Math.abs(y.n - A.n); })[0];
+      if (!B) return null;
+      const f = (n - A.n) / (B.n - A.n);
+      let lat = A.p.lat + (B.p.lat - A.p.lat) * f, lon = A.p.lon + (B.p.lon - A.p.lon) * f;
+      const d = distM(A.p, { lat: lat, lon: lon });
+      if (d > 3000) { const k = 3000 / d; lat = A.p.lat + (lat - A.p.lat) * k; lon = A.p.lon + (lon - A.p.lon) * k; }
+      return { lat: lat, lon: lon };
+    }
+    async function photonCivic(s, seed) {
+      if (!s.civic || !s.street) return null;
+      const hs = await streetHouses(s.street, s.city || "", seed);
+      let c = civicFromHouses(hs, s.civic);
+      // vie lunghe: "cammino" lungo la via verso il numero cercato (al massimo 3 passi)
+      const want = civParse(s.civic);
+      const seen = hs._seen || {};
+      let prev = null;
+      for (let step = 0; !c && want && step < 3; step++) {
+        const est = civicEstimate(hs, want.n); if (!est) break;
+        const again = prev && distM(prev, est) < 60;   // stesso punto di prima: guardo piu' largo
+        prev = est;
+        let got = 0;
+        try { got = await housesAround(s.street, s.city || "", est, hs, seen, est, again ? 1 : 0.5); } catch (e) { break; }
+        c = civicFromHouses(hs, s.civic);
+        if (!got && again) break;
+      }
+      if (!c || !hs.length) return null;
+      const h0 = hs[0];
+      return Object.assign({ road: h0.road, city: s.city || h0.city || "", places: [s.city || h0.city].filter(Boolean), src: "photon-civici" }, c, { postcode: c.postcode || h0.postcode || "" });
     }
 
     // Google (facoltativo): la fonte piu' precisa per i civici italiani. Usata SOLO quando OpenStreetMap non ha il civico.
@@ -1453,13 +1609,13 @@
       const exact = !!hn && (lt === "ROOFTOP" || lt === "RANGE_INTERPOLATED") && !r0.partial_match;
       const city = comp("locality") || comp("administrative_area_level_3");
       return { approx: !exact, lat: +r0.geometry.location.lat, lon: +r0.geometry.location.lng, road: road, city: city,
-        places: [city, comp("administrative_area_level_3"), comp("sublocality"), comp("administrative_area_level_2")].filter(Boolean),
+        places: [city, comp("administrative_area_level_3"), comp("sublocality")].filter(Boolean),
         postcode: comp("postal_code"), src: "google" };
     }
 
     // prima ricerca: Photon e Nominatim insieme, vince il primo risultato buono (preferisco quello col civico esatto)
     async function geoRace(s, firstAttempt) {
-      const wrap = function (pr) { return pr.then(function (r) { return r && cityOkFor(s, r) ? r : null; }).catch(function () { return null; }); };
+      const wrap = function (pr) { return pr.then(function (r) { return r && cityOkFor(s, r) && roadOk(s, r) ? r : null; }).catch(function () { return null; }); };
       const ps = [wrap(photonGeocode(s)), wrap(firstAttempt ? nominatim(firstAttempt) : Promise.resolve(null))];
       return new Promise(function (resolve) {
         let left = ps.length, best = null, timer = null, closed = false;
@@ -1480,7 +1636,40 @@
       const sc = function (r) { return !r ? 0 : !r.approx && !r.interp ? 3 : !r.approx ? 2 : 1; };
       return sc(b) > sc(a) ? b : a;
     }
-    async function geocodeText(s) {
+    // ricerca di un indirizzo: prima il nome ufficiale della via (elenco vie), poi le mappe
+    async function geocodeText(s0) {
+      const s = Object.assign({}, s0, { street: stExpand(s0.street || ""), civic: String(s0.civic || "").trim() });
+      const canon = streetCanon(s);
+      let q = s;
+      if (canon && (normKey(canon.street) !== normKey(s.street) || (!s.city && canon.city))) q = Object.assign({}, s, { street: canon.street, city: s.city || canon.city });
+      let r = await geocodeCore(q);
+      if (!r && q !== s) r = await geocodeCore(s);
+      // senza citta': mai un risultato lontanissimo dalla zona di lavoro
+      const anc = searchAnchor();
+      if (r && !s.city && anc && distM(anc, r) > 60000) r = null;
+      if (r) { if (!r.road && canon) r.road = canon.street; if (!r.city && q.city) r.city = q.city; r.v3 = true; }
+      return r;
+    }
+    // la via del risultato e' quella cercata? (Nominatim a volte risponde con una via simile ma diversa)
+    function roadOk(s, r) { return !r || !r.road || r.poi || !s.street || streetSimilar(s.street, r.road) >= 0.8; }
+    // aspetta il primo risultato col civico ESATTO; altrimenti tutti, e tiene il migliore
+    function geoFirstExact(ps) {
+      return new Promise(function (resolve) {
+        let left = ps.length, best = null, done = false, grace = null;
+        if (!left) { resolve(null); return; }
+        const end = function () { if (!done) { done = true; clearTimeout(grace); resolve(best); } };
+        ps.forEach(function (p) {
+          p.then(function (r) {
+            if (done) return;
+            best = geoBetter(best, r);
+            if (r && !r.approx && !r.interp) { end(); return; }
+            if (r && r.interp && !grace) grace = setTimeout(end, 2000);   // civico stimato: aspetto ancora 2 secondi un civico esatto
+            if (--left <= 0) end();
+          }, function () { if (!done && --left <= 0) { done = true; resolve(best); } });
+        });
+      });
+    }
+    async function geocodeCore(s) {
       const attempts = [];
       const st = ((s.civic ? s.civic + " " : "") + s.street).trim();
       if (s.street && s.city) {
@@ -1498,7 +1687,7 @@
         attempts.push({ q: s.street + (s.civic ? " " + s.civic : "") + ", Italia", viewbox: (ref.lon - 0.5) + "," + (ref.lat + 0.4) + "," + (ref.lon + 0.5) + "," + (ref.lat - 0.4) });
       }
       let netErr = null, wrongCity = null, best = null;
-      const ok = function (r) { return r && cityOkFor(s, r) ? r : null; };
+      const ok = function (r) { return r && cityOkFor(s, r) && roadOk(s, r) ? r : null; };
       if (looksLikePoi(s)) { try { const pr = await poiGeocode(s); if (pr) return pr; } catch (e) { netErr = e; } }
       try { best = await geoRace(s, attempts[0]); } catch (e) {}
       if (best && !best.approx) return best;
@@ -1506,7 +1695,8 @@
       const extra = [];
       if (s.civic) {
         extra.push(googleGeocode(s).then(ok).catch(function () { return null; }));
-        extra.push(overpassGeocode(s).then(ok).catch(function (e) { netErr = netErr || e; return null; }));
+        extra.push(overpassGeocode(s).then(ok).catch(function () { return null; }));   // Overpass giu' non e' "rete assente"
+        extra.push(photonCivic(s, best).then(ok).catch(function () { return null; }));  // case vicine da Photon: funziona anche senza Overpass
       }
       if (!best) {
         extra.push((async function () {
@@ -1519,10 +1709,9 @@
           }
           return null;
         })());
-        if (!s.civic) extra.push(overpassGeocode(s).then(ok).catch(function (e) { netErr = netErr || e; return null; }));
+        if (!s.civic) extra.push(overpassGeocode(s).then(ok).catch(function () { return null; }));
       }
-      const rs = await Promise.all(extra);
-      rs.forEach(function (r) { best = geoBetter(best, r); });
+      best = geoBetter(best, await geoFirstExact(extra));
       if (best) return best;
       if (!looksLikePoi(s)) { try { const pr2 = await poiGeocode(s); if (pr2) return pr2; } catch (e) { netErr = netErr || e; } }
       if (wrongCity && !netErr) return null;   // trovata solo in un'altra citta': meglio "non trovato" che un pin sbagliato
@@ -1533,11 +1722,13 @@
     // ATTIVITA' COMMERCIALI e luoghi (centri commerciali, negozi, ospedali...): cerco per nome, non come via
     const POI_WORDS = /(centro\s+commerciale|c\.?\s?c\.?\s+|ipercoop|supermercat|conad|coop\b|esselunga|carrefour|lidl|eurospin|md\b|pam\b|despar|ospedale|clinica|farmacia|scuola|universit|hotel|albergo|ristorante|bar\b|pizzeria|mercato|magazzino|stazione|aeroporto|porto|parco|campo\s+sportivo|palestra|banca|posta|poste\b|municipio|comune\s+di|caserma|cimitero|chiesa|negozio|outlet|galleria|area\s+industriale|zona\s+industriale|interporto)/i;
     const POI_CLASSES = { shop: 1, amenity: 1, building: 1, tourism: 1, leisure: 1, office: 1, landuse: 1, healthcare: 1, craft: 1, place: 1, railway: 1, aeroway: 1, man_made: 1, historic: 1 };
+    const ST_TYPE_RX = /^(via|viale|piazza|piazzale|piazzetta|corso|largo|vicolo|strada|str\.?|lungomare|lungarno|borgo|loc\.?|localit|v\.le|p\.zza|p\.le|salita|discesa|traversa|contrada|frazione|fraz\.?|rione|calata|banchina|molo|scali?|passeggiata|sp\s*\d|ss\s*\d)\b/i;
     function looksLikePoi(s) {
-      const st = String(s.street || "");
+      const st = String(s.street || "").trim();
       if (!st) return false;
+      if (ST_TYPE_RX.test(st)) return false;   // "Via della Stazione 5": e' una via (cerco l'attivita' solo se la via non si trova)
       if (POI_WORDS.test(st)) return true;
-      return !/^(via|viale|piazza|piazzale|corso|largo|vicolo|strada|str\.?|lungomare|lungarno|borgo|loc\.?|localit|v\.le|p\.zza|p\.le|salita|discesa|traversa|contrada|frazione|fraz\.?|rione|calata|banchina|molo|scali?|passeggiata|sp\s*\d|ss\s*\d)\b/i.test(st) && !s.civic;
+      return !s.civic;
     }
     function poiTokens(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(function (w) { return w.length > 2 && !/^(del|della|dei|delle|dello|degli|nel|con|per|centro|commerciale|supermercato|negozio)$/.test(w); }); }
     async function poiGeocode(s) {
@@ -1563,7 +1754,7 @@
           const sc = hit / want.length;
           if (sc < 0.6) return;
           const r = { approx: false, poi: true, poiName: x.name || "", lat: +x.lat, lon: +x.lon, road: a.road || "", city: a.city || a.town || a.village || a.municipality || "",
-            places: [a.city, a.town, a.village, a.municipality, a.hamlet, a.suburb, a.county].filter(Boolean), postcode: a.postcode || "" };
+            places: [a.city, a.town, a.village, a.municipality, a.hamlet, a.suburb, a.quarter].filter(Boolean), postcode: a.postcode || "" };
           if (!cityOkFor(s, r)) return;
           if (sc > bs) { bs = sc; best = r; }
         });
@@ -1572,6 +1763,30 @@
       return null;
     }
 
+    // posizione trovata col vecchio metodo ma sospetta: lontana dal comune scritto, o su una via con un altro nome
+    function geoSuspect(s, r) {
+      try {
+        if (!r || r.lat == null) return false;
+        if (r.road && !r.poi && s.street && streetSimilar(s.street, r.road) < 0.6) return true;
+        if (s.city) {
+          const cen = comCenters(), c = cen && cen[stTokens(snapCity(s.city)).join(" ")];
+          if (c && distM(c, r) > 20000) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+    // consegne di oggi sistemate col vecchio metodo in un posto sospetto: le ricerco (una volta sola)
+    function geoUpgrade() {
+      let n = 0;
+      if (!streetsLoad() || Object.keys(comCenters() || {}).length < 50) return 0;   // senza elenco comuni non posso controllare: riprovo dopo
+      state.stops.forEach(function (s) {
+        if (s.status !== "todo" || s.geo !== "ok" || s.geoManual || s.geoFromMemory || s.geoV3 || s.lat == null) return;
+        s.geoV3 = true;
+        if (geoSuspect(s, { lat: s.lat, lon: s.lon })) { s.geo = "pending"; s.geoApprox = false; s.geoInterp = false; n++; }
+      });
+      if (n) saveState();
+      return n;
+    }
     let geoBusy = false;
     async function geocodeAll() {
       if (geoBusy) return;
@@ -1591,14 +1806,15 @@
           }
           const key = geoKey(s);
           if (geoCache[key] && !cityOkFor(s, geoCache[key])) delete geoCache[key];
-          if (geoCache[key] && geoCache[key].approx && s.civic && !geoCache[key].v2) delete geoCache[key];   // salvata col vecchio metodo (solo via): ricerco il civico
+          if (geoCache[key] && geoCache[key].approx && s.civic && !geoCache[key].v3) delete geoCache[key];   // salvata col vecchio metodo (solo via): ricerco il civico
+          if (geoCache[key] && !geoCache[key].v3 && geoSuspect(s, geoCache[key])) delete geoCache[key];       // vecchio risultato in un'altra citta' o su un'altra via
           if (geoCache[key]) {
             s.lat = geoCache[key].lat; s.lon = geoCache[key].lon; s.geo = "ok"; s.geoApprox = !!geoCache[key].approx; s.geoInterp = !!geoCache[key].interp; fixFromMap(s, geoCache[key]);
           } else {
             let r = null;
             try { r = await geocodeText(s); }
             catch (e) { showToast("Posizione indirizzi: rete assente, riprovo più tardi"); s._gw = false; stopAll = true; break; }
-            if (r) { r.v2 = true; s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; s.geoApprox = !!r.approx; s.geoInterp = !!r.interp; geoCache[key] = r; saveGeoCache(); fixFromMap(s, r); }
+            if (r) { r.v2 = true; r.v3 = true; s.lat = r.lat; s.lon = r.lon; s.geo = "ok"; s.geoApprox = !!r.approx; s.geoInterp = !!r.interp; geoCache[key] = r; saveGeoCache(); fixFromMap(s, r); }
             else { s.geo = "fail"; }
           }
           s._gw = false;
@@ -4272,6 +4488,7 @@
       }
       ov.classList.remove("hidden");
       document.getElementById("mapTitle").textContent = (s.street + " " + (s.civic || "")).trim() + (s.city ? ", " + s.city : "");
+      try { streetSuggestScan(); } catch (e) {}
       const qi = document.getElementById("mapQ"); if (qi) qi.value = [(s.street || "") + (s.civic ? " " + s.civic : ""), s.cap || "", s.city || ""].filter(Boolean).join(", ");
       const mm = document.getElementById("mapMsg"); if (mm) mm.style.display = "none";
       const has = s.lat != null && s.lon != null;
@@ -4765,7 +4982,10 @@
         else if (!s.endCustom || s.endCustom.label !== addr) {
           showBusy("Cerco l'indirizzo di chiusura…");
           try {
-            const r = await nominatim({ q: addr + ", Italia" });
+            const ea = g("setEndAddr");
+            let r = ea && ea.dataset.label === addr && ea.dataset.lat ? { lat: +ea.dataset.lat, lon: +ea.dataset.lon } : null;
+            if (!r) r = await nominatim({ q: stExpand(addr) + ", Italia" });
+            if (!r) { const l = await addrSuggest(addr).catch(function () { return []; }); if (l[0]) r = l[0]; }
             if (r) s.endCustom = { label: addr, lat: r.lat, lon: r.lon };
             else { s.end = "depot"; showToast("Indirizzo non trovato: uso il magazzino"); }
           } catch (e) { s.end = "depot"; showToast("Rete assente: uso il magazzino"); }
@@ -4907,6 +5127,8 @@
     })();
 
     renderAll();
+    try { geoUpgrade(); } catch (e) {}
+    setTimeout(function () { try { if (geoUpgrade()) geocodeAll(); } catch (e) {} }, 9000);
     if (state.stops.some(function (s) { return s.geo === "pending" && s.status === "todo"; })) geocodeAll();
 
     // ==========================================
@@ -6609,53 +6831,188 @@
       out.sort(function (a, b) { return Math.round(b.sc) - Math.round(a.sc) || kmC[a.city] - kmC[b.city] || b.sc - a.sc; });
       return out.slice(0, max || 6);
     }
-    function streetSuggestBind(inp) {
+    // ---- tendina di suggerimenti sotto un campo (generica) ----
+    // provider(testo, mostra) chiama mostra([{ html, pick }]) anche piu' volte (prima i risultati veloci, poi quelli dalla rete)
+    function sgBind(inp, provider, opt) {
       if (!inp || inp._sg) return; inp._sg = 1;
-      const wrap = inp.parentNode; wrap.style.position = "relative";
-      const box = document.createElement("div"); box.className = "sg-box hidden"; wrap.appendChild(box);
-      const cityId = inp.id.replace(/_street$/, "_city");
+      opt = opt || {};
+      const wrap = inp.parentNode; if (getComputedStyle(wrap).position === "static") wrap.style.position = "relative";
+      const box = document.createElement("div"); box.className = "sg-box hidden" + (opt.chips ? " sg-chips" : ""); wrap.appendChild(box);
       let tm = null, seq = 0;
       const hide = function () { box.classList.add("hidden"); box.innerHTML = ""; };
       const show = function (items) {
-        if (!items.length) { hide(); return; }
+        if (!items || !items.length) { hide(); return; }
         box.innerHTML = "";
-        items.slice(0, 7).forEach(function (it) {
-          const d = document.createElement("div"); d.className = "sg-item";
-          d.innerHTML = "<b>" + escapeHtml(it.street) + "</b>" + (it.city ? '<span> · ' + escapeHtml(it.city) + "</span>" : "");
-          const pick = function (ev) {
-            ev.preventDefault();
-            inp.value = it.street;
-            const ce = document.getElementById(cityId);
-            if (ce && it.city && (!ce.value.trim() || stTokens(ce.value).join(" ") !== stTokens(it.city).join(" "))) ce.value = it.city;
-            hide();
-          };
-          d.addEventListener("mousedown", pick); d.addEventListener("touchstart", pick, { passive: false });
+        items.slice(0, opt.max || 8).forEach(function (it) {
+          const d = document.createElement("div"); d.className = "sg-item" + (it.pick ? "" : " sg-info");
+          d.innerHTML = it.html;
+          if (it.pick) {
+            const pick = function (ev) { ev.preventDefault(); hide(); seq++; it.pick(); };
+            d.addEventListener("mousedown", pick); d.addEventListener("touchstart", pick, { passive: false });
+          }
           box.appendChild(d);
         });
         box.classList.remove("hidden");
       };
       const run = async function () {
-        const q = inp.value.trim(); if (q.length < 2) { hide(); return; }
+        const q = inp.value.trim();
+        if (q.length < (opt.min == null ? 2 : opt.min)) { hide(); return; }
         const my = ++seq;
-        const ce = document.getElementById(cityId); const city = ce ? ce.value.trim() : "";
-        let items = streetPrefixSearch(q, city, 7);
-        show(items);
-        if (city && !items.length && navigator.onLine) { await streetEnsure(city); if (my !== seq) return; items = streetPrefixSearch(q, city, 7); show(items); }
-        if (items.length < 4 && q.length >= 3) {
-          const live = await streetLive(q, city);
-          if (my !== seq) return;
-          const seen = {}; items.forEach(function (x) { seen[x.street.toLowerCase() + "|" + (x.city || "").toLowerCase()] = 1; });
-          live.forEach(function (x) { const k = x.street.toLowerCase() + "|" + (x.city || "").toLowerCase(); if (!seen[k]) { seen[k] = 1; items.push(x); } });
-          show(items);
-        }
+        try { await provider(q, function (items) { if (my === seq && document.activeElement === inp) show(items); }, function () { return my === seq; }); } catch (e) {}
       };
-      inp.addEventListener("input", function () { clearTimeout(tm); tm = setTimeout(run, 250); });
+      inp.addEventListener("input", function () { clearTimeout(tm); tm = setTimeout(run, opt.delay || 250); });
+      if (opt.onFocus) inp.addEventListener("focus", function () { clearTimeout(tm); tm = setTimeout(run, 50); });
       inp.addEventListener("blur", function () { setTimeout(hide, 200); });
       inp.setAttribute("autocomplete", "off");
     }
+    function sgVal(id) { const e = document.getElementById(id); return e ? e.value.trim() : ""; }
+    function sgSet(id, v) { const e = document.getElementById(id); if (e) { e.value = v; try { e.dispatchEvent(new Event("change", { bubbles: true })); } catch (x) {} } }
+    // "via roma 12 b" -> via "via roma", civico "12 b"
+    function splitCivic(q) {
+      const m = /^(.*?[a-zà-ú.'])\s*,?\s+(\d{1,4}(?:\s?\/\s?\w{1,3}|\s?[a-z](?![a-z])|\s?bis|\s?ter)?)\s*$/i.exec(String(q || "").trim());
+      return m ? { street: m[1].trim(), civic: m[2].replace(/\s+/g, "") } : { street: String(q || "").trim(), civic: "" };
+    }
+
+    // VIA: vie vere dall'elenco del telefono (veloce), poi dalla mappa in diretta. Se scrivi anche il numero, va nel civico.
+    function streetSuggestBind(inp) {
+      const pre = inp.id.replace(/_street$/, "");
+      sgBind(inp, async function (q, show, alive) {
+        const sp = splitCivic(stExpand(q)), city = sgVal(pre + "_city"), cap = sgVal(pre + "_cap");
+        const qs = stripInitials(sp.street); if (qs.length < 2) { show([]); return; }
+        const mk = function (list) {
+          return list.map(function (it) {
+            return { html: "<b>" + escapeHtml(it.street) + (sp.civic ? " " + escapeHtml(sp.civic) : "") + "</b>" + (it.city ? "<span> · " + escapeHtml(it.city) + "</span>" : ""),
+              pick: function () {
+                sgSet(inp.id, it.street);
+                if (sp.civic && !sgVal(pre + "_civic")) sgSet(pre + "_civic", sp.civic);
+                const ce = document.getElementById(pre + "_city");
+                if (ce && it.city && (!ce.value.trim() || cityNorm(ce.value) !== cityNorm(it.city))) sgSet(pre + "_city", it.city);
+              } };
+          });
+        };
+        let items = streetPrefixSearch(qs, city, 7);
+        show(mk(items));
+        if (city && !items.length && navigator.onLine) { await streetEnsure(city); if (!alive()) return; items = streetPrefixSearch(qs, city, 7); show(mk(items)); }
+        if (items.length < 4 && qs.length >= 3) {
+          const live = await streetLive(qs, city || cap);
+          if (!alive()) return;
+          const seen = {}; items.forEach(function (x) { seen[normKey(x.street) + "|" + normKey(x.city)] = 1; });
+          live.forEach(function (x) { const k = normKey(x.street) + "|" + normKey(x.city); if (!seen[k]) { seen[k] = 1; items.push(x); } });
+          show(mk(items));
+        }
+      }, { max: 7 });
+    }
+    // CITTA': i comuni dall'elenco (anche con errori di battitura)
+    function citySuggestBind(inp) {
+      sgBind(inp, async function (q, show) {
+        const k = cityNorm(q); if (!k) { show([]); return; }
+        const out = [];
+        allComuni().forEach(function (c) {
+          const ck = cityNorm(c); let sc = 0;
+          if (ck === k) sc = 3; else if (ck.indexOf(k) === 0) sc = 2; else if (ck.indexOf(" " + k) > 0) sc = 1.5; else if (k.length >= 4 && simStr(k, ck.slice(0, k.length)) >= 0.75) sc = 1;
+          if (sc) out.push({ c: c, sc: sc });
+        });
+        const anc = searchAnchor(), cen = anc ? comCenters() : null;
+        const km = function (c) { const p = cen && cen[cityNorm(c)]; return p ? distM(anc, p) : 9e9; };
+        out.sort(function (a, b) { return b.sc - a.sc || km(a.c) - km(b.c); });
+        if (out.length === 1 && cityNorm(out[0].c) === k) { show([]); return; }
+        show(out.slice(0, 6).map(function (x) { return { html: "<b>" + escapeHtml(x.c) + "</b>", pick: function () { sgSet(inp.id, x.c); } }; }));
+      }, { min: 2, max: 6 });
+    }
+    // CAP: scrivi il CAP e ti propongo il comune (e le vie si cercano li')
+    const capCache = {};
+    async function capPlaces(cap) {
+      if (capCache[cap]) return capCache[cap];
+      await nominatimGate();
+      const r = await fetchJson("https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=it&addressdetails=1&limit=10&accept-language=it&postalcode=" + encodeURIComponent(cap), 9000);
+      const out = [];
+      (r || []).forEach(function (x) { const a = x.address || {}; const c = a.city || a.town || a.village || a.municipality || ""; if (c && out.indexOf(c) < 0) out.push(c); });
+      if (out.length) capCache[cap] = out;
+      return out;
+    }
+    function capSuggestBind(inp) {
+      const pre = inp.id.replace(/_cap$/, "");
+      sgBind(inp, async function (q, show) {
+        if (!/^\d{5}$/.test(q)) { show([]); return; }
+        show([{ html: "<span>Cerco il comune del CAP " + escapeHtml(q) + "…</span>" }]);
+        let list = [];
+        try { list = await capPlaces(q); } catch (e) {}
+        if (!list.length) { show([{ html: "<span>CAP non trovato sulla mappa</span>" }]); return; }
+        const cur = sgVal(pre + "_city");
+        if (list.length === 1 && cur && cityMatch(cur, list[0])) { show([]); return; }
+        show(list.map(function (c) { return { html: "<b>" + escapeHtml(q) + "</b><span> · " + escapeHtml(c) + "</span>", pick: function () { sgSet(pre + "_city", c); } }; }));
+      }, { min: 5, max: 6 });
+    }
+    // CIVICO: i numeri che la mappa conosce su quella via (cosi' vedi subito se il numero esiste)
+    function civicSuggestBind(inp) {
+      const pre = inp.id.replace(/_civic$/, "");
+      sgBind(inp, async function (q, show, alive) {
+        const street = stExpand(sgVal(pre + "_street")), city = sgVal(pre + "_city");
+        if (!street || street.length < 4 || !navigator.onLine) { show([]); return; }
+        show([{ html: "<span>Cerco i numeri di " + escapeHtml(street) + "…</span>" }]);
+        let hs = [];
+        try { hs = await streetHouses((streetCanon({ street: street, city: city }) || { street: street }).street, city, null); } catch (e) {}
+        if (!alive()) return;
+        const seen = {}, nums = [];
+        hs.forEach(function (h) { const k = normKey(h.hn); if (!seen[k]) { seen[k] = 1; nums.push(h.hn); } });
+        const qk = normKey(q).replace(/ /g, "");
+        let list = nums.filter(function (n) { return !qk || normKey(n).replace(/ /g, "").indexOf(qk) === 0; });
+        list.sort(function (a, b) { const x = civParse(a), y = civParse(b); return ((x ? x.n : 1e9) - (y ? y.n : 1e9)) || String(a).localeCompare(String(b)); });
+        if (!nums.length) { show([{ html: "<span>La mappa non conosce i numeri di questa via: scrivilo tu</span>" }]); return; }
+        if (!list.length) {
+          const w = civParse(q);
+          const near = w ? nums.filter(function (n) { const c = civParse(n); return c && Math.abs(c.n - w.n) <= 6; }).sort(function (a, b) { return Math.abs(civParse(a).n - w.n) - Math.abs(civParse(b).n - w.n); }).slice(0, 4) : [];
+          show([{ html: "<span>Il " + escapeHtml(q) + " non è sulla mappa: lo stimo dai vicini" + (near.length ? " (" + near.map(escapeHtml).join(", ") + ")" : "") + "</span>" }]);
+          return;
+        }
+        if (list.length === 1 && normKey(list[0]) === normKey(q)) { show([{ html: "<span>✓ " + escapeHtml(q) + " c'è sulla mappa</span>" }]); return; }
+        show(list.slice(0, 24).map(function (n) { return { html: "<b>" + escapeHtml(n) + "</b>", pick: function () { sgSet(inp.id, n); } }; }));
+      }, { min: 0, max: 24, chips: true, onFocus: true, delay: 300 });
+    }
+    // INDIRIZZO COMPLETO in un campo solo (cerca sulla mappa, indirizzo di chiusura): via + civico + citta' dalla mappa
+    async function addrSuggest(q) {
+      const anc = searchAnchor();
+      const qq = stExpand(q);
+      const url = "https://photon.komoot.io/api/?limit=10&bbox=9.6,42.2,12.4,44.5&q=" + encodeURIComponent(qq) + (anc ? "&lat=" + anc.lat + "&lon=" + anc.lon + "&zoom=12&location_bias_scale=0.2" : "");
+      const j = await photonGet(url, 6000);
+      const out = [], seen = {};
+      ((j && j.features) || []).forEach(function (f) {
+        const p = f.properties || {}, c = f.geometry && f.geometry.coordinates;
+        if (!c || (p.countrycode && p.countrycode !== "IT")) return;
+        const city = p.city || p.town || p.village || p.county || "";
+        let main = "";
+        if (p.housenumber && p.street) main = p.street + " " + p.housenumber;
+        else if (p.osm_key === "highway") main = p.name;
+        else if (p.name) main = (p.osm_key === "place" ? "" : "🏬 ") + p.name + (p.street ? " · " + p.street + (p.housenumber ? " " + p.housenumber : "") : "");
+        if (!main) return;
+        const label = main.replace(/^🏬 /, "") + (city ? ", " + city : "");
+        const k = normKey(label); if (seen[k]) return; seen[k] = 1;
+        out.push({ main: main, city: city, pc: p.postcode || "", label: label, lat: +c[1], lon: +c[0], exact: !!p.housenumber || (p.osm_key !== "highway" && p.osm_key !== "place") });
+      });
+      return out;
+    }
+    function addrSuggestBind(inp, onPick) {
+      sgBind(inp, async function (q, show) {
+        if (q.length < 4 || !navigator.onLine) { show([]); return; }
+        let list = [];
+        try { list = await addrSuggest(q); } catch (e) {}
+        show(list.map(function (r) { return { html: "<b>" + escapeHtml(r.main) + "</b><span>" + escapeHtml((r.pc ? " · " + r.pc : "") + (r.city ? " " + r.city : "")) + "</span>", pick: function () { onPick(r); } }; }));
+      }, { min: 4, max: 8, delay: 350 });
+    }
     function streetSuggestScan() {
-      const list = document.querySelectorAll('input[id$="_street"]');
-      for (let i = 0; i < list.length; i++) streetSuggestBind(list[i]);
+      const q = function (sel, fn) { const l = document.querySelectorAll(sel); for (let i = 0; i < l.length; i++) fn(l[i]); };
+      q('input[id$="_street"]', streetSuggestBind);
+      q('input[id^="f"][id$="_city"]', citySuggestBind);
+      q('input[id^="f"][id$="_cap"]', capSuggestBind);
+      q('input[id^="f"][id$="_civic"]', civicSuggestBind);
+      const mq = document.getElementById("mapQ");
+      if (mq) addrSuggestBind(mq, function (r) {
+        mq.value = r.label;
+        if (pickMap) pickMap.setView([r.lat, r.lon], r.exact ? 19 : 17);
+        const mm = document.getElementById("mapMsg"); if (mm) { mm.textContent = r.exact ? "Ecco il punto: sposta il pin se serve, poi Conferma." : "Ecco la via: sposta il pin sul numero giusto, poi Conferma."; mm.style.display = ""; }
+      });
+      const ea = document.getElementById("setEndAddr");
+      if (ea) addrSuggestBind(ea, function (r) { ea.value = r.label; ea.dataset.lat = r.lat; ea.dataset.lon = r.lon; ea.dataset.label = r.label; });
     }
 
     function streetStatusText() {

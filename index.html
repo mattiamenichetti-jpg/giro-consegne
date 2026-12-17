@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-16-0610">
+  <meta name="app-version" content="2026-12-17-0900">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1066,7 +1066,7 @@
       maxAccuracy: 80,   // le posizioni meno precise di così (in metri) vengono ignorate
       pollMs: 8000       // ogni quanto controllare la posizione mentre la pagina è aperta
     };
-    const MAX_BAY_MIN = 180;     // minuti massimi in banchina prima della chiusura automatica
+    const MAX_BAY_MIN = 60;      // minuti massimi in baia (dalla salita) prima dell'uscita automatica
     const MAX_ARRIVED_MIN = 300; // minuti massimi "arrivato" senza salire prima della chiusura automatica
     const CLIENT_ID = "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -1483,7 +1483,7 @@
       });
       safeWriteStorage(appState);
       if (dropped > 0) showToast("Un altro utente ha cambiato la situazione: operazione non più valida");
-      refreshCurrentVisibleView();
+      refreshCurrentVisibleView(); askLogoutIfExited();
     }
 
     function onRemoteRow(row) {
@@ -1641,6 +1641,7 @@
           if (!asg || !asg.route) {
             showToast("Furgone o giro non più assegnati: riscegli");
             goToDriverStart();
+            askLogoutIfExited();
           } else {
             currentUser.vanId = asg.vanId;
             currentUser.route = asg.route;
@@ -1783,7 +1784,7 @@
           if (!r || !r.ok) throw new Error((r && r.error) || "risposta non salvata");
           showToast(ans === "no" ? (r.result === "baia liberata" ? "✅ Baia liberata. Buon giro!" : "Risultavi già partito.") : "👍 Ok, ti richiedo tra 10 minuti");
           if (typeof fetchRemoteRow === "function") { const row = await fetchRemoteRow(); if (row && row.version !== null) onRemoteRow(row); }
-          if (ans === "no" && currentUser && currentUser.role === "driver" && currentUser.driverId === d) { currentUser.vanId = null; currentUser.route = null; goToSelectVan(); }
+          if (ans === "no" && currentUser && currentUser.role === "driver" && currentUser.driverId === d) { currentUser.vanId = null; currentUser.route = null; goToSelectVan(); askLogoutIfExited(); }
         } catch (e) { openBlockModal("Risposta non inviata", "Controlla la connessione e riprova. (" + escapeHtml(e.message || String(e)) + ")"); }
       };
       const backdrop = document.getElementById("modalBackdrop");
@@ -1838,6 +1839,61 @@
       const route = pre ? "" : ((currentUser && currentUser.route) || "");
       const van = pre ? "" : ((currentUser && currentUser.vanId) || "");
       window.location.href = GIRO_URL + "?nome=" + encodeURIComponent(first) + "&nomecompleto=" + encodeURIComponent(name) + "&giro=" + encodeURIComponent(route) + "&van=" + encodeURIComponent(van) + "&da=baia" + (route ? "" : "&senzagiro=1");
+    }
+
+    // ---------- "Vuoi uscire dal profilo?" quando parto dalla baia o finisco il giro ----------
+    // Guarda l'ultima riga del registro del corriere: se e' una partenza, un'uscita automatica o "giro finito"
+    // (fatta da qui, dal GPS, dalla notifica o dal server) e non gliel'ho ancora chiesto, chiedo se vuole uscire.
+    const EXIT_ASK_KEY = "baia_exit_asked_v1";
+    function exitAskedTs() { try { return Number(localStorage.getItem(EXIT_ASK_KEY)) || 0; } catch (e) { return 0; } }
+    function markExitAsked(ts) { try { localStorage.setItem(EXIT_ASK_KEY, String(Math.max(exitAskedTs(), Number(ts) || 0))); } catch (e) {} }
+    let exitAskTimer = null;
+    function askLogoutIfExited() {
+      if (!currentUser || currentUser.role !== "driver") return;
+      const me = currentUser;
+      if ((appState.activeSessions || []).some(function (x) { return x.driverId === me.driverId; })) return;
+      if ((appState.assignments || []).some(function (x) { return x.driverId === me.driverId; })) return;
+      const last = (appState.logs || []).find(function (l) { return l.driverName === me.name; });
+      if (!last) return;
+      const ts = Number(last.ts) || 0, lb = String(last.label || "");
+      if (!ts || Date.now() - ts > 3 * 3600000 || ts <= exitAskedTs()) return;
+      let kind = null;
+      if (/^5\. Giro finito/.test(lb)) kind = "giro";
+      else if (/^4\. (Uscita automatica|Chiuso automaticamente)/.test(lb)) kind = "auto";
+      else if (/^4\. .*Capo/.test(lb)) kind = "capo";
+      else if (/^4\. /.test(lb)) kind = "depart";
+      if (!kind) return;
+      const backdrop = document.getElementById("modalBackdrop");
+      if (!backdrop.classList.contains("hidden")) {   // c'e' gia' un'altra finestra: riprovo tra poco
+        clearTimeout(exitAskTimer); exitAskTimer = setTimeout(askLogoutIfExited, 2500); return;
+      }
+      markExitAsked(ts);
+      const first = String(me.name || "").trim().split(/\s+/)[0] || "";
+      const T = {
+        depart: ["🚚 Buon viaggio" + (first ? ", " + first : "") + "!", "Sei partito dalla baia e il posto è libero per chi sale."],
+        auto: ["⏰ Sei uscito dalla baia", "Eri in baia da più di un'ora: ti ho fatto uscire in automatico e la baia è libera per gli altri. Se stai ancora caricando, rientra e scegli di nuovo giro e furgone."],
+        capo: ["🔓 Baia liberata dal Capo", "Il Capo ti ha fatto uscire dalla baia: giro e furgone sono liberi."],
+        giro: ["🏁 Giro finito" + (first ? ", " + first : "") + "!", "Hai chiuso tutte le consegne: giro e furgone sono liberi."]
+      }[kind];
+      document.getElementById("modalBox").className = "modal-box";
+      document.getElementById("modalTitle").textContent = T[0];
+      document.getElementById("modalBody").innerHTML = escapeHtml(T[1]) + "<br><br><strong>Vuoi uscire dal profilo?</strong> Così nessuno resta collegato al posto tuo.";
+      document.getElementById("modalActions").innerHTML =
+        '<button type="button" class="btn btn-ghost btn-sm" id="exitAskStay">Resto collegato</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" id="exitAskGo">🚪 Esci dal profilo</button>';
+      document.getElementById("exitAskGo").onclick = function () { closeModal(); logoutUser(); showToast("Sei uscito dal profilo. A presto! 👋"); };
+      document.getElementById("exitAskStay").onclick = function () {
+        closeModal();
+        if (kind === "depart" && currentUser && currentUser.driverId === me.driverId) offerOptimize(me.name);
+      };
+      backdrop.classList.remove("hidden");
+    }
+    // link "index.html?esci=1" (da Giro Consegne a fine giro): esco dal profilo
+    function handleExitLink() {
+      let q; try { q = new URLSearchParams(window.location.search); } catch (e) { return; }
+      if (q.get("esci") !== "1") return;
+      try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {}
+      if (currentUser && currentUser.role === "driver") { markExitAsked(Date.now()); logoutUser(); showToast("Sei uscito dal profilo. A presto! 👋"); }
     }
 
     function offerOptimize(fullName) {
@@ -2010,6 +2066,7 @@
 
     function enterDriverSession(drv) {
       currentUser = { role: "driver", driverId: drv.id, name: drv.name, vanId: null, route: null };
+      markExitAsked(Date.now());   // appena entrato: non chiedo per partenze vecchie
       goToDriverStart();
     }
 
@@ -2474,7 +2531,7 @@
         currentUser.route = null;
         showToast("Partenza registrata: " + timeStr + ". Furgone e giro liberi per gli altri.");
         goToSelectVan();
-        offerOptimize(me.name);
+        askLogoutIfExited();
         return;
       }
 
@@ -2937,7 +2994,7 @@
           currentUser.route = null;
           showToast("🚚 Partenza rilevata: furgone e giro liberati");
           goToSelectVan();
-          offerOptimize(currentUser.name);
+          askLogoutIfExited();
         }
       }
     }
@@ -2950,25 +3007,29 @@
         Object.keys(s.timestamps || {}).forEach(function (k) { last = Math.max(last, Number(s.timestamps[k]) || 0); });
         return last;
       }
+      function upTs(s) {
+        const t = s.timestamps || {};
+        return Number(t.UP) || Number(t.WAIT) || Number(t.LOADING) || Number(s.lastUpdate) || 0;
+      }
       function isStale(s) {
-        const last = lastTs(s);
-        const limit = (s.step === "ARRIVED" ? MAX_ARRIVED_MIN : MAX_BAY_MIN) * 60000;
-        return last > 0 && now - last > limit;
+        if (s.step === "ARRIVED") { const last = lastTs(s); return last > 0 && now - last > MAX_ARRIVED_MIN * 60000; }
+        const up = upTs(s);   // in baia: conta dalla salita, anche se ha risposto "sto caricando"
+        return up > 0 && now - up >= MAX_BAY_MIN * 60000;
       }
       if (!appState.activeSessions.some(isStale)) return;
       const timeStr = formatClock(new Date(now));
       const changed = mutate(function (st) {
         let any = false;
         st.activeSessions.filter(isStale).forEach(function (s) {
-          const mins = s.step === "ARRIVED" ? MAX_ARRIVED_MIN : MAX_BAY_MIN;
-          pushLog(st, s.driverName, s.vanId, s.route, "4. Chiuso automaticamente (oltre " + mins + " min senza aggiornamenti)", now, timeStr);
+          if (s.step === "ARRIVED") pushLog(st, s.driverName, s.vanId, s.route, "4. Chiuso automaticamente (oltre " + MAX_ARRIVED_MIN + " min senza aggiornamenti)", now, timeStr);
+          else pushLog(st, s.driverName, s.vanId, s.route, "4. Uscita automatica dalla baia (oltre " + MAX_BAY_MIN + " min) — baia liberata", now, timeStr);
           st.activeSessions = st.activeSessions.filter(function (x) { return x.driverId !== s.driverId; });
           st.assignments = st.assignments.filter(function (x) { return x.driverId !== s.driverId; });
           any = true;
         });
         if (!any) return false;
       });
-      if (changed) refreshCurrentVisibleView();
+      if (changed) { refreshCurrentVisibleView(); askLogoutIfExited(); }
     }
 
     document.addEventListener("visibilitychange", function () {
@@ -3862,6 +3923,7 @@
             st.assignments = st.assignments.filter(function (x) { return x.driverId !== me.driverId; });
           });
           showToast("Giro finito: giro e furgone liberi");
+          askLogoutIfExited();
           setTimeout(function () { autoRelBusy = false; }, 4000);
         }
       } catch (e) {}
@@ -4399,6 +4461,8 @@
 
     restoreSession();
     initSupabaseRealtime();
+    handleExitLink();
+    setTimeout(askLogoutIfExited, 3500);   // uscito mentre l'app era chiusa (notifica, server, GPS): chiedo all'apertura
 
     // aggiorna i "x min fa" e rinfresca la vista corriere
     setInterval(function () {
@@ -4430,7 +4494,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-16-0610";
+    var APP_VER = "2026-12-17-0900";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

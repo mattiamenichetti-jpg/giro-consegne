@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-16-0620">
+  <meta name="app-version" content="2026-12-17-0900">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -639,7 +639,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-16-0620";
+    var APP_VER = "2026-12-17-0900";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2265,6 +2265,25 @@
     }
     function closeModal() { document.getElementById("modalBackdrop").classList.add("hidden"); }
 
+    // giro finito: una volta sola chiedo se vuole uscire dal profilo della Baia (cosi' nessuno resta collegato)
+    let exitAskT = null;
+    function askExitProfile() {
+      try {
+        const todo = state.stops.filter(function (s) { return s.status === "todo"; });
+        if (!state.stops.length || todo.length) return;
+        const ss = JSON.parse(window.localStorage.getItem("baiacarico_session_v1") || "null");
+        if (!ss || ss.role !== "driver") return;   // non collegato alla Baia: niente da chiedere
+        const key = new Date().toISOString().slice(0, 10) + "|" + state.stops.map(function (s) { return s.id; }).sort().join(",");
+        if (window.localStorage.getItem("giro_exit_asked_v1") === key) return;
+        if (!document.getElementById("modalBackdrop").classList.contains("hidden")) { clearTimeout(exitAskT); exitAskT = setTimeout(askExitProfile, 3000); return; }
+        window.localStorage.setItem("giro_exit_asked_v1", key);
+        showModal("🏁 Giro finito!", "Hai chiuso tutte le consegne. Bravo!<br><br><strong>Vuoi uscire dal profilo?</strong> Così nessuno resta collegato al posto tuo e giro e furgone restano liberi.", [
+          { label: "Resto collegato", cls: "btn-ghost" },
+          { label: "🚪 Esci dal profilo", cls: "btn-danger", onClick: function () { window.location.href = "index.html?esci=1"; } }
+        ]);
+      } catch (e) {}
+    }
+
     // ==========================================
     // ELENCO FERMATE
     // ==========================================
@@ -2384,6 +2403,7 @@
       // giro completato: pulsante per andare al punto di arrivo
       if (state.stops.length && !todo.length && done.length + failed.length > 0) {
         h += '<button type="button" class="btn btn-primary" id="goEndBtn" style="width:100%;margin-top:10px;padding:14px;font-size:1.05rem;" onclick="goToEnd()">🏁 Portami a fine percorso</button>';
+        setTimeout(askExitProfile, 1500);
       }
       h += fleetBoxHtml();
       document.getElementById("summaryBox").innerHTML = h;

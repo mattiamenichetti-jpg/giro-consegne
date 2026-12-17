@@ -5,6 +5,7 @@
 //    "Stai ancora caricando?"; se risponde Si', la domanda torna dopo 10 minuti, e cosi' via.
 //  - risposta "No, sono partito": libera la baia (come "Parto adesso") anche se il GPS non l'ha visto.
 //  - quando si libera un posto in baia: notifica "Baia libera" a chi e' giu' in attesa.
+//  - chi resta in baia piu' di 60 minuti esce in automatico (la baia si libera) e riceve un avviso.
 // Nessuna chiave da configurare: le chiavi delle notifiche si creano da sole al primo avvio.
 // IMPORTANTE: nelle impostazioni della funzione togli "Enforce JWT Verification" (Verify JWT = off).
 
@@ -13,6 +14,7 @@ import webpush from "npm:web-push@3.6.7";
 
 const FIRST_ASK_MIN = 20;   // prima domanda dopo 20 minuti in baia
 const NEXT_ASK_MIN = 10;    // poi ogni 10 minuti
+const MAX_BAY_MIN = 60;     // dopo 60 minuti in baia: uscita automatica
 const IN_BAY = ["UP", "WAIT", "LOADING"];
 const MAX_LOGS = 500;
 
@@ -124,7 +126,31 @@ async function saveInBay(ids: string[]) {
 // ---------- ogni minuto ----------
 async function tick() {
   const now = Date.now();
-  const { payload: p } = await readBay();
+  let { payload: p } = await readBay();
+  // uscita automatica: chi e' in baia da piu' di un'ora libera il posto
+  let expelled: string[] = [];
+  const tooLong = (s: any) => IN_BAY.includes(s.step) && upTs(s) > 0 && now - upTs(s) >= MAX_BAY_MIN * 60000;
+  if ((p.activeSessions || []).some(tooLong)) {
+    let after: Record<string, any> | null = null;
+    const ok = await mutateBay((q) => {
+      const out = q.activeSessions.filter(tooLong);
+      if (!out.length) return false;
+      expelled = out.map((s: any) => String(s.driverId));
+      out.forEach((s: any) => pushLog(q, s, "4. Uscita automatica dalla baia (oltre " + MAX_BAY_MIN + " min) — baia liberata", now));
+      q.activeSessions = q.activeSessions.filter((s: any) => !expelled.includes(String(s.driverId)));
+      q.assignments = q.assignments.filter((a: any) => !expelled.includes(String(a.driverId)));
+      after = q;
+      return true;
+    });
+    if (ok && after) {
+      p = after;
+      await sendTo(expelled, {
+        type: "out", title: "⏰ Sei uscito dalla baia",
+        body: "Eri in baia da più di un'ora: ti ho fatto uscire in automatico e la baia è libera. Se stai ancora caricando, rientra dall'app.",
+        url: "index.html",
+      });
+    } else expelled = [];
+  }
   const sessions: any[] = p.activeSessions || [];
   const inBay = sessions.filter((s) => IN_BAY.includes(s.step));
   const { data: rows } = await db.from("push_stato").select("*");
@@ -141,9 +167,11 @@ async function tick() {
     if (now >= Date.parse(r.next_at)) {
       const sig = await sign(id + "|" + key);
       const mins = Math.round((now - upTs(s)) / 60000);
+      const left = Math.max(1, MAX_BAY_MIN - mins);
       await sendTo([id], {
         type: "ask", title: "🚚 Stai ancora caricando?",
-        body: "Sei in baia da " + mins + " minuti. Tocca e rispondi: Sì se stai ancora caricando, No se sei già partito.",
+        body: "Sei in baia da " + mins + " minuti. Tocca e rispondi: Sì se stai ancora caricando, No se sei già partito." +
+          (left <= 15 ? " ⚠️ Tra " + left + " minuti esci in automatico e la baia si libera." : " Dopo un'ora in baia esci in automatico."),
         driverId: id, up: key, sig,
         url: "index.html?baia=ask&d=" + encodeURIComponent(id) + "&u=" + key + "&s=" + sig,
       });
@@ -163,7 +191,7 @@ async function tick() {
   const prev: string[] = st["__baia__"] ? JSON.parse(st["__baia__"].session_key || "[]") : cur;
   if (prev.some((x) => !cur.includes(x))) freedSent = await notifyFreed(p, prev);   // (chi e' appena sceso non riceve "baia libera")
   await saveInBay(cur);
-  return { inBay: cur.length, asked, freedSent };
+  return { inBay: cur.length, asked, freedSent, expelled: expelled.length };
 }
 
 // ---------- risposta del corriere ----------

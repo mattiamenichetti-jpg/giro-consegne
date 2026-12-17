@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-17-0900">
+  <meta name="app-version" content="2026-12-17-0930">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1063,7 +1063,8 @@
       load: { lat: 43.673250, lon: 10.474917, r: 30 },  // punto di carico (su), raggio in metri
       departMeters: 50,  // dopo la salita: se ti allontani oltre questi metri dal punto di carico, scatta "Parto ora"
       farMeters: 150,    // distanza da ENTRAMBI i punti oltre la quale si considera "partito" (se non eri ancora salito)
-      maxAccuracy: 80,   // le posizioni meno precise di così (in metri) vengono ignorate
+      maxAccuracy: 80,   // posizioni meno precise di così: "segnale debole" (dentro il magazzino capita spesso)
+      weakMaxAccuracy: 200, // con segnale debole (fino a questi metri) segno solo arrivo e salita, con regole prudenti
       pollMs: 8000       // ogni quanto controllare la posizione mentre la pagina è aperta
     };
     const MAX_BAY_MIN = 60;      // minuti massimi in baia (dalla salita) prima dell'uscita automatica
@@ -2892,7 +2893,18 @@
       gpsPrevFixTs = now;
 
       if (acc > GEO.maxAccuracy) {
-        setGpsStatus("🟡 Segnale GPS debole (±" + Math.round(acc) + " m)");
+        // SEGNALE DEBOLE (dentro il magazzino): non lo butto via. Segno solo l'arrivo e la salita, con regole prudenti
+        const stepW = (typeof getMyActiveSession === "function" && getMyActiveSession()) ? getMyActiveSession().step : "NONE";
+        let wz = null;
+        if (acc <= GEO.weakMaxAccuracy) {
+          if (stepW === "ARRIVED" && dL <= Math.max(60, acc * 0.6) && dW - dL >= 90) wz = "WEAK_LOAD";        // chiaramente al punto di carico
+          else if (stepW === "NONE" && Math.min(dW, dL) <= Math.max(120, acc * 0.8)) wz = "WEAK_WAIT";      // sei al magazzino
+        }
+        setGpsStatus("🟡 Segnale GPS debole (±" + Math.round(acc) + " m)" + (wz === "WEAK_LOAD" ? " · sembri in zona carico" : wz === "WEAK_WAIT" ? " · sembri al magazzino" : ""));
+        if (!wz) { gpsLastZone = null; gpsZoneCount = 0; return; }
+        if (wz === gpsLastZone) gpsZoneCount += 1;
+        else { gpsLastZone = wz; gpsZoneCount = 1; }
+        if (gpsZoneCount >= (wz === "WEAK_LOAD" ? 4 : 3)) applyZone(wz === "WEAK_LOAD" ? "LOAD" : "WAIT", now - gpsResumedAt < 60000, true);   // circa 25-30 secondi di conferme
         return;
       }
       let zone = classifyZone(dW, dL);
@@ -2922,11 +2934,11 @@
       if (gpsZoneCount >= need) applyZone(zone, now - gpsResumedAt < 60000);
     }
 
-    function autoStep(target, estimated) {
+    function autoStep(target, estimated, weak) {
       const now = Date.now();
       const timeStr = formatClock(new Date(now));
       const me = { driverId: currentUser.driverId, name: currentUser.name, vanId: currentUser.vanId, route: currentUser.route };
-      const suffix = estimated ? " — orario stimato alla riapertura" : " — automatico GPS";
+      const suffix = (estimated ? " — orario stimato alla riapertura" : " — automatico GPS") + (weak ? " (segnale debole)" : "");
       return mutate(function (st) {
         const s = st.activeSessions.find(function (x) { return x.driverId === me.driverId; });
         const cur = s ? s.step : "NONE";
@@ -2962,7 +2974,7 @@
       });
     }
 
-    function applyZone(zone, estimated) {
+    function applyZone(zone, estimated, weak) {
       if (!currentUser || currentUser.role !== "driver" || Date.now() < autoSuppressUntil) return;
       if (!currentUser.vanId || !currentUser.route) return;
       const sess = getMyActiveSession();
@@ -2970,13 +2982,13 @@
 
       if (zone === "WAIT" || zone === "LOAD") {
         let changed = false;
-        if (step === "NONE" && autoStep("ARRIVED", estimated)) {
+        if (step === "NONE" && autoStep("ARRIVED", estimated, weak)) {
           showToast("📍 Arrivo rilevato: sei al punto di carico");
           step = "ARRIVED";
           changed = true;
         }
         if (zone === "LOAD" && step === "ARRIVED") {
-          if (autoStep("UP", estimated)) {
+          if (autoStep("UP", estimated, weak)) {
             showToast("⬆️ Salita rilevata: baia occupata");
             changed = true;
           } else if (getBayOccupiedCount() >= appState.capacity) {
@@ -4494,7 +4506,7 @@
       acquire();
     })();
   
-    var APP_VER = "2026-12-17-0900";
+    var APP_VER = "2026-12-17-0930";
     (function () { var t = document.getElementById("verTag"); if (t) t.textContent = "Versione " + APP_VER; })();
 
     // ==========================================

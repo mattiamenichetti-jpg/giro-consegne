@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-17-0930">
+  <meta name="app-version" content="2026-12-18-1000">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -639,7 +639,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-17-0930";
+    var APP_VER = "2026-12-18-1000";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1226,22 +1226,34 @@
       if (app === "waze") return "https://waze.com/ul?ll=" + ll + "&navigate=yes";
       return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(ll) + "&travelmode=driving";
     }
+    // indirizzo da dare al navigatore: esattamente via + civico che vede il corriere (senza "int. 3", "scala B"...)
+    function navAddress(s) {
+      const cm = /^\s*(\d+(?:\s*\/\s*[A-Za-z0-9]+|\s?[A-Za-z](?![A-Za-z]))?)/.exec(String(s.civic || ""));
+      const civ = cm ? cm[1].replace(/\s+/g, "") : String(s.civic || "").trim();
+      const a = [((s.street || "") + (civ ? " " + civ : "")).trim()];
+      const tail = ((s.cap || "") + " " + (s.city || "") + (s.prov ? " " + s.prov : "")).trim();
+      if (tail) a.push(tail);
+      a.push("Italia");
+      return a.filter(Boolean).join(", ");
+    }
+    // Al navigatore do le coordinate SOLO se il punto e' sicuro (messo a mano / consegna gia' fatta li',
+    // oppure il civico esatto trovato sulla mappa). Un civico STIMATO puo' finire dall'altra parte della strada:
+    // in quel caso do l'indirizzo scritto e il civico lo cerca il navigatore (Google e Apple conoscono i civici).
     function mapsUrl(s) {
       const app = navApp();
-      const exact = s.lat != null && s.lon != null && s.geo === "ok" && !s.geoApprox;
-      if (app === "apple") {
-        const dest = exact ? s.lat + "," + s.lon : fullAddress(s) + ", Italia";
-        return "https://maps.apple.com/?dirflg=d&daddr=" + encodeURIComponent(dest);
-      }
+      const hasLL = s.lat != null && s.lon != null && s.geo === "ok";
+      const manual = hasLL && !!s.geoManual;
+      const exactHouse = hasLL && !s.geoApprox && !s.geoInterp && !!s.civic;
+      const hasText = !!(s.street && (s.city || s.cap));
+      const text = navAddress(s);
       if (app === "waze") {
-        if (exact) return "https://waze.com/ul?ll=" + s.lat + "," + s.lon + "&navigate=yes";
-        return "https://waze.com/ul?q=" + encodeURIComponent(fullAddress(s) + ", Italia") + "&navigate=yes";
+        // Waze cerca male i civici scritti: coordinate se il civico e' esatto, altrimenti l'indirizzo
+        if (manual || (exactHouse && hasText) || (hasLL && !hasText)) return "https://waze.com/ul?ll=" + s.lat + "," + s.lon + "&navigate=yes";
+        return "https://waze.com/ul?q=" + encodeURIComponent(text) + "&navigate=yes";
       }
-      let dest;
-      if (s.geoManual && s.lat != null && s.lon != null) dest = s.lat + "," + s.lon;
-      else if (s.street && s.city) dest = fullAddress(s) + ", Italia";
-      else if (s.lat != null && s.lon != null) dest = s.lat + "," + s.lon;
-      else dest = fullAddress(s) + ", Italia";
+      // Google Maps e Mappe di Apple: l'indirizzo scritto, cosi' il civico resta quello giusto
+      const dest = (manual || !hasText) && hasLL ? s.lat + "," + s.lon : text;
+      if (app === "apple") return "https://maps.apple.com/?dirflg=d&daddr=" + encodeURIComponent(dest) + (hasLL && dest === text ? "&sll=" + s.lat + "," + s.lon : "");
       return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(dest) + "&travelmode=driving";
     }
 
@@ -1479,7 +1491,7 @@
       const nb = nums.filter(function (h) { return h.n % 2 === want.n % 2 && Math.abs(h.n - want.n) <= 4; }).sort(function (a, b) { return Math.abs(a.n - want.n) - Math.abs(b.n - want.n); })[0];
       if (nb) return { approx: false, interp: true, lat: nb.p.lat, lon: nb.p.lon, postcode: nb.pc };
       // buco grande nei numeri (es. dal 319 si salta al 570): stima piu' larga, ma sempre meglio del centro della via
-      const far = pick(nums, 300, 2000);
+      const far = pick(nums.filter(function (h) { return h.n % 2 === want.n % 2; }), 300, 2000) || pick(nums, 300, 2000);
       if (far) { const f = (want.n - far[0].n) / (far[1].n - far[0].n); return { approx: false, interp: true, wide: true, lat: far[0].p.lat + (far[1].p.lat - far[0].p.lat) * f, lon: far[0].p.lon + (far[1].p.lon - far[0].p.lon) * f, postcode: far[0].pc }; }
       return null;
     }

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-18-1000">
+  <meta name="app-version" content="2026-12-19-1100">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -639,7 +639,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-18-1000";
+    var APP_VER = "2026-12-19-1100";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1179,6 +1179,7 @@
           if (!o.phone && h.phone && same) o.phone = h.phone;
         }
       }
+      try { cleanAddr(o); } catch (e) {}   // CAP letto male dalla scansione (es. 9 al posto di 5): lo sistemo con la citta' scritta
       return o;
     }
 
@@ -1298,7 +1299,12 @@
     }
     // il risultato e' davvero nella citta' scritta? (evita "Via Piave" di un altro paese)
     function cityOkFor(s, r) {
-      // CAP scritto e CAP del risultato di zone diverse (es. 57125 contro 57022): non e' lo stesso posto
+      // conta la CITTA' scritta: se c'e' scritto Livorno e il risultato e' a Livorno va bene, anche se il CAP non torna
+      if (s.city && r) {
+        const l0 = (r.places && r.places.length ? r.places : [r.city]).filter(Boolean);
+        if (l0.length) return l0.some(function (c) { return cityMatch(s.city, c); });
+      }
+      // senza citta' (o risultato senza citta'): CAP scritto e CAP del risultato di zone diverse = posto diverso
       if (r && s.cap && r.postcode) {
         const pc = String(r.postcode).split(/[;,\s]+/)[0];
         if (/^\d{5}$/.test(pc) && /^\d{5}$/.test(s.cap) && pc.slice(0, 4) !== String(s.cap).slice(0, 4)) return false;
@@ -1656,6 +1662,7 @@
       if (canon && (normKey(canon.street) !== normKey(s.street) || (!s.city && canon.city))) q = Object.assign({}, s, { street: canon.street, city: s.city || canon.city });
       let r = await geocodeCore(q);
       if (!r && q !== s) r = await geocodeCore(s);
+      if (!r && s.cap) r = await geocodeCore(Object.assign({}, q, { cap: "" }));   // CAP forse sbagliato: riprovo senza
       // senza citta': mai un risultato lontanissimo dalla zona di lavoro
       const anc = searchAnchor();
       if (r && !s.city && anc && distM(anc, r) > 60000) r = null;
@@ -1799,11 +1806,61 @@
       if (n) saveState();
       return n;
     }
+    // CAP letto male dall'etichetta (es. 97123 invece di 57123): lo correggo con la provincia.
+    // Le prime due cifre del CAP dipendono dalla provincia (Toscana).
+    const CAP_PROV = { AR: "52", FI: "50", GR: "58", LI: "57", LU: "55", MS: "54", PI: "56", PO: "59", PT: "51", SI: "53" };
+    const CAP_CITY = { livorno: "LI", pisa: "PI", firenze: "FI", lucca: "LU", pistoia: "PT", prato: "PO", siena: "SI", arezzo: "AR", grosseto: "GR", massa: "MS", carrara: "MS" };
+    function cleanAddr(s) {
+      let ch = false;
+      if (s.city) { const c = String(s.city).replace(/[\s;,.:\-_|]+$/, "").replace(/^[\s;,.:\-_|]+/, ""); if (c !== s.city) { s.city = c; ch = true; } }
+      if (s.cap) {
+        let c = String(s.cap).trim().replace(/[Oo]/g, "0").replace(/[Il|]/g, "1").replace(/S/g, "5").replace(/B/g, "8").replace(/\s+/g, "");
+        const pv = String(s.prov || CAP_CITY[normKey(s.city || "")] || "").toUpperCase(), pre = CAP_PROV[pv];
+        if (/^\d{5}$/.test(c) && pre && c.slice(0, 2) !== pre) { s.capLetto = s.capLetto || s.cap; c = pre + c.slice(2); }
+        else if (!/^\d{5}$/.test(c)) { s.capLetto = s.capLetto || s.cap; c = ""; }   // CAP illeggibile: meglio senza
+        if (c !== s.cap) { s.cap = c; ch = true; }
+      }
+      return ch;
+    }
+    // indirizzo gia' consegnato nei giorni passati (da qualunque corriere): riuso quella posizione, subito
+    async function pastPos(s) {
+      if (!s.street || !s.civic || typeof sbFetch !== "function") return null;
+      const st = String(s.street).replace(/[*%,()"]/g, " ").replace(/\s+/g, " ").trim();
+      const cv = String(s.civic).trim();
+      if (!st || !cv) return null;
+      let rows = null;
+      try {
+        rows = await Promise.race([
+          sbFetch("giro_consegne?day=lt." + dayKey(Date.now()) + "&data->>street=ilike." + encodeURIComponent(st) + "&data->>civic=ilike." + encodeURIComponent(cv) +
+            "&select=day,lat:data->>lat,lon:data->>lon,geo:data->>geo,ap:data->>geoApprox,ip:data->>geoInterp,man:data->>geoManual,src:data->>geoSrc,city:data->>city&order=day.desc&limit=20"),
+          new Promise(function (_, rej) { setTimeout(function () { rej(new Error("lento")); }, 4000); })
+        ]);
+      } catch (e) { return null; }
+      const ok = (rows || []).filter(function (r) {
+        if (r.geo !== "ok" || r.lat == null || r.lon == null || isNaN(+r.lat) || isNaN(+r.lon)) return false;
+        if (s.city && r.city && !cityMatch(s.city, String(r.city).replace(/[\s;,.:]+$/, ""))) return false;
+        return true;
+      });
+      const rank = function (r) { return r.man === "true" ? 0 : (r.ap !== "true" && r.ip !== "true") ? 1 : 9; };
+      const best = ok.filter(function (r) { return rank(r) < 9; }).sort(function (a, b) { return rank(a) - rank(b) || (a.day < b.day ? 1 : -1); })[0];
+      if (!best) return null;
+      const pt = { lat: +best.lat, lon: +best.lon };
+      try { if (geoSuspect(s, pt)) return null; } catch (e) {}
+      return { lat: pt.lat, lon: pt.lon, day: best.day, manual: best.man === "true", src: best.src || "" };
+    }
     let geoBusy = false;
     async function geocodeAll() {
       if (geoBusy) return;
       geoBusy = true;
       let fromMem = 0, stopAll = false;
+      // indirizzi non trovati con la versione vecchia (es. CAP letto male): riprovo una volta
+      let again = 0;
+      state.stops.forEach(function (x) {
+        if (x.status === "done" || x.geoManual) return;
+        if (cleanAddr(x) && x.geo === "fail") { x.geo = "pending"; again++; }
+        if (x.geo === "fail" && !x.geoRetry4) { x.geoRetry4 = true; x.geo = "pending"; again++; }
+      });
+      if (again) saveState();
       const worker = async function () {
         for (;;) {
           if (stopAll) break;
@@ -1815,6 +1872,13 @@
           if (pf) {   // indirizzo gia' corretto in passato: uso la posizione salvata
             s.lat = pf.lat; s.lon = pf.lon; s.geo = "ok"; s.geoApprox = false; s.geoInterp = false; s.geoManual = true; s.geoFromMemory = true; s.geoSrc = pf.src; s.geoBy = pf.by || ""; s.geoTs = pf.ts; s.geoLog = pf.log || [];
             fromMem++; histRecord(s); saveState(); renderAll(); continue;
+          }
+          cleanAddr(s);
+          const past = await pastPos(s);
+          if (past) {   // gia' consegnato in passato a questo indirizzo: stessa posizione
+            s.lat = past.lat; s.lon = past.lon; s.geo = "ok"; s.geoApprox = false; s.geoInterp = false; s.geoPast = past.day;
+            if (past.manual) { s.geoManual = true; s.geoFromMemory = true; s.geoSrc = past.src || "storico"; }
+            s._gw = false; fromMem++; histRecord(s); saveState(); renderAll(); continue;
           }
           const key = geoKey(s);
           if (geoCache[key] && !cityOkFor(s, geoCache[key])) delete geoCache[key];

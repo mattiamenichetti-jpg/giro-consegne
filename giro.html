@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-19-1200">
+  <meta name="app-version" content="2026-12-19-1300">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -639,7 +639,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-19-1200";
+    var APP_VER = "2026-12-19-1300";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2365,7 +2365,11 @@
     // ELENCO FERMATE
     // ==========================================
     function windowText(s) {
-      if (s.ritiro) return s.weMin != null ? "Punto di ritiro: portala entro le " + minToStr(s.weMin) : "Punto di ritiro";
+      if (s.ritiro) {
+        const nR = (state.stops || []).filter(function (x) { return x.ritiro && x.status === "todo"; }).length;
+        const tutte = s.status === "todo" && nR > 1 ? "porta le " + nR + " spese tutte insieme" : "portala";
+        return s.weMin != null ? "Punto di ritiro: " + tutte + " entro le " + minToStr(s.weMin) : "Punto di ritiro";
+      }
       return s.wsMin != null ? minToStr(s.wsMin) + " – " + minToStr(s.weMin) : "Senza fascia";
     }
 
@@ -2574,13 +2578,25 @@
       s.ritiro = true;
       s.ritiroFascia = s.wsMin != null ? minToStr(s.wsMin) + "-" + minToStr(s.weMin) : "";
       const entro = s.wsMin != null ? s.wsMin : s.weMin;
+      s.ritiroEntro = entro;
       if (entro != null) { s.wsMin = 0; s.weMin = entro; }
       s.upd = Date.now();
       return true;
     }
+    // le consegne del punto di ritiro si portano TUTTE INSIEME: tutte entro il primo orario tra quelle ancora da fare
+    function ritiroGroup() {
+      const rit = (state.stops || []).filter(function (x) { return x.ritiro && x.status === "todo"; });
+      rit.forEach(function (x) { if (x.ritiroEntro === undefined) x.ritiroEntro = x.weMin; });
+      const ds = rit.map(function (x) { return x.ritiroEntro; }).filter(function (v) { return v != null; });
+      if (!ds.length) return false;
+      const first = Math.min.apply(null, ds);
+      let ch = false;
+      rit.forEach(function (x) { if (x.weMin !== first || x.wsMin !== 0) { x.wsMin = 0; x.weMin = first; x.upd = Date.now(); ch = true; } });
+      return ch;
+    }
     function renderAll() {
       if (typeof infoApply === "function") infoApply();
-      try { let rc = false; (state.stops || []).forEach(function (x) { if (applyRitiro(x)) rc = true; }); if (rc) { state.opt = null; saveState(); } } catch (e) {}
+      try { let rc = false; (state.stops || []).forEach(function (x) { if (applyRitiro(x)) rc = true; }); if (ritiroGroup()) rc = true; if (rc) { state.opt = null; saveState(); } } catch (e) {}
       renderSummary();
       const box = document.getElementById("listBox");
       const todo = pendingList();
@@ -4920,8 +4936,15 @@
       try {
         todo.forEach(function (x) { if (x.geo === "fail") x.geo = "pending"; });   // riprovo quelli non trovati
         await geocodeAll();
-        const ok = todo.filter(function (s) { return s.geo === "ok" && s.lat != null; });
+        const okAll = todo.filter(function (s) { return s.geo === "ok" && s.lat != null; });
         const bad = todo.filter(function (s) { return !(s.geo === "ok" && s.lat != null); });
+        // punto di ritiro: tutte le sue consegne sono UNA tappa sola (le porto insieme), entro il primo orario
+        try { ritiroGroup(); } catch (e) {}
+        const ritAll = okAll.filter(function (s) { return s.ritiro; });
+        let ritLead = ritAll.length > 1 ? ritAll[0] : null;
+        let ritOthers = ritLead ? ritAll.slice(1) : [];
+        if (okAll.length - ritOthers.length < 2) { ritLead = null; ritOthers = []; }
+        const ok = okAll.filter(function (s) { return ritOthers.indexOf(s) < 0; });
         if (ok.length < 2) { hideBusy(); showModal("Giro non ottimizzabile", "Servono almeno 2 indirizzi trovati sulla mappa. Controlla gli indirizzi con ✎.", null, true); return; }
 
         const set = state.settings;
@@ -4949,7 +4972,7 @@
         const traffic = Math.max(1, +set.traffic || 1);
         const dur = M.dur.map(function (row) { return row.map(function (v) { return v * traffic; }); });
         const svcBase = +set.serviceMin || 0;
-        const svcK = ok.map(function (s) { return svcBase + (s.labelsTotal > 1 ? Math.min(6, (s.labelsTotal - 1) * 0.7) : 0); });
+        const svcK = ok.map(function (s) { return svcBase + (s.labelsTotal > 1 ? Math.min(6, (s.labelsTotal - 1) * 0.7) : 0) + (s === ritLead ? 2 * ritOthers.length : 0); });
         // "finire prima": l'attesa pesa come un minuto di guida (conta il tempo totale) e si può consegnare un po' in anticipo
         const fast = set.priority !== "orari";
         const tol = fast ? Math.max(0, Math.min(60, +set.earlyTol || 0)) : 0;
@@ -5010,19 +5033,21 @@
         const lateNow = ok.length ? sim.arr.filter(function (a) { return a.lateBy > 0.5; }).length : 0;
         const lateBase = base.arr.filter(function (a) { return a.lateBy > 0.5; }).length;
 
-        sim.arr.forEach(function (a, i) {
+        let rk = 0;
+        sim.arr.forEach(function (a) {
           const s = ok[a.k];
-          s.rank = i + 1; s.eta = a.arr; s.lateBy = a.lateBy; s.earlyBy = a.earlyBy;
+          s.rank = ++rk; s.eta = a.arr; s.lateBy = a.lateBy; s.earlyBy = a.earlyBy;
+          if (s === ritLead) ritOthers.forEach(function (o) { o.rank = ++rk; o.eta = a.arr; o.lateBy = a.lateBy; o.earlyBy = a.earlyBy; });   // stesse spese, stessa fermata
         });
-        bad.forEach(function (s, i) { s.rank = ok.length + 1 + i; s.eta = null; s.lateBy = 0; s.earlyBy = 0; });
+        bad.forEach(function (s, i) { s.rank = okAll.length + 1 + i; s.eta = null; s.lateBy = 0; s.earlyBy = 0; });
         state.opt = { km: sim.dist / 1000, driveMin: sim.drive, endT: sim.endT, source: M.source, at: Date.now(),
           saveKm: saveKm, saveMin: saveMin, lateNow: lateNow, lateBase: lateBase, traffic: traffic,
           start: { lat: start.lat, lon: start.lon }, endPt: endPt ? { lat: endPt.lat, lon: endPt.lon } : null };
         saveState(); renderAll(); hideBusy();
 
-        const late = ok.filter(function (s) { return s.lateBy > 0.5; }).length;
-        const doubt = ok.filter(function (s) { return s.geoDoubt; });
-        const approx = ok.filter(function (s) { return s.geoApprox && s.civic; });
+        const late = okAll.filter(function (s) { return s.lateBy > 0.5; }).length;
+        const doubt = okAll.filter(function (s) { return s.geoDoubt; });
+        const approx = okAll.filter(function (s) { return s.geoApprox && s.civic; });
         let body = '<div style="font-size:1.05rem;line-height:1.5;">' +
           '<b>' + (sim.dist / 1000).toFixed(1) + ' km</b> · guida ' + fmtDuration(sim.drive) + ' · fine giro ~<b>' + minToStr(sim.endT) + '</b>' +
           (saveKm > 0.5 || saveMin > 1 ? '<div style="color:#6ee7b7;font-weight:800;margin-top:6px;">Rispetto all\'ordine in cui le hai inserite: ' + (saveKm > 0.5 ? "−" + saveKm.toFixed(1) + " km" : "") + (saveKm > 0.5 && saveMin > 1 ? " e " : "") + (saveMin > 1 ? "−" + Math.round(saveMin) + " min" : "") + '</div>' : '') +

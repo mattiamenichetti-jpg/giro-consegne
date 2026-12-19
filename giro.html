@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-19-1100">
+  <meta name="app-version" content="2026-12-19-1200">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -639,7 +639,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-19-1100";
+    var APP_VER = "2026-12-19-1200";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1179,7 +1179,8 @@
           if (!o.phone && h.phone && same) o.phone = h.phone;
         }
       }
-      try { cleanAddr(o); } catch (e) {}   // CAP letto male dalla scansione (es. 9 al posto di 5): lo sistemo con la citta' scritta
+      try { cleanAddr(o); } catch (e) {}
+      try { applyRitiro(o); } catch (e) {}   // CAP letto male dalla scansione (es. 9 al posto di 5): lo sistemo con la citta' scritta
       return o;
     }
 
@@ -2364,6 +2365,7 @@
     // ELENCO FERMATE
     // ==========================================
     function windowText(s) {
+      if (s.ritiro) return s.weMin != null ? "Punto di ritiro: portala entro le " + minToStr(s.weMin) : "Punto di ritiro";
       return s.wsMin != null ? minToStr(s.wsMin) + " – " + minToStr(s.weMin) : "Senza fascia";
     }
 
@@ -2558,8 +2560,27 @@
     setInterval(function () { if (fleetOpen) fleetLoad(); }, 15000);
     setTimeout(fleetLoad, 2500);
 
+    // CAMION 6: Via Gino Graziani 20 (Livorno) e' un PUNTO DI RITIRO: porto la spesa in negozio e i clienti
+    // la ritirano da soli. Niente fascia: va portata in qualsiasi momento PRIMA dell'inizio della fascia letta
+    // (es. 13:00-14:00 -> entro le 13:00).
+    function isRitiroAddr(s) {
+      if (normKey(state.settings && state.settings.giro) !== "camion 6") return false;
+      if (!/\bgino graziani\b/.test(normKey(s.street))) return false;
+      const c = civParse(s.civic); if (!c || c.n !== 20) return false;
+      return !s.city || cityMatch(s.city, "Livorno");
+    }
+    function applyRitiro(s) {
+      if (!s || s.ritiro || s.status !== "todo" || !isRitiroAddr(s)) return false;
+      s.ritiro = true;
+      s.ritiroFascia = s.wsMin != null ? minToStr(s.wsMin) + "-" + minToStr(s.weMin) : "";
+      const entro = s.wsMin != null ? s.wsMin : s.weMin;
+      if (entro != null) { s.wsMin = 0; s.weMin = entro; }
+      s.upd = Date.now();
+      return true;
+    }
     function renderAll() {
       if (typeof infoApply === "function") infoApply();
+      try { let rc = false; (state.stops || []).forEach(function (x) { if (applyRitiro(x)) rc = true; }); if (rc) { state.opt = null; saveState(); } } catch (e) {}
       renderSummary();
       const box = document.getElementById("listBox");
       const todo = pendingList();

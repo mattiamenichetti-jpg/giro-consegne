@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-19-1600">
+  <meta name="app-version" content="2026-12-19-1700">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -645,7 +645,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-19-1600";
+    var APP_VER = "2026-12-19-1700";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1249,6 +1249,36 @@
     // Al navigatore do le coordinate SOLO se il punto e' sicuro (messo a mano / consegna gia' fatta li',
     // oppure il civico esatto trovato sulla mappa). Un civico STIMATO puo' finire dall'altra parte della strada:
     // in quel caso do l'indirizzo scritto e il civico lo cerca il navigatore (Google e Apple conoscono i civici).
+    // nello stesso comune c'e' un'altra via quasi uguale? (es. Via Giovanni / Via Ottaviano Targioni Tozzetti a Livorno,
+    // Via Roma / Piazza Roma): col nome scritto il navigatore puo' portare in quella sbagliata
+    const twinMemo = {};
+    function streetHasTwin(s) {
+      if (!s.street || !s.city) return false;
+      const key = normKey(s.street) + "|" + normKey(s.city);
+      if (twinMemo[key] != null) return twinMemo[key];
+      let res = false;
+      try {
+        const db = streetsLoad(), d = db && db.d;
+        const ck = d && Object.keys(d).find(function (k) { return cityMatch(s.city, k) && cityMatch(k, s.city); });
+        const list = ck ? d[ck] : null;
+        if (list && list.length) {
+          // stesso tipo (Via/Via) e stesso cognome, cambia solo il nome di battesimo: Via Giovanni / Via Ottaviano Targioni Tozzetti
+          const parts = function (n) { const t = stTokens(stripInitials(stExpand(n))); const ty = t.length && STREET_TYPE_SET[t[0]] ? t[0] : ""; return { ty: ty, r: ty ? t.slice(1) : t }; };
+          const A = parts(s.street);
+          if (A.r.length >= 2) {
+            const tailA = A.r.slice(1).join(" ");
+            res = list.some(function (o) {
+              if (normKey(o) === normKey(s.street)) return false;
+              const B = parts(o);
+              if (B.ty !== A.ty || B.r.length < 2 || B.r[0] === A.r[0]) return false;
+              return B.r.slice(1).join(" ") === tailA;
+            });
+          }
+        }
+      } catch (e) { res = false; }
+      twinMemo[key] = res;
+      return res;
+    }
     function mapsUrl(s) {
       const app = navApp();
       const hasLL = s.lat != null && s.lon != null && s.geo === "ok";
@@ -1256,6 +1286,13 @@
       const exactHouse = hasLL && !s.geoApprox && !s.geoInterp && !!s.civic;
       const hasText = !!(s.street && (s.city || s.cap));
       const text = navAddress(s);
+      // via con un "doppione" nello stesso comune: do le coordinate (sono sulla via giusta), non il nome
+      if (hasLL && hasText && streetHasTwin(s)) {
+        const ll = s.lat + "," + s.lon;
+        if (app === "waze") return "https://waze.com/ul?ll=" + ll + "&navigate=yes";
+        if (app === "apple") return "https://maps.apple.com/?dirflg=d&daddr=" + encodeURIComponent(ll);
+        return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(ll) + "&travelmode=driving";
+      }
       if (app === "waze") {
         // Waze cerca male i civici scritti: coordinate se il civico e' esatto, altrimenti l'indirizzo
         if (manual || (exactHouse && hasText) || (hasLL && !hasText)) return "https://waze.com/ul?ll=" + s.lat + "," + s.lon + "&navigate=yes";

@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-19-1500">
+  <meta name="app-version" content="2026-12-19-1600">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -645,7 +645,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-19-1500";
+    var APP_VER = "2026-12-19-1600";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -2592,7 +2592,7 @@
       el.classList.remove("drag-press");
       lead.classList.add("drag-on");
       const r = lead.getBoundingClientRect();
-      dragSt = { el: lead, grp: grp, y0: y, top0: r.top + window.scrollY, ty: 0, lastY: y, moved: false, pending: false, timer: null };
+      dragSt = { el: lead, grp: grp, y0: y, sy0: window.scrollY, top0: r.top + window.scrollY, ty: 0, lastY: y, moved: false, pending: false, timer: null };
       try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) {}
       dragSt.timer = setInterval(function () {   // vicino al bordo dello schermo: scorro la lista
         if (!dragSt) return;
@@ -2603,13 +2603,18 @@
     function dragMove(y) {
       const d = dragSt; if (!d) return;
       d.lastY = y; if (Math.abs(y - d.y0) > 6) d.moved = true;
-      const want = d.top0 + (y - d.y0);
+      // la scheda segue il dito anche quando la lista scorre da sola
+      const want = d.top0 + (y - d.y0) + (window.scrollY - d.sy0);
       const place = function () { const nat = d.el.getBoundingClientRect().top + window.scrollY - d.ty; d.ty = want - nat; d.el.style.transform = "translateY(" + d.ty + "px)"; };
       place();
-      const cards = dragCards(), i = cards.indexOf(d.el), mid = want + d.el.offsetHeight / 2;
-      const prev = cards[i - 1], next = cards[i + 1];
-      if (prev) { const pr = prev.getBoundingClientRect(); if (mid < pr.top + window.scrollY + pr.height / 2) { prev.parentNode.insertBefore(d.el, prev); place(); return; } }
-      if (next) { const nr = next.getBoundingClientRect(); if (mid > nr.top + window.scrollY + nr.height / 2) { next.parentNode.insertBefore(d.el, next.nextSibling); place(); } }
+      const mid = want + d.el.offsetHeight / 2;
+      for (let g = 0; g < 60; g++) {   // scavalco tutte le schede che ho superato
+        const cards = dragCards(), i = cards.indexOf(d.el), prev = cards[i - 1], next = cards[i + 1];
+        const cy = function (e) { const rr = e.getBoundingClientRect(); return rr.top + window.scrollY + rr.height / 2; };
+        if (prev && mid < cy(prev)) { prev.parentNode.insertBefore(d.el, prev); place(); continue; }
+        if (next && mid > cy(next)) { next.parentNode.insertBefore(d.el, next.nextSibling); place(); continue; }
+        break;
+      }
     }
     function dragEnd(cancel) {
       const d = dragSt; if (!d) return;

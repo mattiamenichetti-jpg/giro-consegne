@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-19-1800">
+  <meta name="app-version" content="2026-12-19-1900">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -645,7 +645,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-19-1800";
+    var APP_VER = "2026-12-19-1900";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -1224,7 +1224,12 @@
     }
     document.addEventListener("click", function (e) {
       const a = e.target && e.target.closest ? e.target.closest("a[data-nav]") : null;
-      if (!a || navChosen()) return;
+      if (!a) return;
+      if (navChosen()) {   // collegamento rifatto al momento del tocco (l'elenco vie ora e' sicuramente caricato)
+        const st0 = (state.stops || []).find(function (x) { return String(x.id) === a.getAttribute("data-nav"); });
+        if (st0) { try { a.href = mapsUrl(st0); } catch (er) {} }
+        return;
+      }
       e.preventDefault();
       const url0 = a.getAttribute("data-nav");
       navAsk(function () { const st = (state.stops || []).find(function (x) { return String(x.id) === url0; }); if (st) window.open(mapsUrl(st), "_blank"); });
@@ -1261,7 +1266,8 @@
         const db = streetsLoad(), d = db && db.d;
         const ck = d && Object.keys(d).find(function (k) { return cityMatch(s.city, k) && cityMatch(k, s.city); });
         const list = ck ? d[ck] : null;
-        if (list && list.length) {
+        if (!list || !list.length) return false;   // elenco vie non ancora caricato: non lo ricordo, riprovo al prossimo tocco
+        {
           // un'altra strada con lo stesso nome: tipo diverso (Piazza / Corso Giuseppe Mazzini, Via / Piazza Grande)
           // oppure stesso cognome con un altro nome di battesimo (Via Giovanni / Via Ottaviano Targioni Tozzetti)
           const STOP = { di: 1, del: 1, della: 1, dei: 1, delle: 1, degli: 1, dello: 1, d: 1 };
@@ -6568,6 +6574,7 @@
         else if (streetDB) { await idbPut("db", streetDB); try { window.localStorage.removeItem(STREETDB_KEY); } catch (e) {} }
       } catch (e) { streetIdbOk = false; }
       refreshStreetStatus();
+      try { Object.keys(twinMemo).forEach(function (k) { delete twinMemo[k]; }); renderAll(); } catch (e) {}   // aggiorno i collegamenti del navigatore
     }
     let streetSaveFail = false;
     function streetZones() {

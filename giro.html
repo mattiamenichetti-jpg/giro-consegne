@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-19-1400">
+  <meta name="app-version" content="2026-12-19-1500">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -464,6 +464,12 @@
     .stop.late::before { background: var(--danger); }
     .stop.ok::before, .stop.done::before { background: var(--success); }
     .stop.failed::before { background: var(--danger); }
+    .stop[data-sid] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .stop.drag-on { z-index: 50; opacity: .96; box-shadow: 0 18px 40px rgba(0,0,0,.55), 0 0 0 2px #60a5fa; transition: none; }
+    .stop.drag-press { transform: scale(.985); transition: transform .15s; }
+    .drag-badge { position: absolute; top: 8px; right: 10px; background: #2563eb; color: #fff; font-weight: 900; font-size: .8rem; border-radius: 10px; padding: 2px 8px; }
+    .manual-bar { display: flex; gap: 8px; align-items: center; background: #0f172a; border: 1px solid #3b82f6; border-radius: 14px; padding: 10px 12px; margin: 0 0 12px; }
+    .manual-bar .t { flex: 1; font-weight: 700; line-height: 1.35; }
     .stop.next { border-color: rgba(120,150,255,.7); box-shadow: 0 0 0 1px rgba(120,150,255,.55), 0 14px 34px rgba(79,100,255,.28); background: linear-gradient(180deg, rgba(79,140,255,.13), rgba(139,92,246,.05)), var(--surface); }
     .stop.done { opacity: .5; }
     .stop-win2 { font-size: 1.05rem; background: rgba(255,255,255,.07); padding: 4px 10px; border-radius: 99px; display: inline-block; }
@@ -639,7 +645,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-19-1400";
+    var APP_VER = "2026-12-19-1500";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -931,6 +937,8 @@
       d.settings.depot = Object.assign({}, d.settings.depot, st.depot || {});
       d.opt = s.opt || null;
       d.stopsGiro = s.stopsGiro || "";
+      d.manualPin = s.manualPin != null ? s.manualPin : null;
+      d.manualTipSeen = !!s.manualTipSeen;
       let maxId = 0;
       d.stops.forEach(function (x) { if (x.id > maxId) maxId = x.id; });
       d.nextId = Math.max(+s.nextId || 1, maxId + 1);
@@ -2401,7 +2409,7 @@
       if (s.status === "todo" && s.geo === "ok" && s.geoDoubt) geo += '<div class="stop-geo">⚠ Molto lontana dalle altre consegne: controlla l\'indirizzo (✎)</div>';
       else if (s.status === "todo" && s.geo === "ok" && s.geoInterp && !s.geoManual && s.civic) geo += '<div class="stop-visit" style="color:#94a3b8;font-weight:600;">≈ civico stimato dai numeri vicini</div>';
       else if (s.status === "todo" && s.geo === "ok" && s.geoApprox && s.civic) geo += '<div class="stop-visit" style="color:#94a3b8;font-weight:600;">≈ posizione approssimata (civico non trovato sulla mappa)</div>';
-      let h = '<div class="' + cls + '">';
+      let h = '<div class="' + cls + '"' + (s.status === "todo" ? ' data-sid="' + s.id + '"' : '') + '>';
       h += '<div class="stop-top">';
       if (s.status === "todo" && s.rank != null) h += '<span class="tag seq">' + (idx + 1) + '°</span>';
       h += '<span class="stop-win2">🕒 ' + escapeHtml(windowText(s)) + '</span>';
@@ -2564,6 +2572,100 @@
     setInterval(function () { if (fleetOpen) fleetLoad(); }, 15000);
     setTimeout(fleetLoad, 2500);
 
+    // ==========================================
+    // SPOSTA A MANO: tieni premuta una consegna e trascinala. Le spese del punto di ritiro si spostano insieme.
+    // ==========================================
+    let dragSt = null, pressT = null, press = null;
+    function dragGroup(id) {
+      const s = findStop(id);
+      if (s && s.ritiro) return pendingList().filter(function (x) { return x.ritiro; }).map(function (x) { return x.id; });
+      return [id];
+    }
+    function dragCards() { return Array.prototype.slice.call(document.querySelectorAll("#listBox .stop[data-sid]")).filter(function (e) { return e.style.display !== "none"; }); }
+    function dragBegin(el, y) {
+      const id = +el.getAttribute("data-sid");
+      const grp = dragGroup(id);
+      const lead = document.querySelector('#listBox .stop[data-sid="' + grp[0] + '"]') || el;
+      // le altre spese del gruppo spariscono mentre trascino (tornano attaccate alla prima)
+      grp.slice(1).forEach(function (gid) { const e = document.querySelector('#listBox .stop[data-sid="' + gid + '"]'); if (e) e.style.display = "none"; });
+      if (grp.length > 1) { const b = document.createElement("span"); b.className = "drag-badge"; b.textContent = grp.length + " spese insieme"; lead.appendChild(b); }
+      el.classList.remove("drag-press");
+      lead.classList.add("drag-on");
+      const r = lead.getBoundingClientRect();
+      dragSt = { el: lead, grp: grp, y0: y, top0: r.top + window.scrollY, ty: 0, lastY: y, moved: false, pending: false, timer: null };
+      try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) {}
+      dragSt.timer = setInterval(function () {   // vicino al bordo dello schermo: scorro la lista
+        if (!dragSt) return;
+        const yy = dragSt.lastY, H = window.innerHeight;
+        if (yy < 90) { window.scrollBy(0, -14); dragMove(yy); } else if (yy > H - 90) { window.scrollBy(0, 14); dragMove(yy); }
+      }, 30);
+    }
+    function dragMove(y) {
+      const d = dragSt; if (!d) return;
+      d.lastY = y; if (Math.abs(y - d.y0) > 6) d.moved = true;
+      const want = d.top0 + (y - d.y0);
+      const place = function () { const nat = d.el.getBoundingClientRect().top + window.scrollY - d.ty; d.ty = want - nat; d.el.style.transform = "translateY(" + d.ty + "px)"; };
+      place();
+      const cards = dragCards(), i = cards.indexOf(d.el), mid = want + d.el.offsetHeight / 2;
+      const prev = cards[i - 1], next = cards[i + 1];
+      if (prev) { const pr = prev.getBoundingClientRect(); if (mid < pr.top + window.scrollY + pr.height / 2) { prev.parentNode.insertBefore(d.el, prev); place(); return; } }
+      if (next) { const nr = next.getBoundingClientRect(); if (mid > nr.top + window.scrollY + nr.height / 2) { next.parentNode.insertBefore(d.el, next.nextSibling); place(); } }
+    }
+    function dragEnd(cancel) {
+      const d = dragSt; if (!d) return;
+      clearInterval(d.timer); dragSt = null;
+      if (!cancel && d.moved) {
+        const order = [];
+        dragCards().forEach(function (e) { const id = +e.getAttribute("data-sid"); if (id === d.grp[0]) d.grp.forEach(function (g) { order.push(g); }); else if (d.grp.indexOf(id) < 0) order.push(id); });
+        const before = pendingList().map(function (x) { return x.id; }).join(",");
+        if (order.join(",") !== before) {
+          const todo = pendingList(); let r = 0;
+          order.forEach(function (id) { const s = findStop(id); if (s) { s.rank = ++r; s.eta = null; s.lateBy = 0; s.earlyBy = 0; s.upd = Date.now(); } });
+          todo.forEach(function (s) { if (order.indexOf(s.id) < 0) { s.rank = ++r; s.eta = null; } });
+          state.manualPin = d.grp[d.grp.length - 1]; state.manualTipSeen = true; state.opt = null;
+          saveState();
+          const pos = order.indexOf(d.grp[0]) + 1;
+          showToast((d.grp.length > 1 ? "Spese del punto di ritiro spostate" : "Consegna spostata") + " al " + pos + "° posto");
+        }
+      }
+      renderAll();
+    }
+    function manualRecalc() {
+      const todo = pendingList(), i = todo.findIndex(function (x) { return x.id === state.manualPin; });
+      if (i < 0) { state.manualPin = null; renderAll(); return; }
+      optimizeRoute({ prefix: todo.slice(0, i + 1).map(function (x) { return x.id; }) });
+    }
+    function manualKeep() { state.manualPin = null; saveState(); renderAll(); showToast("Ok, resta l'ordine che hai scelto"); }
+    (function () {
+      const NOSTART = "button, a, input, select, textarea, label";
+      const start = function (e, x, y) {
+        if (dragSt) return;
+        const el = e.target.closest && e.target.closest("#listBox .stop[data-sid]");
+        if (!el || e.target.closest(NOSTART)) return;
+        if (pendingList().length < 2) return;
+        press = { el: el, x: x, y: y };
+        el.classList.add("drag-press");
+        clearTimeout(pressT);
+        pressT = setTimeout(function () { if (press) { dragBegin(press.el, press.y); press = null; } }, 450);
+      };
+      const cancelPress = function () { clearTimeout(pressT); if (press) press.el.classList.remove("drag-press"); press = null; };
+      document.addEventListener("touchstart", function (e) { if (e.touches.length === 1) start(e, e.touches[0].clientX, e.touches[0].clientY); else cancelPress(); }, { passive: true });
+      document.addEventListener("touchmove", function (e) {
+        const t = e.touches[0];
+        if (dragSt) { e.preventDefault(); dragMove(t.clientY); return; }
+        if (press && (Math.abs(t.clientX - press.x) > 10 || Math.abs(t.clientY - press.y) > 10)) cancelPress();   // sta scorrendo la lista
+      }, { passive: false });
+      document.addEventListener("touchend", function () { cancelPress(); if (dragSt) dragEnd(false); });
+      document.addEventListener("touchcancel", function () { cancelPress(); if (dragSt) dragEnd(true); });
+      document.addEventListener("mousedown", function (e) { if (e.button === 0) start(e, e.clientX, e.clientY); });
+      document.addEventListener("mousemove", function (e) {
+        if (dragSt) { e.preventDefault(); dragMove(e.clientY); return; }
+        if (press && (Math.abs(e.clientX - press.x) > 6 || Math.abs(e.clientY - press.y) > 6)) cancelPress();
+      });
+      document.addEventListener("mouseup", function () { cancelPress(); if (dragSt) dragEnd(false); });
+      document.addEventListener("contextmenu", function (e) { if (dragSt || press) e.preventDefault(); });
+    })();
+
     // CAMION 6: Via Gino Graziani 20 (Livorno) e' un PUNTO DI RITIRO: porto la spesa in negozio e i clienti
     // la ritirano da soli. Niente fascia: va portata in qualsiasi momento PRIMA dell'inizio della fascia letta
     // (es. 13:00-14:00 -> entro le 13:00).
@@ -2595,6 +2697,7 @@
       return ch;
     }
     function renderAll() {
+      if (dragSt) { dragSt.pending = true; return; }   // sto trascinando una consegna: ridisegno dopo
       if (typeof infoApply === "function") infoApply();
       try { let rc = false; (state.stops || []).forEach(function (x) { if (applyRitiro(x)) rc = true; }); if (ritiroGroup()) rc = true; if (rc) { state.opt = null; saveState(); } } catch (e) {}
       renderSummary();
@@ -2606,6 +2709,14 @@
       } else {
         if (todo.length) {
           h += '<div class="section-title">Da consegnare</div>';
+          const pinI = state.manualPin != null ? todo.findIndex(function (x) { return x.id === state.manualPin; }) : -1;
+          if (pinI >= 0) {
+            h += '<div class="manual-bar"><div class="t">✋ Ordine cambiato a mano. ' + (pinI === 0 ? "La prima resta così" : "Le prime " + (pinI + 1) + " restano così") + ': ricalcolo il resto da lì?</div>' +
+              '<button type="button" class="btn btn-primary btn-sm" onclick="manualRecalc()">⟳ Ricalcola</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" onclick="manualKeep()" aria-label="Lascia così">✕</button></div>';
+          } else if (todo.length > 1 && !state.manualTipSeen) {
+            h += '<div class="sub" style="margin:-2px 0 10px;">✋ Tieni premuta una consegna per spostarla dove vuoi.</div>';
+          }
           todo.forEach(function (s, i) { h += stopHtml(s, i, i === 0); });
         }
         const closed = state.stops.filter(function (s) { return s.status !== "todo"; }).sort(function (a, b) { return (b.doneAt || 0) - (a.doneAt || 0); });
@@ -4950,7 +5061,8 @@
     // ==========================================
     // OTTIMIZZA IL GIRO
     // ==========================================
-    async function optimizeRoute() {
+    async function optimizeRoute(opts) {
+      opts = opts || {};
       const todo = state.stops.filter(function (s) { return s.status === "todo"; });
       if (todo.length < 2) { showToast("Servono almeno 2 consegne da fare"); return; }
       showBusy("Cerco le posizioni degli indirizzi…");
@@ -5009,13 +5121,42 @@
         });
         document.getElementById("busyText").textContent = "Ottimizzo il giro…";
         await sleep(30);
-        let seq = await runSolver(P, solveBudget(ok.length), function (f) {
-          document.getElementById("busyText").textContent = "Ottimizzo il giro… " + Math.round(f * 100) + "%";
-        });
+        // ordine scelto a mano (trascinando): le prime consegne restano come le hai messe, il resto lo ricalcolo da li'
+        let pre = [];
+        if (opts.prefix && opts.prefix.length) {
+          opts.prefix.forEach(function (id) {
+            let st = ok.find(function (x) { return x.id === id; });
+            if (!st && ritLead && ritOthers.some(function (x) { return x.id === id; })) st = ritLead;   // spese del punto di ritiro: una tappa
+            if (st) { const k = ok.indexOf(st); if (pre.indexOf(k) < 0) pre.push(k); }
+          });
+        }
+        let seq;
+        if (pre.length) {
+          const rest = ok.map(function (x, k) { return k; }).filter(function (k) { return pre.indexOf(k) < 0; });
+          // tempo e punto dopo l'ultima consegna messa a mano
+          let t = startMin, prevM = 0;
+          pre.forEach(function (k) {
+            t += P.dur[prevM][k + 1] / 60;   // messa a mano: la porto appena arrivo, senza aspettare la fascia
+            t += P.svcK[k]; prevM = k + 1;
+          });
+          const map = [prevM].concat(rest.map(function (k) { return k + 1; })).concat([ok.length + 1]);
+          const sub = function (Mx) { return map.map(function (i) { return map.map(function (j) { return Mx[i][j]; }); }); };
+          const P2 = Object.assign({}, P, { n: rest.length, dur: sub(P.dur), dist: sub(P.dist), startMin: t,
+            ws: rest.map(function (k) { return P.ws[k]; }), we: rest.map(function (k) { return P.we[k]; }), svcK: rest.map(function (k) { return P.svcK[k]; }) });
+          const seq2 = rest.length ? await runSolver(P2, solveBudget(rest.length), function (f) {
+            document.getElementById("busyText").textContent = "Ricalcolo il giro… " + Math.round(f * 100) + "%";
+          }) : [];
+          seq = pre.concat(seq2.map(function (i) { return rest[i]; }));
+          real.ws = real.ws.map(function (w, k) { return pre.indexOf(k) >= 0 ? null : w; });
+        } else {
+          seq = await runSolver(P, solveBudget(ok.length), function (f) {
+            document.getElementById("busyText").textContent = "Ottimizzo il giro… " + Math.round(f * 100) + "%";
+          });
+        }
         let sim = simulate(seq, real, true);
 
         // consegne che arriverebbero in ritardo: calcolo anche il giro piu' corto e faccio scegliere
-        if (ok.length > 1 && sim.arr.some(function (a) { return a.lateBy > 0.5; })) {
+        if (!pre.length && ok.length > 1 && sim.arr.some(function (a) { return a.lateBy > 0.5; })) {
           document.getElementById("busyText").textContent = "Calcolo anche il giro più corto…";
           const seq2 = await runSolver(Object.assign({}, P, { wLate: 0.05 }), solveBudget(ok.length), function (f) {
             document.getElementById("busyText").textContent = "Calcolo anche il giro più corto… " + Math.round(f * 100) + "%";
@@ -5061,6 +5202,7 @@
           if (s === ritLead) ritOthers.forEach(function (o) { o.rank = ++rk; o.eta = a.arr; o.lateBy = a.lateBy; o.earlyBy = a.earlyBy; });   // stesse spese, stessa fermata
         });
         bad.forEach(function (s, i) { s.rank = okAll.length + 1 + i; s.eta = null; s.lateBy = 0; s.earlyBy = 0; });
+        state.manualPin = null;
         state.opt = { km: sim.dist / 1000, driveMin: sim.drive, endT: sim.endT, source: M.source, at: Date.now(),
           saveKm: saveKm, saveMin: saveMin, lateNow: lateNow, lateBase: lateBase, traffic: traffic,
           start: { lat: start.lat, lon: start.lon }, endPt: endPt ? { lat: endPt.lat, lon: endPt.lon } : null };
@@ -5079,7 +5221,8 @@
         if (doubt.length) body += '<div class="info-msg" style="margin-top:8px;">⚠ Posizione molto lontana dalle altre, controlla: ' + escapeHtml(doubt.map(function (x) { return x.street + " " + x.civic; }).join("; ")) + '</div>';
         if (approx.length) body += '<div class="sub" style="margin:8px 0 0;">≈ ' + approx.length + ' indirizzi trovati solo come via (civico non sulla mappa): posizione approssimata.</div>';
         body += '</div>';
-        showModal("Giro ottimizzato", body, [{ label: "OK, parto", cls: "btn-primary" }]);
+        if (pre.length) { const np = opts.prefix.length; body = '<div style="color:#93c5fd;font-weight:800;margin-bottom:6px;">✋ ' + (np === 1 ? "La prima consegna resta dove l\'hai messa tu" : "Le prime " + np + " consegne restano come le hai messe tu") + ', il resto l\'ho ricalcolato da lì.</div>' + body; }
+        showModal(pre.length ? "Giro ricalcolato" : "Giro ottimizzato", body, [{ label: "OK, parto", cls: "btn-primary" }]);
         window.scrollTo({ top: 0, behavior: "smooth" });
       } catch (e) {
         hideBusy();

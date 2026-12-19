@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="app-version" content="2026-12-19-1300">
+  <meta name="app-version" content="2026-12-19-1400">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -639,7 +639,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script>
-    var APP_VER = "2026-12-19-1300";
+    var APP_VER = "2026-12-19-1400";
     // ==========================================
     // COSTANTI
     // ==========================================
@@ -3087,7 +3087,18 @@
     function editStop(id) {
       const s = findStop(id); if (!s) return;
       const mapBtn = s.status === "todo" ? '<button type="button" class="btn btn-ghost" style="width:100%;margin-bottom:10px;" onclick="closeModal();wrongAddress(' + id + ')">📍 La posizione sulla mappa è sbagliata?</button>' : "";
-      showModal("Modifica consegna", mapBtn + cardFormHtml(s, 0), [
+      // punto di ritiro: nel modulo mostro la fascia scritta sull'etichetta (non "00:00 - 13:00")
+      let shown = s, ritNote = "";
+      if (s.ritiro) {
+        const fm = /^(\d{1,2}:\d{2})-(\d{1,2}:\d{2})$/.exec(String(s.ritiroFascia || ""));
+        const ws0 = fm ? strToMin(fm[1]) : (s.ritiroEntro != null ? s.ritiroEntro : null);
+        const we0 = fm ? strToMin(fm[2]) : (ws0 != null ? Math.min(1439, ws0 + 60) : null);
+        shown = Object.assign({}, s, { wsMin: ws0, weMin: we0 });
+        ritNote = '<div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:10px 12px;margin-bottom:10px;line-height:1.45;">🛍 <b>Punto di ritiro</b>: qui sotto c\'è la fascia scritta sull\'etichetta. La spesa va portata <b>entro l\'inizio della fascia</b>' +
+          ((state.stops || []).filter(function (x) { return x.ritiro && x.status === "todo"; }).length > 1 ? ", insieme alle altre del punto di ritiro (vale il primo orario)." : ".") +
+          (s.status === "todo" && s.weMin != null ? '<div style="margin-top:4px;color:#6ee7b7;font-weight:800;">Adesso: entro le ' + minToStr(s.weMin) + '</div>' : '') + '</div>';
+      }
+      showModal("Modifica consegna", mapBtn + ritNote + cardFormHtml(shown, 0), [
         { label: "Elimina", cls: "btn-danger", onClick: function () {
           histRemove(s);
           markDeleted([s]); state.stops = state.stops.filter(function (x) { return x.id !== id; }); state.opt = null; saveState(); renderAll(); } },
@@ -3098,6 +3109,16 @@
           if (err) { showToast(err); return; }
           const changed = addressChanged(s, c);
           applyCardToStop(s, c);
+          if (s.ritiro) {
+            if (!isRitiroAddr(s)) { s.ritiro = false; s.ritiroEntro = undefined; s.ritiroFascia = ""; }   // indirizzo cambiato: consegna normale con la fascia scritta
+            else {
+              s.ritiroFascia = c.wsMin != null ? minToStr(c.wsMin) + "-" + minToStr(c.weMin) : "";
+              s.ritiroEntro = c.wsMin != null ? c.wsMin : c.weMin;
+              if (s.ritiroEntro != null) { s.wsMin = 0; s.weMin = s.ritiroEntro; }
+              try { ritiroGroup(); } catch (e) {}
+            }
+            s.upd = Date.now(); state.opt = null;
+          }
           if (changed) { s.geo = "pending"; s.lat = null; s.lon = null; s.rank = null; s.eta = null; state.opt = null; s.geoManual = false; s.geoFromMemory = false; s.geoInterp = false; s.origKeys = null; }
           saveState(); renderAll(); if (changed) geocodeAll(); } }
       ]);
